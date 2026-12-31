@@ -56,6 +56,7 @@ struct GameInfo {
 }
 
 type RetroRun = unsafe extern "C" fn();
+type RetroUnloadGame = unsafe extern "C" fn();
 type RetroSerialize = unsafe extern "C" fn(*mut c_void, usize) -> bool;
 type RetroUnserialize = unsafe extern "C" fn(*const c_void, usize) -> bool;
 
@@ -192,6 +193,7 @@ pub struct Console {
     run: RetroRun,
     serialize: RetroSerialize,
     unserialize: RetroUnserialize,
+    unload: RetroUnloadGame,
     state_size: usize,
     layout: Layout,
     counts: *mut Counts,
@@ -229,6 +231,7 @@ impl Console {
                 run: *library.get(c"retro_run")?,
                 serialize: *library.get(c"retro_serialize")?,
                 unserialize: *library.get(c"retro_unserialize")?,
+                unload: *library.get(c"retro_unload_game")?,
                 state_size: library.get::<unsafe extern "C" fn() -> usize>(c"retro_serialize_size")?(),
                 layout: Layout::default(),
                 counts: library.get::<*mut Counts>(c"retro_interpreted")?.try_as_raw_ptr().context("no counts")?.cast(),
@@ -364,6 +367,12 @@ impl Console {
             each(&DRAWN.take().unwrap_or_default(), &HEARD.take().unwrap_or_default())?;
         }
         Ok(())
+    }
+}
+
+impl Drop for Console {
+    fn drop(&mut self) {
+        unsafe { (self.unload)() } // closing the library frees nothing of what it asked the heap for
     }
 }
 
@@ -632,6 +641,18 @@ pub(crate) mod tests {
         block(&mut state, "LRAM")[0x300..][..6].copy_from_slice(&[0xEE, 0x14, 0x40, 0x4C, 0x00, 0x03]);
         console.load(&state).unwrap();
         console.hold(0, 600); // the core ended the process
+    }
+
+    #[test]
+    fn a_closed_console_leaves_nothing_behind() {
+        let pages = || std::fs::read_to_string("/proc/self/statm").unwrap().split(' ').nth(1).unwrap().parse::<i64>().unwrap();
+        let grown = || {
+            let before = pages();
+            (0..200).for_each(|_| drop(tiny()));
+            (pages() - before) / 200
+        };
+        let each = [(); 5].map(|()| grown()); // other tests ask for memory meanwhile, but not all the time
+        assert!(each.iter().any(|&pages| pages < 5), "pages a console: {each:?}");
     }
 
     /// Memory with odd values, the stack's among them, as lent copies have: the processor often runs wild, and comes to where no game does.
