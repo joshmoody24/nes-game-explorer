@@ -712,7 +712,7 @@ fn who_walks_out_of_his_room_has_not_wounded_him() {
     const HIS_ROOM: Point = [1, 0];
     let mut console = game().console().unwrap();
     let before_him = before_him(&mut console);
-    let him = Pushed { room: HIS_ROOM, number: Move::down(HEALTH), leaves: vec![(DEAD, 1, 1)], signs: Vec::new(), at: Some(0), anew: None };
+    let him = Pushed { room: HIS_ROOM, number: Move::down(HEALTH), leaves: vec![(DEAD, 1, 1)], signs: Vec::new(), at: Some(0), from: None };
     let listed = Listed { hoard: Hoard(vec![fights::line(&him).unwrap().0]), pushed: vec![him] };
     let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: None }, position: [256, 0], before: None, length: 0, state: before_him.clone(), by: By::Random, way: Vec::new() };
     let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
@@ -744,7 +744,7 @@ fn a_false_number_named_first_does_not_hide_the_true_one() {
     const HIS_ROOM: Point = [1, 0];
     let mut console = game().console().unwrap();
     let before_him = before_him(&mut console);
-    let named = |number, sign| Pushed { room: HIS_ROOM, number, leaves: vec![sign], signs: vec![sign], at: None, anew: None };
+    let named = |number, sign| Pushed { room: HIS_ROOM, number, leaves: vec![sign], signs: vec![sign], at: None, from: None };
     let listed = Listed { pushed: vec![named(Move::down(X), (BOOTS, 128, 128)), named(Move::down(HEALTH), (778, 1, 1))], ..Default::default() };
     let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: Some((Move::down(X), 1)) }, position: [256, 0], before: None, length: 0, state: before_him, by: By::Random, way: Vec::new() };
     let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
@@ -769,7 +769,7 @@ fn presses_that_wounded_him_wound_him_oftener_and_only_random_ones_are_remembere
     let mut console = game().console().unwrap();
     let before_him = before_him(&mut console);
     let mut world = World::new(console.whole_memory(&before_him), &[], 9);
-    world.pushed = vec![Pushed { room: HIS_ROOM, number: Move::down(HEALTH), leaves: vec![(DEAD, 1, 1)], signs: Vec::new(), at: Some(0), anew: None }];
+    world.pushed = vec![Pushed { room: HIS_ROOM, number: Move::down(HEALTH), leaves: vec![(DEAD, 1, 1)], signs: Vec::new(), at: Some(0), from: None }];
     world.archive.rehoard(Hoard(vec![fights::line(&world.pushed[0]).unwrap().0]), Vec::new());
     let listed = Listed { hoard: world.archive.hoard.clone(), pushed: world.pushed.clone() };
     let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));

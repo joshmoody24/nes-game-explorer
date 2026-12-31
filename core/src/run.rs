@@ -632,7 +632,7 @@ mod tests {
     #[test]
     fn known_presses_random_ones_and_hands_get_as_many_tries_wherever_each_is_of_use() {
         let mut world = world(&[[0, 0]]);
-        world.pushed = vec![Pushed { room: [0, 0], number: Move::down(0), leaves: vec![(1, 1, 1)], signs: Vec::new(), at: Some(0), anew: None }];
+        world.pushed = vec![Pushed { room: [0, 0], number: Move::down(0), leaves: vec![(1, 1, 1)], signs: Vec::new(), at: Some(0), from: None }];
         let number = fights::line(&world.pushed[0]).unwrap().0;
         world.archive.rehoard(Hoard(vec![number]), vec![[0].into(); world.archive.len()]);
         world.costs.insert(([0, 0], number), Costs { made_by: [7; 40].into(), ..Costs::default() });

@@ -104,7 +104,7 @@ impl World {
             let steps = fought.iter().flat_map(|one| std::iter::once(To::Watched(one.number)).chain(std::iter::repeat_n(To::Step(one.number), one.steps().into())));
             let dreamt_of = won.iter().filter_map(|to| if let To::Won(byte, bits) = *to { Some((byte, bits)).filter(|thing| bits != 255 && self.roads.things.contains(thing)) } else { None });
             all_won.extend(dreamt_of.map(|(byte, bits)| Goal::from(Thing { byte, bits, least: bits })));
-            all_won.extend(fought.iter().filter_map(|one| Some(Goal::Hold { what: one.number, least: one.moved_to()?, only_in: Some(tried.came[0]), anew: None })));
+            all_won.extend(fought.iter().filter_map(|one| Some(Goal::Hold { what: one.number, least: one.moved_to()?, only_in: Some(tried.came[0]), from: None })));
             let stand = Stand { room: from, before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
             self.roads.ended(stand, &held, &tried.gave, &others.iter().map(|&room| To::Room(room)).chain(won.iter().copied()).chain(steps).collect::<Vec<_>>());
         }

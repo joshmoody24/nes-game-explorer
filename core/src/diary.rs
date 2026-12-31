@@ -253,7 +253,7 @@ mod tests {
         let there = Place::Scroll { room: [1, 2], cell: [3, 4], pushed: Some((numbers[1], 5)) };
         let saves = [(1, there), (3, Place::Beaten)].map(|(id, place)| Made { id: Id(id), place, steps: 1 }).to_vec();
         let aim = Some(Aim { end: [7, 8], next: Some([6, 8]), first: Some((300, 2)), price: 400, halvings: 5, fills_up: true });
-        let number = Goal::Hold { what: counts::Entry { byte: 300, mask: 255, kind: Kind::Down }, least: 9, only_in: Some([1, 2]), anew: None };
+        let number = Goal::Hold { what: counts::Entry { byte: 300, mask: 255, kind: Kind::Down }, least: 9, only_in: Some([1, 2]), from: None };
         let way = KnownWay { room: [7, 7], moves: Some(number), took: vec![Took { items: [number].into(), dreams: 3, held_by: 400 }] };
         let saver = Saver { id: Id(3), room: [6, 7], price: 400, lacks: [number].into() };
         let goal = Progress { goal: Goal::Stand([7, 8]), ways: vec![way.clone()], needs: vec![Need { goal: number, held_by: 400, ways: vec![way] }], going: 300, lost: 2, left_out: Some(500), foremost: Some(saver.clone()), fullest: Some(saver) };

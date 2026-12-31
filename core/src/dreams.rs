@@ -588,8 +588,8 @@ pub struct Pushed {
     pub signs: Vec<Mark>,
     /// The value at which it wins, if a dream told
     pub at: Option<u8>,
-    /// How far from its end nobody is but who won, if a win sets it anew
-    pub anew: Option<u8>,
+    /// Who holds less of it than this, as its line in the hoard reads it, isn't at it: a win set it further off than where any dream began on it
+    pub from: Option<u8>,
 }
 
 impl Pushed {
@@ -655,7 +655,7 @@ pub fn pushed(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> Vec<Pushed> {
         for number in found.into_iter().map(|found| found.number) {
             let left = &leaves[&dream.room][&number];
             if !left.is_empty() && !pushed.iter().any(|one| (one.room, one.number) == (dream.room, number)) {
-                pushed.push(Pushed { room: dream.room, number, leaves: left.clone(), signs: signs(left, &counts), at: wins_at(dreams, dream.room, number), anew: set_anew(dreams, dream.room, number) });
+                pushed.push(Pushed { room: dream.room, number, leaves: left.clone(), signs: signs(left, &counts), at: wins_at(dreams, dream.room, number), from: begins_at(dreams, dream.room, number) });
             }
         }
     }
@@ -665,7 +665,7 @@ pub fn pushed(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> Vec<Pushed> {
 /// The numbers that ever won something in this room, though it may have been luck. Nobody knows what their wins leave.
 pub fn ever_won(dreams: &[Dream], room: Point) -> Vec<Pushed> {
     let numbers: BTreeSet<Move> = dreams.iter().filter(|dream| dream.room == room).flat_map(|dream| &dream.found).map(|found| found.number).collect();
-    numbers.into_iter().map(|number| Pushed { room, number, leaves: Vec::new(), signs: Vec::new(), at: wins_at(dreams, room, number), anew: set_anew(dreams, room, number) }).collect()
+    numbers.into_iter().map(|number| Pushed { room, number, leaves: Vec::new(), signs: Vec::new(), at: wins_at(dreams, room, number), from: begins_at(dreams, room, number) }).collect()
 }
 
 /// The rooms where some number surely won something after one dream or another, whatever later ones said, if any told at which value.
@@ -685,11 +685,10 @@ fn found_there(dreams: &[Dream], room: Point, number: Move) -> impl Iterator<Ite
     dreams.iter().filter(move |dream| dream.room == room).flat_map(|dream| &dream.found).filter(move |found| found.number == number)
 }
 
-/// Where a win sets it anew: how far from its end nobody is but who won. Halfway from where fights began to there, for they may begin further off than any dream saw.
-fn set_anew(dreams: &[Dream], room: Point, number: Move) -> Option<u8> {
-    let left = |value: fn(&Found) -> Option<u8>| found_there(dreams, room, number).filter_map(move |found| value(found).map(|value| number.left(value)));
-    let (began, anew) = (left(|found| found.began).max()?, left(|found| found.at.filter(|_| found.before.is_some())).filter(|left| *left > 0).min()?);
-    (anew > began).then(|| anew - (anew - began) / 2)
+/// None: no win sets it further off than where dreams began on it.
+fn begins_at(dreams: &[Dream], room: Point, number: Move) -> Option<u8> {
+    let began = found_there(dreams, room, number).filter_map(|found| found.began).map(|began| number.left(began)).max()?;
+    found_there(dreams, room, number).filter_map(|found| found.at).any(|at| number.left(at) > began).then_some(!began)
 }
 
 fn wins_at(dreams: &[Dream], room: Point, number: Move) -> Option<u8> {
@@ -900,7 +899,7 @@ mod tests {
 
     #[test]
     fn a_number_leaves_whatever_it_left_at_any_time() {
-        assert_eq!(pushed(&[dream(HERE, NUMBER, KRAID), dream(HERE, NUMBER, RIDLEY)]), [Pushed { room: HERE, number: NUMBER, leaves: vec![KRAID, RIDLEY], signs: vec![KRAID, RIDLEY], at: None, anew: None }]);
+        assert_eq!(pushed(&[dream(HERE, NUMBER, KRAID), dream(HERE, NUMBER, RIDLEY)]), [Pushed { room: HERE, number: NUMBER, leaves: vec![KRAID, RIDLEY], signs: vec![KRAID, RIDLEY], at: None, from: None }]);
     }
 
     #[test]
@@ -924,12 +923,11 @@ mod tests {
     }
 
     #[test]
-    fn further_off_than_fights_begin_is_only_who_won_where_that_sets_the_number_anew() {
+    fn a_number_begins_at_the_furthest_off_that_dreams_began_if_a_win_sets_it_further_still() {
         let won = |began, before, at| Dream { found: vec![Found { at: Some(at), before: Some(before), began: Some(began), ..dream(HERE, NUMBER, KRAID).found[0].clone() }], ..dream(HERE, NUMBER, KRAID) };
-        let anew = |dreams: &[Dream]| pushed(dreams)[0].anew;
-        assert_eq!(anew(&[won(4, 1, 80), won(5, 1, 80)]), Some(43), "between 5 and 80");
-        assert_eq!([anew(&[won(5, 1, 0)]), anew(&[won(5, 1, 5)]), anew(&[won(5, 1, 3)])], [None; 3], "whoever is there may not have begun");
-        assert_eq!(anew(&[dream(HERE, NUMBER, KRAID)]), None);
+        let from = |dreams: &[Dream]| pushed(dreams)[0].from;
+        assert_eq!(from(&[won(4, 1, 80), won(5, 1, 80), won(5, 2, 1)]), Some(!5));
+        assert_eq!([won(5, 1, 0), won(5, 1, 5), won(5, 1, 3), dream(HERE, NUMBER, KRAID)].map(|dream| from(&[dream])), [None; 4]);
     }
 
     #[test]
