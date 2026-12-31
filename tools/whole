@@ -46,7 +46,8 @@ if ((minutes > -600)); then # so long it tries to film a win
   export EXPLORER_HOME=\$PWD TMPDIR=\$PWD/tmp LONG="a whole game" LONG_MINUTES=\$((minutes + 120)) WRITE_GB=$write_gb WAIT_FOR_MEMORY=1 # that wait comes on top
   tools/capped "\$memory" "\$program/bin/explorer" play game.nes game.run --seed "\$seed" --threads "\$(nproc)" --minutes \$minutes
 fi
-systemctl --user disable --now $service
+source game.txt # its days may have begun anew meanwhile
+[ ! -e game.run.mp4 ] && ((until > \$(date +%s))) || systemctl --user disable --now $service
 END
   chmod +x "$folder/play"
 
@@ -77,10 +78,10 @@ grep -q "^rom=$rom" "$folder/game.txt" || refuse "$folder isn't this game"
 [ ! -e "$folder/game.run.mp4" ] || refuse "it is beaten: $folder/game.run.mp4"
 
 systemctl --user daemon-reload
-systemctl --user stop "$service"
 echo "until=$until  # $(date -d "@$until")" >> "$folder/game.txt"
 memory=$(source "$folder/game.txt" && echo "$memory")
-WRITE_GB=$write_gb "$repo/tools/capped" "$memory" true || echo "it can't play yet and tries again each minute, while its days run: $folder/log"
+systemctl --user -q is-active "$service" || EXPLORER_HOME=$folder WRITE_GB=$write_gb "$folder/tools/capped" "$memory" true ||
+  echo "it can't play yet and begins by itself once there is room, while its days run: $folder/log"
 systemctl --user enable --now "$service"
 cat "$folder/game.txt"
 [ "$(loginctl show-user "$USER" -p Linger --value)" = yes ] || echo "it stops when the last login of $USER here ends, and goes on with the next one; its days run meanwhile"
