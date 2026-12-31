@@ -189,6 +189,11 @@ impl LastStep {
         (self.room, self.to)
     }
 
+    /// For who stands where it is made
+    fn there(&self, tries: u64) -> Step {
+        Step { to: self.to, tries, rest: self.then, last: self.clone(), each: 0 }
+    }
+
     fn passage_asked(&self) -> PassageAsked {
         (self.room, self.to, self.in_dreams)
     }
@@ -656,6 +661,11 @@ impl Ways {
         self.steps[&held].last[&last.asked()]
     }
 
+    /// This last step for who stands where it is made
+    pub fn there(&mut self, last: &LastStep, held: &Holding) -> Step {
+        last.there(self.each(last, held))
+    }
+
     fn between_rooms(&self, her: &Her) -> FxHashMap<u32, Vec<(u32, u64)>> {
         let mut steps: FxHashMap<u32, Vec<(u32, u64)>> = FxHashMap::default();
         for (from, to, laid) in &self.passages {
@@ -691,7 +701,7 @@ impl Ways {
 fn tries_to(last: &LastSteps, held: &Holding, steps: &Steps, to: &FxHashMap<u32, Vec<(u32, u64)>>) -> Far {
     let last_step = |step: &LastStep| {
         let tries = steps.last[&step.asked()];
-        Reverse((step.tries(step.lacks(held), tries) + step.then, step.room, Step { to: step.to, tries, rest: step.then, last: step.clone(), each: 0 }))
+        Reverse((step.tries(step.lacks(held), tries) + step.then, step.room, step.there(tries)))
     };
     let mut far = Far::default();
     let mut next: BinaryHeap<Reverse<(u64, u32, Step)>> = last.iter().map(last_step).collect();

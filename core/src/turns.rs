@@ -106,8 +106,8 @@ impl Team {
     }
 }
 
-/// From every room: on to the end, to win first what they lack, and to fetch more of an amount first
-pub type Ways = [Arc<Far>; 3];
+/// From every room the cheapest for who begins it; and for who is in the midst of a fight, that fight
+pub type Ways = Vec<Arc<Far>>;
 
 /// How many tries it is from there to the end, by which of their ways, and the room
 type Stand = (u64, usize, Point);
@@ -181,17 +181,11 @@ impl Toward {
 
     /// By the cheapest of her ways. Whether she has one.
     fn goes(&mut self, world: &World, id: Id, save: &Save, means: &Means) -> bool {
-        let cheapest = self.prices(world, means, save).into_iter().zip(0..).filter_map(|(tries, way)| Some((tries?, way))).min();
+        let Some(team) = self.teams.get_mut(means) else { return false };
+        let cheapest = (0..).zip(&team.ways).filter_map(|(way, far)| Some((self.search.price(far, world, save)?, way))).min();
         let Some(((tries, way), room)) = cheapest.zip(save.place.room()) else { return false };
-        let team = self.teams.get_mut(means).expect("they have a way");
         team.rooms.entry((tries, way, room)).or_default().entry(save.place.plain()).or_default().push(id);
         true
-    }
-
-    /// How many tries it is by each of her ways
-    pub fn prices(&self, world: &World, means: &Means, save: &Save) -> [Option<u64>; 3] {
-        let Some(Team { ways, .. }) = self.teams.get(means) else { return [None; 3] };
-        ways.each_ref().map(|far| self.search.price(far, world, save))
     }
 
     fn alike<'a>(&self, world: &World, savers: impl Iterator<Item = (Id, &'a Save)>) -> BTreeMap<Means, Vec<(Id, &'a Save)>> {
@@ -321,7 +315,7 @@ mod tests {
     fn toward<'a>(savers: impl IntoIterator<Item = (&'a (u64, Save), u8, i64, u64)>) -> Toward {
         let mut toward = Toward::default();
         savers.into_iter().for_each(|((id, save), team, room, tries)| {
-            let team = toward.teams.entry(means(team)).or_default();
+            let team = toward.teams.entry(means(team)).or_insert_with(|| Team::by(vec![Arc::default()]));
             team.rooms.entry((tries, 0, [room, 0])).or_default().entry(save.place).or_default().push(Id(*id));
         });
         toward

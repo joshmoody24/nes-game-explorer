@@ -21,6 +21,7 @@ const NEWS: u64 = 50; // the saves are weighed anew once one in so many is new o
 const TOWARD_GOALS: f64 = 0.5; // of the tries while there are goals (Josh, Dec 25)
 
 /// Of the turns toward a new end whose fights use something up: nobody knows whether more of it or going on is worth more. Only for the time being: it goes, and walk.rs with it, once filling up is a goal like any other (Josh, Dec 31).
+/// TODO by Jan 7, 2027: it is one now. Both go if the hungry game (tools/hungry) and a late start fill up without them.
 const FILL_UP: f64 = 0.5;
 
 const BY_ROOM: f64 = 0.5; // of the free turns: if all went by room, old rooms that need many tries would get too few; if none did, the newest would
@@ -351,7 +352,7 @@ mod tests {
         let world = world(true);
         let first = Step { rest: 50, last: LastStep { upto: 10, ..LastStep::to(0, Some(To::Won(2, 255))) }, to: Some(To::Won(2, 255)), ..Step::from(1) };
         let leads = |to_go_on: u64| {
-            let ways = [vec![(0, to_go_on.into())], vec![], vec![(0, first.clone())]].map(|way| Arc::new(Far::from_iter(way)));
+            let ways = [(0, to_go_on.into()), (0, first.clone())].map(|way| Arc::new(Far::from_iter([way]))).into();
             let mut toward = Toward::by(ways);
             [(3, 4), (4, 4), (5, 5), (6, 6), (7, 5), (8, 7), (9, 7)].map(|(id, supply)| {
                 let save = Save { place: Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None }, ..next_door(&world, id, [0, 0, supply]) };

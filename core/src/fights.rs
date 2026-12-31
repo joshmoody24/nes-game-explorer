@@ -39,7 +39,7 @@ pub struct Taken {
 pub type AllCosts = BTreeMap<(Point, Entry), Costs>;
 
 impl Costs {
-    /// Of each supply that a step takes any of
+    /// Of each supply that a step takes any of, also if who has none makes as many: a step doesn't show whether she lasts to the end
     fn by_a_step(&self) -> BTreeMap<usize, f64> {
         self.supplies.iter().map(|(&byte, taken)| (byte, taken.by_a_step())).filter(|(_, much)| *much > 0.0).collect()
     }
