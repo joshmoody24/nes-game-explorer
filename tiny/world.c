@@ -409,8 +409,15 @@ static void show_words(const char *words, unsigned char letters) {
     wait_frame();
 }
 
+/* No picture interrupt meanwhile: it leaves on the stack where it struck, which differs each time, and nobody could tell that the game stands still. */
 static void wait_for_start(void) {
-    do { wait_frame(); read_pad(); } while (!(pad & ~pad_before & START));
+    PPUCTRL = screen;
+    do {
+        while (!(PPUSTATUS & 0x80)) {}
+        if (!++clock_low) ++clock_high;
+        read_pad();
+    } while (!(pad & ~pad_before & START));
+    PPUCTRL = 0x80 | screen;
 }
 
 static void begin(void) {

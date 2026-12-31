@@ -777,6 +777,20 @@ fn a_game_over_empties_her_bag_in_the_forgetful_game_alone_and_the_same_line_win
 }
 
 #[test]
+fn a_try_that_goes_over_a_game_over_tells_what_that_undid() {
+    let bags = |rom: &str| -> BTreeSet<u8> {
+        let mut console = game_of(rom).console().unwrap();
+        let [dying, ..] = great_moments(&mut console).map(|state| poked(&console, &state, &[(ENERGY, 0)]));
+        let start = From { place: Place::Scroll { room: [2, 2], cell: [0, 0], pushed: None }, position: [512, 480], before: None, length: 0, state: dying };
+        let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
+        let tries = (0..200).map(|_| explore(&mut console, &whereabouts(), &mut waits_end, &Default::default(), &start, &mut dice).unwrap());
+        let told = tries.filter_map(|segment| segment.tried.memories).filter(|memories| memories.after[ENERGY] > 0);
+        told.map(|memories| { assert_eq!(memories.room, None); memories.after[BOOTS] }).collect()
+    };
+    assert_eq!(["TINY_ROM", "TINY_FORGETS_ROM"].map(bags), [BTreeSet::from([1]), BTreeSet::from([0])]);
+}
+
+#[test]
 fn the_game_listens_in_play_and_neither_to_a_fanfare_nor_once_it_is_over() {
     let mut console = game().console().unwrap();
     let moments = great_moments(&mut console);
