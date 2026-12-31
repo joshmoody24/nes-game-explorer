@@ -16361,12 +16361,24 @@ Found by reading; Metroid shows none of them. Each has a test on a made-up progr
 - **A still bar at the bottom** hid the scroll. Now the longest stretch of lines with one scroll counts. **Weak:** a still part at the top that is larger than what scrolls hides it now, and didn't before. Better would be to follow the part whose scroll changes over play.
 - **Same play as before?** Metroid from switching on, two dice, 15M frames, one thread: the same file (job 9428). The tiny game: the same file up to the leak's mend, another one with the check and the interrupt in (jobs 9446 to 9448). Why wasn't looked into; it leaves that interrupt on.
 
+## Free turns to rooms by when they last brought a place: worse in fresh games (Dec 31, 03:55; branch dry-rooms, tag saved-dry-rooms)
+In place of the rule that gives half of the free turns to rooms by newness. Counted because half of the late free tries begin in rooms dry for 1,000+ tries.
+
+| 100M frames | with | main |
+|---|---|---|
+| rooms, three fresh games | 60, 72, 60 | 77, 83, 77 |
+| places | 7,975, 9,766, 8,208 | 10,581, 11,282, 10,453 |
+| natural game from 10 billion: free tries in dry rooms / new places / new rooms | 39% / 38 / 0 | 56% / 32 / 0 |
+
+**Why, as a guess, not tested:** old rooms go on bringing small places for long, so "lately brought something" sends her back where newness drove her on. **Untested:** newness as it is, but without the rooms that have gone dry.
+
 ## Goals that lost what they take (Dec 31)
 
-One natural game (9702), its stored files at 3.4, 6 and 10 billion frames; read, not played.
+One natural game (9702), its stored files at 3.4, 6 and 10 billion frames; read, and one look played.
 
 - **Seen:** at 10B all four goals were rooms nobody ever stood in, and each "takes nothing" or only energy. Everybody went straight to them: 645M frames since 3B, and from 8.5B on 396 of 401M goal frames.
 - **Cause:** the dreams had come there by moving a number on, which left bits that no save ever had. Later dreams came to doubt that number. Then the list of what is worth holding dropped the bits, and with them went the need, not the goal.
 - **Mend:** such a dream counts only once somebody held the bits, or stood in the room, or while a number there is known to win any of what the dream took. Asked only about the bits nobody held, a real room at 10B would have kept 1 of its 6 dreams. It is reckoned anew each time, so the goal comes back by itself.
 - **On the files:** the four go at 10B and [12,-12] becomes the goal; at 6B one of two false ones goes. Every room that was sure and later stood in stays sure. At 3.4B nothing changes.
+- **Played (one look, 100M frames on from 10B, job 9702):** 105,193 of 105,194 goal turns went to [12,-12], 1 to an old goal; free play had 41M frames, goals 28M. No new room.
 - **Not mended:** before that, 452M frames went to "win 97&4 first". There the dreams were sure of byte 79, which seems only to say where she is: moved on in play 120,930 times, it never won that bit. The test for bytes that say where she is asks about supplies only, so it never saw this one.
