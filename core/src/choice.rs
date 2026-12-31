@@ -139,7 +139,7 @@ impl Choice {
             heard => heard.expect("finding who goes failed"),
         };
         (self.finding, self.lost, self.toward, self.priced_at) = (None, lost, toward, priced_at);
-        self.newcomers = world.archive.since(newest).collect();
+        self.newcomers = world.archive.since(newest).map(|(id, _)| id).collect();
         self.let_join(world);
         self.leave_out_unsought(world);
         self.took += began.elapsed();
