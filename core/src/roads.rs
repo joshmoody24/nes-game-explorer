@@ -615,7 +615,7 @@ struct Her {
     tells: Option<Vec<bool>>,
 }
 
-/// Ways over the same roads, each found once.
+/// Ways over the same roads. What a step costs is kept, the ways aren't: with hundreds of teams they took gigabytes, and hardly any was asked for twice.
 #[derive(Default)]
 pub struct Ways {
     things: BTreeSet<Win>,
@@ -627,7 +627,6 @@ pub struct Ways {
     last: FxHashMap<PassageAsked, Laid>,
     /// By what is held
     steps: FxHashMap<Holding, Steps>,
-    far: FxHashMap<(LastSteps, Holding), Arc<Far>>,
 }
 
 /// What every step costs who holds the same: thousands of tries tell of it, and it is the same wherever she goes.
@@ -666,22 +665,17 @@ impl Ways {
             let most = (!tried.is_empty()).then(|| roads.most_there(from));
             [(others, None), (tried, most)].into_iter().filter(|(to, _)| !to.is_empty()).map(laid).collect::<Vec<_>>()
         }).collect();
-        Ways { tried: who, passages, roads, rows, things, last: FxHashMap::default(), steps: FxHashMap::default(), far: FxHashMap::default() }
+        Ways { tried: who, passages, roads, rows, things, last: FxHashMap::default(), steps: FxHashMap::default() }
     }
 
     pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Arc<Far> {
         if last.is_empty() {
             return Arc::default();
         }
-        let key = (last.clone(), held.only(&self.things));
-        if let Some(far) = self.far.get(&key) {
-            return far.clone();
-        }
-        self.ask_last(last, &key.1);
-        let steps = &self.steps[&key.1];
-        let far = Arc::new(tries_to(last, &key.1, steps, steps.to.get_or_init(|| self.between_rooms(&steps.her))));
-        self.far.insert(key, far.clone());
-        far
+        let held = held.only(&self.things);
+        self.ask_last(last, &held);
+        let steps = &self.steps[&held];
+        tries_to(last, &held, steps, steps.to.get_or_init(|| self.between_rooms(&steps.her))).into()
     }
 
     /// The tries for a unit of this step while she holds this
@@ -995,6 +989,7 @@ mod tests {
         let mut ways = Ways::new(&roads, BTreeSet::from([MISSILES]), &Passages::new());
         assert_eq!([1, 4, 8].map(|missiles| ways.find(&last, &with(missiles))[&0].price(1)), [1, 3, 169], "the same ways, asked by one after another");
         assert_eq!(ways.find(&last, &Holding::default())[&0].price(1), 1, "nobody tried with so few: it is worth a try");
+        assert_eq!(Arc::strong_count(&ways.find(&last, &with(1))), 1, "ways that are kept for every team take gigabytes");
     }
 
     #[test]

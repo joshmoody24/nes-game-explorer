@@ -16674,3 +16674,13 @@ Known weak: amounts are told apart by doublings, and she counts as the fullest o
 
 FILL_UP and walk.rs are still in. The hungry little game, 80M frames, dice 9101 to 9104, all lost: the most shots without the half 9, 10, 12, 12, with it 5, 12, 13, 8 (code before the reviews). So it fills up as much without; that it wins, neither showed.
 Time to find who goes, three stored games, before and after, the better of two runs on a shared machine, both programs without ways-quicker: 25.8 and 28.1 s, 28.1 and 30.9 s, 9.5 and 9.8 s.
+
+**First look at play: it ran out of memory (Dec 31).** On two games 6.5 billion frames old, 200M frames on with 6 threads and 9 GB (jobs 10219, 10221), play fell to a quarter of its speed after some 150M and was killed; the program before it played both to the end (10190, 10220) with 7.8 and 8.6 GB. It looked as if finding who goes never ended. It ended, but all threads waited for memory: every way that was ever found was kept, 29,594 of them for 790 teams, each a step for some 436 rooms, and with them the 320 last steps that each was asked by. One finding of who goes on the file from just before (a copy, one thread, the laptop):
+
+| | time | memory at most |
+|---|---|---|
+| before the branch | 26 s | 4.3 GB |
+| the branch | 35 s | 5.5 GB |
+| ways not kept | 37 s | 2.5 GB |
+
+So nearly all had been kept for nobody. While a new finding runs, the one before it is still in use, so it counts twice.
