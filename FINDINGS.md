@@ -16392,3 +16392,23 @@ In place of the rule that gives half of the free turns to rooms by newness. Coun
 | natural game from 10 billion: free tries in dry rooms / new places / new rooms | 39% / 38 / 0 | 56% / 32 / 0 |
 
 **Why, as a guess, not tested:** old rooms go on bringing small places for long, so "lately brought something" sends her back where newness drove her on. **Untested:** newness as it is, but without the rooms that have gone dry.
+
+## What eight threads wait for, late in a game (Dec 31, branch no-waiting)
+
+A game of 10 billion frames and 2.2M saves, played on for 50M frames with a clock around every lock, 8 threads on whole cores of a rented machine, main (d5e7269e) and the change by turns, two plays each (jobs 9803 to 9806).
+
+| | main | change |
+|---|---|---|
+| frames a second of the wall, without rounds in which the list of what counts changed | 729K, 766K | 893K, 928K |
+| seconds of the wall while tries are played | 53.6, 49.4 | 38.5, 40.7 |
+| threads wait for a lock, % of all their time in tries | 23, 23 | 16, 13 |
+| a try holds it to ask which finds are wanted, µs | 195, 182 | 56, 66 |
+| a try holds it to write, µs | 189, 181 | 153, 153 |
+| weighing the saves, all wait, ms each | 185, 183 | 90, 85 |
+| learning another list, all wait, s each (job 9851, six each) | 33 to 36 | 11 to 12 |
+
+- **Why:** what a find is held against was looked up saver by saver in a map of millions. Now each place has beside each saver's number what she holds. Who plays at a place was told by sorting some 380 numbers that nearly all are the same for everybody there. And the foremost of all places were found three times for one weighing.
+- **Reckoned:** the 928K leave out a round of 19 s in which a new list was learned; with it that play made 685K. Main met no such round in its plays: there it would have been some 35 s.
+- **Same play:** one thread, both tiny games, new and gone on with: the same files (job 9808). No late game was compared that way.
+- **Costs:** 24 bytes a saver, and copying the world for who goes takes 0.12 s in place of 0.07, once a round.
+- **Still open:** most of the 11 s for another list goes into asking for every item of every saver who first brought it to her room, though only new items can change the answer. And a try still holds the lock 0.1 ms to say who plays at a place.

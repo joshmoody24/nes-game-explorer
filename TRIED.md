@@ -317,6 +317,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **yes** · Each list of what is held stands in the file once. Text 3.21 to 0.99 GB, read in 4.7 s against 8.5 (late; Dec 30, "A run's file says less twice").
 - **never fairly tested** · Write only what is new to the file. A whole game writes only 5.8 GB as it is (paper; Dec 30, "A run's file says less twice").
 - **yes** · One thread finds who goes, so freed memory comes back. 3.7 GB against 8.7 and rising (late; Dec 30, "A long game died of memory nobody used").
+- **yes** · Less work under the one lock: each place knows what its savers hold. 8 threads play late tries 1.3x as fast, another list is learned in 12 s against 35 (late, 2 plays each; Dec 31, "What eight threads wait for, late in a game").
 
 ## Generality: other games, nothing told
 - **yes, it runs** · First runs on Zelda and Super Mario Bros.. Mario to 1-4, Zelda 246 screens, no sword (other games; Dec 20, "2026-12-20: first runs on other games"). *Both needed a start script then.*
