@@ -198,6 +198,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **yes** · A byte that says where she is is no supply. Room number listed in 0 of 10 games against 7 of 9 (toy (hungry); Dec 30, "Where she is, not what she has").
 - **unclear** · Remember which bytes made a refill possible, as steps. True steps: refilled in 10 of 10, its own names 3 of 10 (toy (hungry); Dec 30, "The steps toward a refill help").
 - **no** · Ask with one left, not none. 9 askings proved junk against 2 (paper; Dec 31, "Branches cleared out").
+- **yes** · A button spends what it takes from, not what it sets anew: lent one more, one more is left. Three false supplies out of two big files, energy and missiles kept; 48 little games find as much as before (paper, whole; Dec 31, "A shot in flight is no supply").
 - **no, three forms** · Two saves at one spot, one gets through: copy what differs, halve it. A red door right in 5 of 6 fresh pairs, then missed bombs and false names; the last form right at 1 of 3 new walls (late; Dec 28). *Limit then: too few separate saves. Before the first red door more missiles take her nowhere, so no pair can show them.*
 
 ## Where she is
