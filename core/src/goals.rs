@@ -1674,11 +1674,16 @@ mod tests {
 
     #[test]
     fn where_nobody_knows_a_way_on_whoever_stands_there_goes_on_with_its_number_and_the_nearer_its_end_the_cheaper() {
-        let world = world_with_hits(&[([0, 0, 1], BEHIND), ([6, 0, 1], BEHIND), ([6, 0, 1], START), ([6, 0, 16], START)]);
+        let mut world = world_with_hits(&[([0, 0, 1], BEHIND), ([6, 0, 1], BEHIND), ([6, 0, 1], START), ([6, 0, 16], START)]);
         let goers = goers(&world)[0].clone();
         assert_eq!(goers.keys().collect::<Vec<_>>(), [&1, &2, &4], "from outside only who is fuller");
         assert_eq!((goers[&1], goers[&2]), (9, 3));
         assert!(goers[&4] > 9, "elsewhere the byte tells of something else: {}", goers[&4]);
+        let missiles = (2, 255);
+        let tells_apart = |world: &World| going(&world.for_who_goes())[0].search.asks.things.contains(&missiles);
+        assert!(tells_apart(&world));
+        dream(&mut world, &[Thing { byte: 2, bits: 255, least: 8 }], NO_LUCK);
+        assert!(tells_apart(&world), "nor less so once dreams took some");
     }
 
     #[test]
