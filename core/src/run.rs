@@ -387,7 +387,7 @@ fn write(file: &mut file::Held, run: &RwLock<Run>) -> Result<()> {
     let mut run = run.write().expect("a thread died");
     let frames = run.world.frames;
     if let Err(error) = run.diary.end_block(frames) {
-        tell(stdout(), &format!("the diary can't be written and won't tell of this stretch, the run goes on: {error:#}"));
+        tell(stdout(), &format!("the diary can't be written, the run goes on and tries again with its next file: {error:#}"));
     }
     run.world.forget_the_dead();
     file.write(&run.world)?;
