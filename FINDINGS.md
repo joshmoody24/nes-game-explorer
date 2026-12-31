@@ -16553,6 +16553,8 @@ Since each way has what its own dreams took, finding who goes took over 6 times 
 | one-9801, 78,000 saves | 1.2 s | 7.9 s | 2.2 s |
 | both-22-1000M, 1.6M saves | 13.6 s | 22.5 s | 22.5 s |
 
+  The three columns are 3242439f, 22f2e9db and 3ccd9cc7. With next-door in, one-9801 took 5.2 s before this mend and 2.9 s after it (6cb0688c against 32158be4, two runs each on the laptop, not by turns), again with the same answers.
+
 - **The big game gains nothing.** Half of its time goes to turning each save into what she holds and looking up her team, once for each goal, and most of the rest to pricing twice as many teams as before (jobs 9952, 9982). The first is the next thing to mend, if it ever matters: a thread of its own finds who goes.
 - **It wasn't why the one look led fewer to goals** (jobs 9901, 9902): there play waited 2.2 s of 5 minutes for who goes before, and 2.3 s after. Half of all turns went to goals in both; the gap in frames is nearly all of the last minute. One pair can't say what it was.
 - **`tools/same-play` said "different" of any two commits** since a run's file names the programs that played it. It leaves that list out now.
