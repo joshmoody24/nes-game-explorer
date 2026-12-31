@@ -683,7 +683,8 @@ fn new_run_with_an_end(name: &str) -> (PathBuf, World) {
 #[test]
 fn goals_go_on_over_every_write_of_the_file() {
     let (path, world) = new_run_with_an_end("goals-over-writes");
-    let played = go_on(&path, &game(), &Limits { chunk: 1, ..limits(3_000_000, 4) }).unwrap();
+    // Dreams come first and took 2.07M frames once: of 3M nothing was left for tries
+    let played = go_on(&path, &game(), &Limits { chunk: 1, ..limits(5_000_000, 4) }).unwrap();
     let (tries, for_goals) = (played.tries - world.tries, played.tries_for_goals - world.tries_for_goals);
     assert!(for_goals * 10 > tries, "{for_goals} of {tries}");
     std::fs::remove_file(path).unwrap();
