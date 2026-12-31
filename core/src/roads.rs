@@ -412,15 +412,31 @@ impl Roads {
     }
 }
 
-/// A room's tries laid out so that all these passages out of it are priced at once: thousands who each hold something else ask for all of them.
-struct Laid {
-    /// Those tried there, by their numbers
+/// Who tried in a room. To compare them all with each other takes most of the time that finding ways does, so it is done once for all passages out of it.
+#[derive(Default)]
+struct Tried {
+    exits: Arc<Exits>,
+    /// What they held, by its numbers
     holdings: Vec<usize>,
-    /// Of each, which of the others hold no less, and which no more
+    /// Of each, the tries
+    tries: Vec<u64>,
+    /// Of each, which of them hold no less, and which no more
     above: Vec<Vec<u64>>,
     below: Vec<Vec<u64>>,
-    /// Of each, its tries, and what they tell of which passage
-    tries: Vec<u64>,
+}
+
+impl Tried {
+    fn of(rows: &Rows, exits: &Arc<Exits>) -> Self {
+        let (holdings, tries): (Vec<usize>, _) = exits.tries.0.iter().unzip();
+        let above = rows.above(&holdings);
+        Tried { exits: exits.clone(), below: turned(&above, holdings.len()), above, holdings, tries }
+    }
+}
+
+/// A room's tries laid out so that all these passages out of it are priced at once: thousands who each hold something else ask for all of them.
+struct Laid {
+    tried: Arc<Tried>,
+    /// What the tries with each holding tell of which passage
     came: Vec<Vec<(usize, Told)>>,
     in_dreams: Vec<Option<InDreams>>,
     /// She counts as having no more than this. None: with what she has
@@ -433,8 +449,8 @@ struct Laid {
 type Told = [u64; 3];
 
 impl Laid {
-    fn of(rows: &Rows, exits: &Exits, most: Option<Holding>, passages: &[(Option<To>, Option<InDreams>)]) -> Self {
-        let holdings: Vec<usize> = exits.tries.0.keys().copied().collect();
+    fn of(tried: Arc<Tried>, most: Option<Holding>, passages: &[(Option<To>, Option<InDreams>)]) -> Self {
+        let exits = &tried.exits;
         let told = |to: Option<To>, its: usize| {
             let of = |counts: Option<&Counts>| counts.and_then(|counts| counts.0.get(&its)).copied().unwrap_or(0);
             let returned = if let Some(To::Room(room)) = to { exits.returned.get(&room) } else { None };
@@ -442,23 +458,19 @@ impl Laid {
             let silent = exits.tries.0[&its] - of(told_by(to, &exits.tries, &exits.came));
             [of(to.and_then(|to| exits.came.get(&to))) - went_back, from_there + silent, went_back]
         };
-        let which = |is_in: &dyn Fn(usize) -> bool| bits(holdings.iter().map(|&its| is_in(its)));
         let laid = Laid {
-            above: holdings.iter().map(|&one| which(&|its| rows.is_within(one, its))).collect(),
-            below: holdings.iter().map(|&one| which(&|its| rows.is_within(its, one))).collect(),
-            tries: holdings.iter().map(|its| exits.tries.0[its]).collect(),
-            came: holdings.iter().map(|its| passages.iter().map(|(to, _)| told(*to, *its)).enumerate().filter(|(_, told)| *told != [0; 3]).collect()).collect(),
+            came: tried.holdings.iter().map(|its| passages.iter().map(|(to, _)| told(*to, *its)).enumerate().filter(|(_, told)| *told != [0; 3]).collect()).collect(),
             in_dreams: passages.iter().map(|(_, in_dreams)| *in_dreams).collect(),
             at_first: Vec::new(),
+            tried,
             most,
-            holdings,
         };
         Laid { at_first: laid.at_first(|_| true), ..laid }
     }
 
     /// tells: whose tries, by the number of their holding.
     fn at_first(&self, tells: impl Fn(usize) -> bool) -> Vec<u64> {
-        let (tries, told) = self.sums(&bits(self.holdings.iter().map(|&its| tells(its))));
+        let (tries, told) = self.sums(&bits(self.tried.holdings.iter().map(|&its| tells(its))));
         self.in_dreams.iter().zip(told).map(|(in_dreams, [came, left_out, went_back])| {
             // Where only those came through who had come from there, no less than all others tried in vain
             in_dreams.map_or_else(|| if came > 0 || went_back == 0 { (tries - left_out).div_ceil(came.max(1)).max(1) } else { tries.div_ceil(went_back).max(tries - left_out) }, |dreams| dreams.tries)
@@ -470,7 +482,7 @@ impl Laid {
     /// lower end shows, each by the upper end that shows the least. Before any try one passage counts, at what it cost at first: vain tries of those who hold
     /// less of something say nothing about her.
     fn prices(&self, rows: &Rows, her: &Her) -> Vec<u64> {
-        let which = |is_in: &dyn Fn(usize) -> bool| bits(self.holdings.iter().map(|&its| is_in(its)));
+        let which = |is_in: &dyn Fn(usize) -> bool| bits(self.tried.holdings.iter().map(|&its| is_in(its)));
         let more_there = self.most.as_ref().map(|most| rows.more(&her.held.at_most(most)));
         let is_more = |its: usize| more_there.as_ref().map_or(her.is_more[its], |more| rows.is_more(more, its));
         let at_first = if let Some(tells) = &her.tells { &self.at_first(|its| tells[its]) } else { &self.at_first };
@@ -481,7 +493,7 @@ impl Laid {
             let part = |end: usize| self.sums(&those.iter().zip(&within[end]).map(|(those, within)| those & within).collect::<Vec<_>>());
             ones(those).map(part).chain([(0, vec![[0; 3]; self.in_dreams.len()])]).collect::<Vec<_>>()
         };
-        let (lows, highs) = (parts(&less, &self.above), parts(&more, &self.below));
+        let (lows, highs) = (parts(&less, &self.tried.above), parts(&more, &self.tried.below));
         at_first.iter().enumerate().map(|(passage, at_first)| {
             let price = |low: &Sums, high: &Sums| {
                 let [came, left_out] = [0, 1].map(|k| same.1[passage][k] + low.1[passage][k] + high.1[passage][k]);
@@ -495,7 +507,7 @@ impl Laid {
     fn sums(&self, those: &[u64]) -> Sums {
         let (mut tries, mut all) = (0, vec![[0; 3]; self.in_dreams.len()]);
         for its in ones(those) {
-            tries += self.tries[its];
+            tries += self.tried.tries[its];
             self.came[its].iter().for_each(|(passage, told)| all[*passage].iter_mut().zip(told).for_each(|(all, told)| *all += told));
         }
         (tries, all)
@@ -513,6 +525,15 @@ fn bits(those: impl ExactSizeIterator<Item = bool>) -> Vec<u64> {
 
 fn ones(bits: &[u64]) -> impl Iterator<Item = usize> + '_ {
     bits.iter().enumerate().flat_map(|(word, &bits)| std::iter::successors(Some(bits), |bits| Some(bits & bits.wrapping_sub(1))).take_while(|bits| *bits != 0).map(move |bits| 64 * word + bits.trailing_zeros() as usize))
+}
+
+/// Of each bit, which of these rows have it.
+fn turned(rows: &[Vec<u64>], width: usize) -> Vec<Vec<u64>> {
+    let mut columns = vec![vec![0; rows.len().div_ceil(64)]; width];
+    for (k, row) in rows.iter().enumerate() {
+        ones(row).for_each(|bit| columns[bit][k / 64] |= 1 << (k % 64));
+    }
+    columns
 }
 
 /// Of each holding, by its number, a bit for each amount of each thing that anybody holds: whether it is as much. They are compared with each other millions of times.
@@ -535,8 +556,15 @@ impl Rows {
         }
     }
 
-    fn is_within(&self, one: usize, other: usize) -> bool {
-        one == other || self.is_known[one] && is_within(&self.rows[one], &self.rows[other])
+    /// Of each of those, which of them hold no less: all that hold each of its amounts. Of one that isn't known, only itself.
+    fn above(&self, those: &[usize]) -> Vec<Vec<u64>> {
+        let holds = turned(&those.iter().map(|&its| self.rows[its].clone()).collect::<Vec<_>>(), self.bits.len());
+        let above = |(k, &its): (usize, &usize)| {
+            let mut left = bits((0..those.len()).map(|other| self.is_known[its] || other == k));
+            ones(&self.rows[its]).for_each(|bit| left.iter_mut().zip(&holds[bit]).for_each(|(left, holds)| *left &= holds));
+            left
+        };
+        those.iter().enumerate().map(above).collect()
     }
 
     /// Which are no more and which no less than this. Of what isn't said, only that it is no less than none.
@@ -593,6 +621,7 @@ pub struct Ways {
     things: BTreeSet<Win>,
     roads: Roads,
     rows: Rows,
+    tried: BTreeMap<u32, Arc<Tried>>,
     /// From a room to others, in play or in dreams, and the passages there: of a room those apart where she counts as having no more than anybody had there
     passages: Vec<(u32, Vec<u32>, Laid)>,
     last: FxHashMap<PassageAsked, Laid>,
@@ -625,18 +654,19 @@ impl Ways {
     pub fn new(roads: &Roads, things: BTreeSet<Win>, dreamt: &Passages) -> Self {
         let roads = roads.only(&things);
         let rows = Rows::of(&roads.holdings, &things);
+        let who: BTreeMap<u32, Arc<Tried>> = roads.rooms.iter().map(|(&room, exits)| (room, Tried::of(&rows, exits).into())).collect();
         let passages = roads.rooms.iter().flat_map(|(&from, exits)| {
             let played = exits.came.keys().filter_map(|to| if let To::Room(to) = to { Some((*to, None)) } else { None });
             let to: BTreeMap<u32, Option<InDreams>> = played.chain(dreamt.range((from, 0)..=(from, u32::MAX)).map(|(&(_, to), &price)| (to, Some(price)))).collect();
             let (tried, others): (Vec<_>, Vec<_>) = to.into_iter().partition(|(_, in_dreams)| was_tried(in_dreams));
             let laid = |(to, most): (Vec<(u32, Option<InDreams>)>, _)| {
-                let laid = Laid::of(&rows, exits, most, &to.iter().map(|&(room, in_dreams)| (Some(To::Room(room)), in_dreams)).collect::<Vec<_>>());
+                let laid = Laid::of(who[&from].clone(), most, &to.iter().map(|&(room, in_dreams)| (Some(To::Room(room)), in_dreams)).collect::<Vec<_>>());
                 (from, to.into_iter().map(|(room, _)| room).collect(), laid)
             };
             let most = (!tried.is_empty()).then(|| roads.most_there(from));
             [(others, None), (tried, most)].into_iter().filter(|(to, _)| !to.is_empty()).map(laid).collect::<Vec<_>>()
         }).collect();
-        Ways { passages, roads, rows, things, last: FxHashMap::default(), steps: FxHashMap::default(), far: FxHashMap::default() }
+        Ways { tried: who, passages, roads, rows, things, last: FxHashMap::default(), steps: FxHashMap::default(), far: FxHashMap::default() }
     }
 
     pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Arc<Far> {
@@ -678,7 +708,8 @@ impl Ways {
         for step in last {
             self.last.entry(step.passage_asked()).or_insert_with(|| {
                 let most = was_tried(&step.in_dreams).then(|| self.roads.most_there(step.room));
-                Laid::of(&self.rows, self.roads.rooms.get(&step.room).unwrap_or(&Arc::default()), most, &[(step.to, step.in_dreams)])
+                let tried = self.tried.get(&step.room).cloned().unwrap_or_default();
+                Laid::of(tried, most, &[(step.to, step.in_dreams)])
             });
         }
         let steps = self.steps.entry(held.clone()).or_insert_with(|| Steps { her: self.rows.compare(held), to: OnceCell::new(), last: FxHashMap::default() });
@@ -922,15 +953,23 @@ mod tests {
         let holdings: Vec<Holding> = (0..60).map(|k| Holding::new((0..40).map(|byte| ((byte, 255), k / 10 + u8::from(dice.chance(0.02)))))).collect();
         let rows = Rows::of(&holdings, &BTreeSet::new());
         assert!(rows.rows[0].len() > 1);
-        for (one, held) in holdings.iter().enumerate() {
-            holdings.iter().enumerate().for_each(|(other, its)| assert_eq!(rows.is_within(one, other), held.is_within(its), "{held:?} {its:?}"));
-        }
         let others = (0..60).map(|k| Holding::new((0..40).map(|byte| ((byte + usize::from(k / 30), 255), 2 * (k / 10) + u8::from(dice.chance(0.02))))));
         for held in others.chain(holdings.iter().cloned()) {
             let her = rows.compare(&held);
             assert_eq!(her.is_less, holdings.iter().map(|its| its.is_within(&held)).collect::<Vec<_>>(), "{held:?}");
             assert_eq!(her.is_more, holdings.iter().map(|its| held.is_within(its)).collect::<Vec<_>>(), "{held:?}");
         }
+    }
+
+    #[test]
+    fn who_tried_in_a_room_is_above_whom_she_covers_and_who_does_not_say_is_below_nobody() {
+        let mut dice = Dice::new(&[8]);
+        let holdings: Vec<Holding> = (0..200).map(|k| Holding::new((usize::from(k % 9 == 0)..4).map(|byte| ((byte, 255), dice.below(3) as u8)))).collect();
+        let exits = Exits { tries: Counts((0..200).step_by(2).map(|its| (its, 1)).collect()), ..Exits::default() };
+        let Tried { holdings: those, above, below, .. } = Tried::of(&Rows::of(&holdings, &[(0, 255)].into()), &exits.into());
+        let is_within = |one: usize, other: usize| one == other || !one.is_multiple_of(9) && holdings[one].is_within(&holdings[other]);
+        assert_eq!(above, those.iter().map(|&one| bits(those.iter().map(|&its| is_within(one, its)))).collect::<Vec<_>>());
+        assert_eq!(below, those.iter().map(|&one| bits(those.iter().map(|&its| is_within(its, one)))).collect::<Vec<_>>());
     }
 
     #[test]
