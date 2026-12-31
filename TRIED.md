@@ -355,3 +355,4 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **no** · Improve on the same few seeds again and again. Six versions on five seeds: 3, 3, 2, 4, 3 and 3 of 5; the old form 9 of 10 (toy; Dec 25, "New forms of the dream don't match the old one").
 - **yes, as a test** · A small game whose boss needs filling up (`hungry game`). Main loses 15 of 15, filled by hand 10 of 10 win (toy; Dec 30, "The hungry game: a test for filling up").
 - **no** · Judge a rule by eight games at the last hall. The same program: 6 of 8, then 3 of 8 (late; Dec 30, "Who is the first to have something goes toward goals at once").
+- **yes** · Tell how far she is, not how many rooms: goals, who holds what they take, what is in the way (`show`, diary). Under 4% more diary, play the same (late, toy; Dec 31, "The diary tells her goals, and `show` how far she is").

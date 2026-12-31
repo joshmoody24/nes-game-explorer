@@ -3,8 +3,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use explorer_core::diary::{Diary, Entry};
 use explorer_core::file::Stored;
+use explorer_core::goals::{Aim, Goal};
 use explorer_core::lines::Id;
+use explorer_core::play::How;
+use explorer_core::progress::Progress;
 
 fn env(name: &str) -> PathBuf {
     PathBuf::from(std::env::var_os(name).expect("run in the flake's shell"))
@@ -66,4 +70,25 @@ fn what_a_run_did_is_told_to_whoever_asks() {
     let pairs = folder.path().join("pairs");
     std::fs::write(&pairs, "1 4\n1 5\n".repeat(4)).unwrap();
     assert!(told("verdict", std::fs::File::open(pairs).unwrap().into()).starts_with("BETTER"));
+}
+
+#[test]
+fn each_goal_is_told_with_the_tries_that_went_for_it_so_far() {
+    let folder = tempfile::tempdir().unwrap();
+    let run = folder.path().join("run");
+    let goals = [[1, 0], [2, 0]].map(|room| Progress { goal: Goal::Stand(room), ways: Vec::new(), needs: Vec::new(), going: 0, lost: 0, left_out: None, foremost: None, fullest: None });
+    let tried = |end: Option<[i64; 2]>| Entry::Tried { start: Id(1), aim: end.map(|end| Aim { end, ..Aim::default() }), how: How::Random, frames: 5, came: Vec::new(), presses: Vec::new(), saves: Vec::new(), won: Vec::new() };
+    let mut diary = Diary::open(&run, 0).unwrap();
+    let told = || Entry::Goals(goals.to_vec());
+    [told(), tried(Some([1, 0])), tried(None), tried(Some([3, 0])), tried(Some([1, 0])), told()].into_iter().for_each(|entry| diary.note(entry).unwrap());
+    diary.end_block(20).unwrap();
+    let lines = |options: &str| -> Vec<serde_json::Value> {
+        let done = explorer(folder.path(), &format!("diary run {options}")).output().unwrap();
+        assert!(done.status.success(), "{options}: {}", String::from_utf8_lossy(&done.stderr));
+        String::from_utf8(done.stdout).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect()
+    };
+    let tries = |options: &str| lines(options).iter().filter(|line| !line["tries_toward_its_room"].is_null()).map(|line| (line["frames"].clone(), line["tries_toward_its_room"].clone(), line["since"].clone())).collect::<Vec<_>>();
+    assert_eq!(tries(""), [(0.into(), vec![0, 0].into(), 0.into()), (20.into(), vec![2, 0].into(), 0.into())]);
+    assert_eq!(tries("--room 2,0 --after 1"), [(20.into(), vec![2, 0].into(), 0.into())], "those left out count too");
+    assert_eq!(tries("--room -9,0"), []);
 }

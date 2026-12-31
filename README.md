@@ -13,14 +13,14 @@ No game is included: bring your own ROMs, into `roms/`. With Nix, `nix build` ma
 reads them.
 
     explorer play roms/metroid.nes m.run --threads 8 --minutes 60     begins the run m.run, or goes on with it
-    explorer show roms/metroid.nes m.run --names names/metroid.toml   how far it got, and the save with the shortest way there
+    explorer show roms/metroid.nes m.run --names names/metroid.toml   how far it got, its goals and what is in the way of each, and the save with the shortest way there
     explorer clip roms/metroid.nes m.run 81234 --to kraid.mp4         a video with sound of the way to a save
     explorer bytes roms/metroid.nes m.run 268                         what some bytes held in every save it made, for a program to read (a big run: with --living)
-    explorer diary m.run --room 12,40                                 every try that came to a room, and what was dreamt there
+    explorer diary m.run --room 12,40                                 every try that came to a room, what was dreamt there, and whenever it was a goal
 
 A run is one file: what it knows, and the buttons to each living save, but no states, so `play` first plays all living saves again (a minute at most). It
 is written every 800 million frames, some twenty minutes, and at the end. Stop it however you like: `play` goes on from what was written last. To fork a run,
-copy its file. The diary beside it, `m.run.diary`, tells every try, save and dream; the run never reads it, so delete it if you like, and then only the
+copy its file. The diary beside it, `m.run.diary`, tells every try, save and dream, and the goals after each round; the run never reads it, so delete it if you like, and then only the
 living saves can be shown and filmed.
 
 When a run beats the game it says by which save, and films the whole way from switching on to the last words, into `m.run.mp4` beside it. The film is the proof:
