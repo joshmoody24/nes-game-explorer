@@ -197,7 +197,7 @@ impl Toward {
         let mut by_held = FxHashMap::<_, Vec<_>>::default(); // saves are many, what they hold is mostly the same
         for (id, save) in savers {
             if let Some(room) = world.room_of(&save.place).filter(|room| self.search.is_last(*room) || self.fuller.as_ref().is_none_or(|fuller| fuller.room != *room)) {
-                let fights_there = asks.ways().any(|way| way.is_fought_where(save));
+                let fights_there = asks.fights.iter().any(|way| way.is_fought_where(save));
                 by_held.entry((&save.visit.held, &save.gave, fights_there.then_some(room))).or_default().push((id, save));
             }
         }

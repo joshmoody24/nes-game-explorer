@@ -95,8 +95,10 @@ impl Way {
 pub struct Asks {
     /// The ways to the end itself
     pub last: Vec<Way>,
-    /// The ways to win whatever else has to be won for it
+    /// The ways to win whatever dreams took to come there, and what those use up
     pub first: BTreeMap<Win, Vec<Way>>,
+    /// Those of all these ways that move a number on: few, where a supply may be won in hundreds of rooms
+    pub fights: Vec<Way>,
     pub items: Vec<Goal>,
     /// What any dream took there, by each room that dreams went there from
     pub used: BTreeSet<(Win, Point)>,
@@ -109,13 +111,9 @@ pub struct Asks {
 }
 
 impl Asks {
-    pub fn ways(&self) -> impl Iterator<Item = &Way> {
-        self.first.values().flatten().chain(&self.last)
-    }
-
-    /// The supplies that the ways use up
+    /// The supplies that the fights use up
     pub fn use_up(&self) -> impl Iterator<Item = usize> + '_ {
-        self.ways().flat_map(Way::uses_up)
+        self.fights.iter().flat_map(Way::uses_up)
     }
 
     pub fn ways_to(&self, goal: &Goal) -> &[Way] {
@@ -137,7 +135,7 @@ impl Asks {
         let step = far.get(&room)?;
         let LastStep { room, to, wins, upto, .. } = step.last;
         let has = |(byte, bits): Win| hoard.of_byte(&save.visit.held, byte) & bits;
-        let fight = self.ways().find(|way| way.moves.is_some() && (way.last.room, way.last.to) == (room, to));
+        let fight = self.fights.iter().find(|way| (way.last.room, way.last.to) == (room, to));
         let lacks = fight.map_or_else(|| upto.saturating_sub(wins.map_or(0, has)), |fight| fight.to_go(hoard, save));
         (lacks > 0).then_some((step, lacks))
     }
@@ -381,7 +379,7 @@ fn ways_to_win(world: &World, win: Win) -> Vec<Way> {
     if fights.is_empty() { where_won(world, win).into_iter().map(|room| LastStep::to(room, Some(To::Won(win.0, win.1))).into()).collect() } else { fights }
 }
 
-/// From what an end takes back: the ways to win that. What they use up is to be won too, and so on.
+/// From what an end takes back: the ways to win that, and whatever supply those use up.
 fn worked_backward(world: &World, takes: impl IntoIterator<Item = Win>) -> BTreeMap<Win, Vec<Way>> {
     let mut ways = BTreeMap::new();
     let mut open: Vec<Win> = takes.into_iter().collect();
@@ -518,11 +516,12 @@ pub fn searches(world: &World) -> Vec<(Point, Search)> {
         let last = fight.map_or_else(|| doors(world, end, &dreamt), |fight| vec![fight]);
         let came_without = |item: &Goal| world.rooms.get(&end).zip(item.wins()).is_some_and(|(&room, item)| world.roads.came_without(room, item));
         let (items, amounts) = (dreamt.items().into_iter().filter(|item| !came_without(item)).collect::<Vec<_>>(), dreamt.amounts());
-        let takes = items.iter().chain(&amounts).filter_map(Goal::wins).chain(last.iter().flat_map(Way::uses_up).map(|byte| (byte, 255)));
+        let takes = items.iter().chain(&amounts).filter_map(Goal::wins);
         let first = worked_backward(world, takes);
+        let fights = first.values().flatten().chain(&last).filter(|way| way.moves.is_some()).cloned().collect();
         // Which of the supplies matters for a step in a room, nobody knows: each may.
         let any_supply = if world.rooms.contains_key(&end) { supplies(world) } else { BTreeSet::new() };
-        let asks = Asks { things: &tell_apart(world, &dreamt) | &any_supply, amounts: dreamt.often(), most: most.clone(), last, first, items, used: dreamt.used() };
+        let asks = Asks { things: &tell_apart(world, &dreamt) | &any_supply, amounts: dreamt.often(), most: most.clone(), last, first, fights, items, used: dreamt.used() };
         let ways = all_ways.entry(asks.things.clone()).or_insert_with_key(|things| Arc::new(Mutex::new(Ways::new(&world.roads, things.clone(), &passages))));
         (end, Search { asks, amounts, ways: ways.clone() })
     }).collect()
@@ -1134,8 +1133,9 @@ mod tests {
         let Hoard(entries) = world.archive.hoard.clone();
         let before = told(&Hoard(entries.clone()));
         assert_eq!((before.0.short.map(|short| short.least()), before.1), (Some(16), Some(6)));
-        assert_eq!(told(&Hoard(entries.into_iter().rev().collect())), before);
+        assert_eq!(told(&Hoard(entries.iter().rev().copied().collect())), before);
         assert_eq!(told(&Hoard::default()).1, Some(9), "a list that tells of nothing");
+        assert_eq!(told(&Hoard(entries.iter().filter(|entry| !entry.is_number()).copied().chain([Entry { byte: 4, mask: 1, kind: Kind::Item }]).collect())).1, Some(8), "one that tells of a bit of it");
     }
 
     #[test]
