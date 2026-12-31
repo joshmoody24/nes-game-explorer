@@ -103,11 +103,11 @@ pub fn line(one: &Pushed) -> Option<(Entry, u8)> {
     one.at.map(|at| (entry, if one.number.rises { at } else { !at }))
 }
 
-/// Of the numbers next door to an end, the one thing each leaves that most of its dreams took there. No dream was lent it, and one that began where it was won already
+/// Of the numbers in a room, the one thing each leaves that most of these dreams from there took to an end. No dream was lent it, and one that began where it was won already
 /// doesn't tell of it: so here enough of them do, and not all.
-pub fn won_next_door<'a>(world: &'a World, rooms: impl Fn(Point) -> bool, took: &[Vec<Thing>]) -> BTreeMap<Thing, &'a Pushed> {
+pub fn won_next_door<'a>(world: &'a World, room: Point, took: &[Vec<Thing>]) -> BTreeMap<Thing, &'a Pushed> {
     let times = |thing: &Thing| took.iter().filter(|took| took.contains(thing)).count();
-    let numbers: Vec<&Pushed> = world.pushed.iter().rev().filter(|one| rooms(one.room) && one.at.is_some()).collect();
+    let numbers: Vec<&Pushed> = world.pushed.iter().rev().filter(|one| one.room == room && one.at.is_some()).collect();
     // What two of them leave doesn't tell which it was.
     let its_own = |one: &Pushed, thing: &Thing| numbers.iter().filter(|other| other.wins().any(|won| won == *thing)).all(|other| other.number == one.number);
     let most = |one: &Pushed| one.wins().filter(|thing| its_own(one, thing)).max_by_key(|thing| (times(thing), Reverse(*thing))).filter(|thing| times(thing) >= NO_LUCK);
@@ -132,7 +132,7 @@ pub fn fight(world: &World, moves: Goal, wins: Option<Win>) -> Option<Way> {
     let upto = most_often_at_least(first_there(world, room).map(|save| moves.lacks(&world.archive.hoard, save))).unwrap_or(least);
     let uses = world.costs.get(&(room, what)).map(Costs::by_a_step).unwrap_or_default();
     // Some are back at the beginning by the time they win.
-    Some(Way { last: LastStep { wins, upto: upto.max(1), ..LastStep::to(*world.rooms.get(&room)?, Some(To::Step(what))) }, moves: Some(moves), uses })
+    Some(Way { last: LastStep { wins, upto: upto.max(1), ..LastStep::to(*world.rooms.get(&room)?, Some(To::Step(what))) }, moves: Some(moves), uses, took: Vec::new() })
 }
 
 /// The first save of each line in this room.

@@ -16360,3 +16360,12 @@ Found by reading; Metroid shows none of them. Each has a test on a made-up progr
 - **A new run plays 1,000 random steps both ways** and refuses a game that drifts; some 0.07 s for Metroid. A pass is no proof. MMC5 cartridges are refused by their number.
 - **A still bar at the bottom** hid the scroll. Now the longest stretch of lines with one scroll counts. **Weak:** a still part at the top that is larger than what scrolls hides it now, and didn't before. Better would be to follow the part whose scroll changes over play.
 - **Same play as before?** Metroid from switching on, two dice, 15M frames, one thread: the same file (job 9428). The tiny game: the same file up to the leak's mend, another one with the check and the interrupt in (jobs 9446 to 9448). Why wasn't looked into; it leaves that interrupt on.
+
+## Each way to a room with what its own dreams took (Dec 31, branch ways-side-by-side)
+
+Before, a goal took what *every* dream had taken that came there, from whatever door. So bombs from the west and boots from the east cancelled each other, and one odd dream made a boss's death needless: in two stored games of seed 9702 some 68 dreams passed the statues, one of them without the second boss dead, and of the three things that nearly all took only one was still asked for.
+
+- **Now:** each dream keeps the room it began in, and what it took. Who lacks something comes through a door as often as the dreams from there that took none of what she lacks: 1 in 68 of the price's worth for that odd way, not nothing and not everything. She goes on, or wins any of what she lacks first, whichever costs fewer tries.
+- **Things that change the chance are asked for too,** if three dreams took them: so many who come through hold Ice, that with it the way is cheaper. Before, only what all had taken was.
+- **Out:** `lend::takes`, and the rule in turns.rs of who goes on without an item.
+- **Weak:** what fewer than three dreams took counts as junk, from whichever door; a door that two dreams came through with something of their own looks open to everybody till tries there fail. Amounts of energy or missiles are still told for all doors together. With many things lacked every order is reckoned: 2 to the power of their number.

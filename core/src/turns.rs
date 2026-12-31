@@ -12,7 +12,7 @@ use crate::archive::{Archive, Save};
 use crate::choice::{cumulative, rarely_tried};
 use crate::counts::{fullness, least, level, Hoard};
 use crate::dice::Dice;
-use crate::dreams::{Pushed, Win};
+use crate::dreams::Win;
 use crate::fights::gives_out;
 use crate::goals::{holding, searches, supplies, Aim, Asks, Goal, Search};
 use crate::lines::Id;
@@ -34,7 +34,7 @@ pub fn who_goes(world: &World) -> Vec<Toward> {
 /// until one came through without it or many failed.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Means {
-    /// The items she hasn't, of those that every dream took: of an amount too little only makes it less likely
+    /// The items she hasn't, of those that dreams took: of an amount too little only makes it less likely
     pub lacks: BTreeSet<Goal>,
     /// Of what tells passages apart
     pub holding: Holding,
@@ -189,8 +189,7 @@ impl Toward {
     /// How many tries to go on to the end, and to win something first
     pub fn prices(&self, world: &World, means: &Means, save: &Save) -> [Option<u64>; 2] {
         let Some(Team { ways: [on, first], .. }) = self.teams.get(means) else { return [None; 2] };
-        let price = |far, goes: bool| goes.then(|| self.search.price(far, world, save)).flatten();
-        [price(on, self.goes_on(world, means, save)), price(first, true)]
+        [on, first].map(|far| self.search.price(far, world, save))
     }
 
     fn alike<'a>(&self, world: &World, savers: impl Iterator<Item = (Id, &'a Save)>) -> BTreeMap<Means, Vec<(Id, &'a Save)>> {
@@ -212,12 +211,6 @@ impl Toward {
             all.entry(Means::of(asks, hoard, one)).or_default().extend(alike);
         }
         all
-    }
-
-    /// Without an item it is worth a try from where the last step is, but for one that is fought for, wherever: whoever tries that, fights.
-    fn goes_on(&self, world: &World, means: &Means, save: &Save) -> bool {
-        let is_there = || world.room_of(&save.place).is_some_and(|room| self.search.is_last(room));
-        means.lacks.is_empty() || is_there() && !world.pushed.iter().flat_map(Pushed::wins).any(|won| means.lacks.contains(&won.into()))
     }
 
     /// Not for an end that somebody stood in: who goes there is the fuller already.

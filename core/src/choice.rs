@@ -120,7 +120,7 @@ impl Choice {
     pub fn new_round(&mut self, world: &World) {
         self.weighed_at = None;
         self.walk = Walk::default();
-        self.leave_out_unsought(world);
+        self.leave_out_unwanted(world);
         let began = Instant::now();
         if self.finding.is_none() && !rooms_wanted(world).is_empty() {
             self.finding = Some(self.finder.ask(world.for_who_goes()));
@@ -141,12 +141,12 @@ impl Choice {
         (self.finding, self.lost, self.toward, self.priced_at) = (None, lost, toward, priced_at);
         self.newcomers = world.archive.since(newest).collect();
         self.let_join(world);
-        self.leave_out_unsought(world);
+        self.leave_out_unwanted(world);
         self.took += began.elapsed();
     }
 
     /// Only as who goes is found anew. In between an end that somebody reached keeps its turns: the first there is often weak, and who holds more is still on her way.
-    fn leave_out_unsought(&mut self, world: &World) {
+    fn leave_out_unwanted(&mut self, world: &World) {
         let wanted = rooms_wanted(world);
         self.toward.retain(|toward| wanted.contains_key(&toward.end));
         self.lost.retain(|end, _| wanted.contains_key(end));

@@ -2,7 +2,7 @@
 //! again with fewer and fewer of the things, all else cleared: the fewest that are enough are what it took. A line may also begin where a number that was moved on
 //! won something (dreams.rs): that too is what it took, unless the same buttons come there without. Only answers leave this module, never a state.
 #![forbid(unsafe_code)]
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use rustc_hash::FxHashSet;
@@ -47,13 +47,6 @@ pub struct End {
     pub took: Vec<Thing>,
     /// With which try of the asking she first came there
     pub at: u64,
-}
-
-/// What every one of these dreams took, and the least of it that one did with: what all ways there have in common. What only some took was one way's or luck's.
-pub fn takes(dreams: &[Vec<Thing>]) -> Vec<Thing> {
-    let least = |of: &Thing| dreams.iter().map(|took| took.iter().filter(|thing| (thing.byte, thing.bits) == (of.byte, of.bits)).map(|thing| thing.least).min()).collect::<Option<Vec<u8>>>()?.into_iter().min();
-    let in_all = dreams.first().into_iter().flatten().filter_map(|thing| Some(Thing { least: least(thing)?, ..*thing }));
-    in_all.collect::<BTreeSet<_>>().into_iter().collect()
 }
 
 pub(crate) struct Lender<'a> {
