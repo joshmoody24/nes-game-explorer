@@ -16405,13 +16405,14 @@ A game of 10 billion frames and 2.2M saves, played on for 50M frames with a cloc
 | a try holds it to ask which finds are wanted, µs | 195, 182 | 56, 66 |
 | a try holds it to write, µs | 189, 181 | 153, 153 |
 | weighing the saves, all wait, ms each | 185, 183 | 90, 85 |
-| learning another list, all wait, s each (job 9851, six each) | 33 to 36 | 11 to 12 |
+| letting all saves compete anew by another list, all wait, s each (job 9851, six each) | 33 to 36 | 11 to 12 |
 
 - **Why:** what a find is held against was looked up saver by saver in a map of millions. Now each place has beside each saver's number what she holds. Who plays at a place was told by sorting some 380 numbers that nearly all are the same for everybody there. And the foremost of all places were found three times for one weighing.
-- **Reckoned:** the 928K leave out a round of 19 s in which a new list was learned; with it that play made 685K. Main met no such round in its plays: there it would have been some 35 s.
+- **Reckoned:** the 928K leave out a round of 19 s in which a new list was learned; with it that play made 685K. Main met no such round in its plays: there it would have been some 42 s.
+- **Not all of it is less waiting:** of 95 thread-seconds saved, waits give 49, and 27 are in playing the console, which wasn't changed. Emptier memory or other cores may be why; two plays can't say. Without them tries go 1.2x as fast, not 1.3x.
 - **Same play:** one thread, both tiny games, new and gone on with: the same files (job 9808). No late game was compared that way.
 - **Costs:** 24 bytes a saver, and copying the world for who goes takes 0.12 s in place of 0.07, once a round.
-- **Still open:** most of the 11 s for another list goes into asking for every item of every saver who first brought it to her room, though only new items can change the answer. And a try still holds the lock 0.1 ms to say who plays at a place.
+- **Still open:** most of those 11 s goes, as reckoned, into asking for every item of every saver who first brought it to her room, though only new items can change the answer. And saying who plays at a place holds the lock 0.1 ms for each save kept.
 
 ## Goals that lost what they take (Dec 31)
 

@@ -78,7 +78,7 @@ impl Save {
 struct Spot {
     first: Id,
     /// The foremost, then the oldest first, each with her visit: every find is asked about all of them while others wait, and to look each up among millions of
-    /// saves takes ten times as long
+    /// saves takes three times as long
     #[serde(skip)] // follows from where the saves stand (Archive::give_places)
     live: Vec<(Id, Visit)>,
 }
@@ -158,6 +158,7 @@ impl Archive {
         self.saves.range((Excluded(id), Unbounded)).map(|(&id, save)| (id, &**save))
     }
 
+    /// Not for what they hold: their places have that too (rehoard changes both).
     pub fn all_mut(&mut self) -> impl Iterator<Item = (Id, &mut Save)> {
         self.saves.iter_mut().map(|(&id, save)| (id, Arc::make_mut(save)))
     }
@@ -264,9 +265,9 @@ impl Archive {
     /// A try from start ended.
     /// room: the start's, which may be gone by now.
     pub fn tried(&mut self, start: Id, room: Option<Point>, frames: u64) {
-        let there: Vec<Id> = self.find(start).map(|save| self.at(&save.place).iter().map(|(id, _)| *id).collect()).unwrap_or_default();
-        for id in there {
-            Arc::make_mut(self.saves.get_mut(&id).expect("a live save")).tries += 1;
+        let place = self.saves.get(&start).map(|save| save.place);
+        for (id, _) in place.iter().flat_map(|place| &self.spots[place].live) {
+            Arc::make_mut(self.saves.get_mut(id).expect("a live save")).tries += 1;
         }
         if let Some(room) = room {
             *self.played.entry(room).or_default() += frames;
