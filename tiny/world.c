@@ -412,6 +412,7 @@ static void show_words(const char *words, unsigned char letters) {
 /* No picture interrupt meanwhile: it leaves on the stack where it struck, which differs each time, and nobody could tell that the game stands still. */
 static void wait_for_start(void) {
     PPUCTRL = screen;
+    while (PPUSTATUS & 0x80) {} /* a picture that is over already */
     do {
         while (!(PPUSTATUS & 0x80)) {}
         if (!++clock_low) ++clock_high;
