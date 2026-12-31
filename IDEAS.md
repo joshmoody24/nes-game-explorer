@@ -158,8 +158,13 @@ It landed switched off on Dec 24 by a bar written first: with it off nothing cha
 - **Ending quiet tries early:** 1.49x on the little game on Dec 24; not asked again since.
 - **A golden few** (most turns for the best savers): missed its own mark; can't say at the last hall.
 - **Dead ends** (whoever wins least per try is left alone): three forms lost the hungry game.
-- **Focus by one count a goal** (J, Dec 30: attention amplified to a few goals, golden saves in more than one basket, rules of thumb over careful estimation): half the turns free; else a goal by 1/(1 + misses since its last step), a saver from its team of about the root of its tries. Being built (branch chase).
+- **Focus by one count a goal** (J, Dec 30: attention amplified to a few goals, golden saves in more than one basket, rules of thumb over careful estimation): half the turns free; else a goal by 1/(1 + misses since its last step), a saver from its team of about the root of its tries. The goals' half filled 0 of 12 and is out; rooms by 1/rank of newness landed (Dec 30).
 - **The counter-test:** main unchanged, savers cut by the program itself to the best few (audit, Dec 30).
 - **Getting more has steps, like a fight** (from J's "most drops are not 25"): swap bytes at past gains to find the box and the enemy. Naming passed 8 of 10; the room itself is next.
 - **Saves sleep instead of going** (J: milestones are what counts; most are easily reached again): keep the buttons, drop the state. After focus. Deleting them cost finds late (Dec 28).
 - **Dreams as the normal game in a parallel universe** (J, Dec 30): one explorer, two worlds: in the second everything is lent and nothing comes back but answers. Kin: the ghost of Dec 24 (FINDINGS), true maps in 100M frames. Would take dreams.rs out. Cheap look after "dreams go on from what they won".
+- **A goal is a desired state, its steps are goals too, down to what can be done now** (J, Dec 30); not knowing what one wants is itself the goal, and what dreams are for. Rooms are no special case in principle. Its first question, telling a win nobody made from junk, is unanswered.
+- **Grind a part, condense to a few golden saves, go on** (J, Dec 30): each hand win did it; a fresh reader's toy spoke against cutting.
+- **Fill up where it's easy** (J, Dec 30: bug pipes, flyers that come back); a try counts by its best moment (J: is a try too brittle?); a try's length drawn at random.
+- **A supply counts only up to what the goal needs** (from outside, Dec 30).
+
