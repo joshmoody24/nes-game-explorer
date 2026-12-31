@@ -18,6 +18,7 @@ use explorer_core::diary::{self, Diary, Entry};
 use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, names, Asked, Pushed, Dream, Learned, Leaves, Mark, Move, Origin};
 use explorer_core::file::{self, Stored};
+use explorer_core::fights;
 use explorer_core::game::{buttons as buttons_of, enter, PRESSES};
 use explorer_core::goals::Aim;
 use explorer_core::hands::{Hands, Lesson};
@@ -693,15 +694,54 @@ fn half_the_tries_hold_one_button_and_the_others_change_theirs() {
     assert!((25..45).contains(&held), "{drawn:?}");
 }
 
+fn before_him(console: &mut Console) -> Vec<u8> {
+    almost_home().into_iter().find(|&(buttons, frames)| {
+        console.hold(buttons, frames);
+        let state = console.now().unwrap();
+        console.byte(&state, ROOM) == 1 && console.byte(&state, HEALTH) == 5
+    }).unwrap();
+    console.hold(0, 72); // the room scrolls in: till it stands, nobody can count where she is
+    console.now().unwrap()
+}
+
+/// In the room below stands one with less health, and it is there before she is.
+#[test]
+fn who_walks_out_of_his_room_has_not_wounded_him() {
+    const HIS_ROOM: Point = [1, 0];
+    let mut console = game().console().unwrap();
+    let before_him = before_him(&mut console);
+    let him = Pushed { room: HIS_ROOM, number: Move::down(HEALTH), leaves: vec![(DEAD, 1, 1)], signs: Vec::new(), at: Some(0) };
+    let listed = Listed { hoard: Hoard(vec![fights::line(&him).unwrap().0]), pushed: vec![him] };
+    let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: None }, position: [256, 0], before: None, length: 0, state: before_him.clone(), hands: None, way: Vec::new() };
+    let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
+    let (mut wounds, mut left) = (0, 0);
+    for _ in 0..1_000 {
+        let segment = explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice).unwrap();
+        console.load(&before_him).unwrap();
+        let lives: Vec<Option<u8>> = segment.presses.iter().map(|&press| {
+            console.hold(buttons_of(press), FRAMES_PER_STEP);
+            let now = console.now().unwrap();
+            (console.byte(&now, ROOM) == 1).then(|| console.byte(&now, HEALTH))
+        }).collect();
+        let least = |lives: &[Option<u8>]| lives.iter().flatten().min().copied().unwrap();
+        left += usize::from(segment.tried.came.len() > 1);
+        if let Some(held) = segment.tried.landed.get(&0) {
+            wounds += 1;
+            assert!(!held[0] >= least(&lives), "to {} by what the try tells, {} at least while she was there", !held[0], least(&lives));
+        } else {
+            assert_eq!(least(&lives[..lives.len() - 1]), 5, "wounded before the last step, and the try doesn't tell");
+        }
+    }
+    println!("of 1000 tries {wounds} wounded him, {left} came to another room");
+    assert!(wounds > 0 && left > 100);
+}
+
 /// In Metroid a false one, named 12M frames before Kraid's, hid his from everybody.
 #[test]
 fn a_false_number_named_first_does_not_hide_the_true_one() {
     const HIS_ROOM: Point = [1, 0];
     let mut console = game().console().unwrap();
-    let before_him = almost_home().into_iter().find_map(|(buttons, frames)| {
-        console.hold(buttons, frames);
-        Some(console.now().unwrap()).filter(|state| console.byte(state, ROOM) == 1 && console.byte(state, HEALTH) == 5)
-    }).unwrap();
+    let before_him = before_him(&mut console);
     let named = |number, sign| Pushed { room: HIS_ROOM, number, leaves: vec![sign], signs: vec![sign], at: None };
     let listed = Listed { pushed: vec![named(Move::down(X), (BOOTS, 128, 128)), named(Move::down(HEALTH), (778, 1, 1))], ..Default::default() };
     let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: Some((Move::down(X), 1)) }, position: [256, 0], before: None, length: 0, state: before_him, hands: None, way: Vec::new() };

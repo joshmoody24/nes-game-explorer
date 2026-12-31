@@ -16514,6 +16514,24 @@ Before, a goal took what *every* dream had taken that came there, from whatever 
 - **One look at play** (jobs 9901, 9902; on from both bosses' deaths in seed 9702, both-22-1000M, one dice, 8 threads, 5 minutes; at fc3aa8c8, before true-supplies, saves-by-memory and dreams-once came in, so the program that landed wasn't looked at): 135,312 living savers beat both, 130,725 with main; 447 rooms in both, 131,364 places against 131,480. No harm seen in rooms or kills, and no gain. In the last 250 s it played 116M frames and 86,738 tries toward goals, main 153M and 141,740: a quarter and 39% fewer, one pair on a shared machine, not explained.
 - **Who goes takes longer to find** (jobs 9811, 9869; before the last mend, which adds at most a search per fight she runs short in): 52 s against 35 s in that game, 8 to 10 s against 2 s in a late one of Mother Brain (one-9801), for 56 things tell savers apart there where 6 did. The second is over the mark set before, twice as long. A thread of its own finds it, so with several threads nobody waits, but the prices in play are older. Leaving out what somebody came without helps nothing: 47 of the 56 stay. *Mended the same day: "Who goes is found in a third to a half of the time where many things tell savers apart".*
 
+## Who walks out has hit nobody (Dec 31, branch walked-out)
+
+What a try did to a number of its room (a boss's health, a door's hits) was read as soon as that byte was further on than before. As she leaves, the game loads the next room's monster while the view still scrolls and our count of where she is still says the old room. If that monster has less health, walking out looked like a wound. Found in the little game, where 400 tries from before the last boss seemed to wound him 123 times and nearly all had walked out through the floor. What such a "wound" cost went into the prices of fights and of the ways that need them. It is as old as those counts.
+
+- **Now** a number counts as moved on only if it's still that far at a later step, while the view stands and she's in that room.
+- **How often it struck in Metroid** (job 10086; two stored games, up to 300 savers of each room with such numbers, four random tries each, the same tries read by both programs):
+
+| | counted before | went on into another room | not | stay |
+|---|---|---|---|---|
+| natural game, 15 billion frames, 37 numbers | 5,863 | 355 | 125 | 5,383 |
+| one-9804, before Mother Brain | 1,142 | 93 | 322 | 727 |
+
+- **Those that didn't go on, looked at step by step** (jobs 10090, 10091; up to six of each number, 47 tries): 23 were leaving when the try ended or lost count of where she was, 21 had a number that jumped up and fell back, two were true hits on the try's last step, one a door's last hit that opened it at once. So true hits get lost, but few: these three beside 5,383 that stay. In one-9804 byte 1145 alone makes 304 of the 322, falling back each time looked at; Mother Brain's own health (byte 153) loses none of 19.
+- **Unevenly spread:** half of the hits at [19,-7] (205 of 418) and a third at [6,14] (117 of 331), nothing or a few in a hundred at most red doors. Of the tries that went on into another room up to 12 a number were looked at (job 10104, natural game, 98 tries): the 37 with byte 79 took a door; all 42 at red doors began when the number was already past where it wins (in 29 it ran on by itself), and such tries cost nobody anything. The other 13 look like true hits made as the view began to slide; lost, but free there.
+- **Byte 79 isn't a fight at all:** in five rooms it goes up by one just as she passes a door. It tells where she is. The rule here takes away 355 of its 1,841 hits in both games, at [19,-7] half of them; the rest are likely walks inside a room. Its costs in the file of the natural game, 118,026 steps at [19,-7], are of no use. Open.
+- **What is already in a file stays,** and nothing makes it fade: those sums only grow, so it's thinned out by later play. At most doors it's too little to count anew.
+- **Weak:** a game that draws the next room for longer than a step with the view standing would still fool it, and a hit is lost if the view never stands before she's gone. Dreams read numbers with the same fault, which may be how byte 79 got named; not shown, not mended. Nor are places: she can still be kept in the old room under the next monster's number.
+
 ## Audit (Dec 31, 06:52)
 Read only, six hours and some twenty landings after the last one. Turns, savers and rooms from the logs, one command for both sides.
 

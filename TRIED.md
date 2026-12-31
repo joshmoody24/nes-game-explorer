@@ -247,6 +247,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **yes** · Both bosses dead in one save by one unchanged program. After 10,803M frames (another game 24,700M) (whole, one seed each; Dec 27, "Both bosses killed by one frozen program"). *No faster than earlier games without goals (9,861M): corrected there.*
 - **yes** · No free slots for the most worn bosses, no "boss" in the program. Kraid 4 of 4 with much and little room, before 4 and 3 (late; Dec 29, "No boss in the program any more").
 - **yes: supplies** · Fill her by hand to see what is missing at the last boss. Full: boss dead in 4 of 4; as they are 0 of 4 (late, by hand; Dec 30, "With full tanks the program as it is kills").
+- **yes** · A number of a room counts as moved on only if it's still that far at a later step while the view stands: who walked out of a boss's room seemed to have wounded him, for the game holds the next room's monster before the view tells of it. 8% of the hits in the natural game were none, half at one room (late, single tries; Dec 31, "Who walks out has hit nobody"). *Not raced. Open: byte 79 only tells where she is and still counts as a fight.*
 
 ## Filling up
 - **yes** · Healthy savers get further. 1.26 new places a save against 0.03 (probe, 100 saves; Nov 24, "correction - health causally expands reach"). *CONTRADICTS the entry before it, which had seen the opposite.*
