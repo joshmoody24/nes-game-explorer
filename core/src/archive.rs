@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use anyhow::ensure;
 use rustc_hash::{FxHashMap, FxHashSet};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{de::Error, Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::counts::{Held, Hoard, Kind, SURE};
 use crate::dreams::{outdated, Pushed};
@@ -71,18 +71,22 @@ struct Spot {
     live: Vec<Id>,
 }
 
-/// Many hold the very same, so a file has each different list once, and then of every save which it is.
+/// Many hold the very same, so a file has each different list once, and beside every save which it is.
 fn write_saves<S: Serializer>(saves: &BTreeMap<Id, Arc<Save>>, to: S) -> Result<S::Ok, S::Error> {
     let (mut lists, mut numbers) = (Vec::new(), FxHashMap::default());
-    let which: Vec<usize> = saves.values().map(|save| &save.visit.held).map(|held| *numbers.entry(held).or_insert_with(|| { lists.push(held); lists.len() - 1 })).collect();
-    (saves, lists, which).serialize(to)
+    let mut number = |held| *numbers.entry(held).or_insert_with(|| { lists.push(held); lists.len() - 1 });
+    let saves: Vec<(&Id, usize, &Arc<Save>)> = saves.iter().map(|(id, save)| (id, number(&save.visit.held), save)).collect();
+    (lists, saves).serialize(to)
 }
 
 fn read_saves<'de, D: Deserializer<'de>>(from: D) -> Result<BTreeMap<Id, Arc<Save>>, D::Error> {
-    let (mut saves, lists, which) = <(BTreeMap<Id, Arc<Save>>, Vec<Held>, Vec<usize>)>::deserialize(from)?;
+    let (lists, saves) = <(Vec<Held>, Vec<(Id, usize, Arc<Save>)>)>::deserialize(from)?;
     let lists: Vec<Arc<[u8]>> = lists.into_iter().map(shared).collect();
-    saves.values_mut().zip(which).for_each(|(save, which)| Arc::make_mut(save).visit.held = lists[which].clone());
-    Ok(saves)
+    saves.into_iter().map(|(id, which, mut save)| {
+        let held = lists.get(which).ok_or_else(|| D::Error::custom(format!("save {} holds list {which} of {}", id.0, lists.len())))?;
+        Arc::make_mut(&mut save).visit.held = held.clone();
+        Ok((id, save))
+    }).collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -355,6 +359,16 @@ mod tests {
         assert_eq!(written.windows(5).filter(|part| *part == held[0]).count(), 1);
         let read: Archive = rmp_serde::from_slice(&written).unwrap();
         assert_eq!(read.saves().map(|(_, save)| save.visit.held.to_vec()).collect::<Vec<_>>(), held);
+    }
+
+    #[test]
+    fn a_save_that_holds_a_list_the_file_lacks_is_refused() {
+        let read = |lists: Vec<Held>| {
+            let written = rmp_serde::to_vec_named(&(lists, [(Id(1), 1, at(1, [0; 5]))])).unwrap();
+            read_saves(&mut rmp_serde::Deserializer::from_read_ref(&written)).map(|saves| saves.len())
+        };
+        assert_eq!(read(vec![vec![0; 5], vec![1; 5]]).unwrap(), 1);
+        assert!(read(vec![vec![0; 5]]).unwrap_err().to_string().contains("save 1 holds list 1 of 1"));
     }
 
     #[test]
