@@ -1,4 +1,4 @@
-//! wishes <run> [most wishes] [digits of a price that count]: how many wishes there are until the search may stop, for each goal of a stored run. Nothing is played.
+//! wishes <run> [most wishes] [digits of a price that count] [compare]: how many wishes there are until the search may stop, for each goal of a stored run. Nothing is played.
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
@@ -32,6 +32,7 @@ fn main() -> anyhow::Result<()> {
         }
         let groups: usize = savers.values().map(FxHashSet::len).sum();
         println!("savers in {groups} groups ({:.1} s)", began.elapsed().as_secs_f64());
+        if args.get(3).is_some_and(|word| word == "compare") { compare(one, &savers, limit, digits); continue }
 
         let here = savers.clone();
         let mut all: Vec<Wish> = Vec::new();
@@ -86,6 +87,27 @@ fn main() -> anyhow::Result<()> {
 
 fn place(world: &explorer_core::world::World, room: u32) -> [i64; 2] {
     *world.rooms.iter().find(|(_, its)| **its == room).unwrap().0
+}
+
+/// What every group of savers costs by prices that count to so many digits, against the exact ones
+fn compare(one: &Fed, savers: &FxHashMap<u32, FxHashSet<Much>>, limit: usize, digits: u32) {
+    let prices = |digits: u32| {
+        let all: Vec<Wish> = Wishes::about(digits, one.first.iter().cloned(), &one.into, &one.most).take(limit).collect();
+        println!("{digits} digits: {} wishes{}", all.len(), if all.len() == limit { ", CUT OFF" } else { "" });
+        let mut by_room: FxHashMap<u32, Vec<&Wish>> = FxHashMap::default();
+        all.iter().for_each(|wish| by_room.entry(wish.1).or_default().push(wish));
+        savers.iter().flat_map(|(room, those)| those.iter().map(|held| by_room.get(room)?.iter().find(|wish| is_enough(held, &wish.2)).map(|wish| wish.0)).collect::<Vec<_>>()).collect::<Vec<_>>()
+    };
+    let [exact, about] = [prices(u64::BITS), prices(digits)];
+    let mut off: Vec<u64> = exact.iter().zip(&about).filter_map(|(exact, about)| Some((*about)? * 1000 / (*exact)?.max(1))).collect();
+    off.sort_unstable();
+    println!("groups with a price: {} and {}; the cut one in thousandths of the exact one, at the tenths: {:?}", exact.iter().flatten().count(), about.iter().flatten().count(), (0..=10).map(|k| off[k * (off.len() - 1) / 10]).collect::<Vec<_>>());
+    let nearest = |prices: &[Option<u64>]| -> FxHashSet<usize> {
+        let mut those: Vec<(u64, usize)> = prices.iter().enumerate().filter_map(|(k, price)| Some(((*price)?, k))).collect();
+        those.sort_unstable();
+        those.into_iter().take(100).map(|(_, k)| k).collect()
+    };
+    println!("of the 100 nearest groups by the one, {} are among the 100 nearest by the other", nearest(&exact).intersection(&nearest(&about)).count());
 }
 
 /// Of a sample of the wishes: whom are they for, and what do they gain on one that asks less?
