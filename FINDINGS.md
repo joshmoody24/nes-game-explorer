@@ -16558,3 +16558,13 @@ Since each way has what its own dreams took, finding who goes took over 6 times 
 - **The big game gains nothing.** Half of its time goes to turning each save into what she holds and looking up her team, once for each goal, and most of the rest to pricing twice as many teams as before (jobs 9952, 9982). The first is the next thing to mend, if it ever matters: a thread of its own finds who goes.
 - **It wasn't why the one look led fewer to goals** (jobs 9901, 9902): there play waited 2.2 s of 5 minutes for who goes before, and 2.3 s after. Half of all turns went to goals in both; the gap in frames is nearly all of the last minute. One pair can't say what it was.
 - **`tools/same-play` said "different" of any two commits** since a run's file names the programs that played it. It leaves that list out now.
+
+## While no goal is known, dreams go on in the last room reached (Dec 31, branch front-dreams)
+
+The natural game stood still from 15.4 to 17.2 billion frames, at [3,-3]. Since a room is dreamt in ever more seldom, that room had 7 askings in all this time, all in vain, and the next was 1.5 billion played frames off. Asked 1,000 times on a copy it shows the room behind in 65 (jobs 10125 to 10128): some 46 askings make a sure goal.
+
+- **Now** the last room somebody first came to, of those where somebody lives, is asked again and again while no room that nobody stood in is a sure goal: each time as often as it ever was, until its dreams took as many frames as the tries begun there. Then it goes on as play there does. All other rooms wait as before.
+- **"The last end reached", by which turns go, is another room here:** [4,-3], which dreams had told of. They came to [3,-3] on foot, no dream had told of it. 1,000 askings of [4,-3] showed the way on in 2.
+- **Once a round wouldn't do:** a round is 49M played frames there, so 46 askings would take over 2 billion.
+- **What it may cost (reckoned, not played):** as much as is played from that one room, there 60M of 1,800M frames, 3%. Before, a third of all went to dreams.
+- **Weak:** a new room found elsewhere takes the place of the one at the wall. Where the last room has a large share of play, as early in a game, dreams may take as much again.

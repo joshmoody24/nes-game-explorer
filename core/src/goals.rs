@@ -279,6 +279,12 @@ pub fn rooms_wanted(world: &World) -> Ends {
     last_reached(world, numbers).map(|room| (room, reached.get(&room).cloned().unwrap_or_default())).into_iter().collect()
 }
 
+/// Where dreams look for a goal while there is none: of these rooms the last that somebody first came to. Not last_reached: into this one she may have walked before any dream told of it.
+pub fn front(world: &World, rooms: &[Point]) -> Option<Point> {
+    let has_goal = rooms_wanted(world).keys().any(|room| !world.rooms.contains_key(room));
+    rooms.iter().copied().filter(|_| !has_goal).max_by_key(|room| world.rooms.get(room))
+}
+
 /// As told by the hoard of today
 fn ends_wanted(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
     rooms_wanted(world).into_iter().map(|(room, dreamt)| (room, dreamt.of_today(world)))
