@@ -216,7 +216,7 @@ mod tests {
         assert_eq!(of(&won, [0, 9], &[(1, [2, 9]), (0, [0, 2])]), [7, 2], "the one was back at its beginning when the other fell");
         assert!(fought(&pushed, &hoard, [1, 0], &[], &[0, 0], &BTreeMap::new()).is_empty(), "in another room it tells of something else");
         let unsure = [Pushed { leaves: Vec::new(), ..pushed[0].clone() }];
-        let landed = BTreeMap::from([(0, hoard.held(&[0, 1]).into())]);
+        let landed = BTreeMap::from([(0, hoard.held(&[0, 1]))]);
         assert_eq!([&pushed[..1], &unsure].map(|pushed| fought(pushed, &hoard, [0, 0], &[], &hoard.held(&[0, 3]), &landed)[0].made), [0, 1], "nobody knows what tells who won");
     }
 
