@@ -45,8 +45,13 @@ pub type AllCosts = BTreeMap<(Point, Entry), Costs>;
 
 impl Costs {
     /// Of each supply that a step takes any of, also if who has none makes as many: a step doesn't show whether she lasts to the end
-    fn by_a_step(&self) -> BTreeMap<usize, f64> {
-        self.supplies.iter().map(|(&byte, taken)| (byte, taken.by_a_step())).filter(|(_, much)| *much > 0.0).collect()
+    pub fn by_a_step(&self) -> impl Iterator<Item = (usize, f64)> + '_ {
+        self.supplies.iter().map(|(&byte, taken)| (byte, taken.by_a_step())).filter(|(_, much)| *much > 0.0)
+    }
+
+    /// Whether its number was moved on often enough
+    pub fn is_known(&self) -> bool {
+        self.made_by.len() == LATEST
     }
 
     pub fn tried(&mut self, hoard: &Hoard, Tried { began, most, landed_by, .. }: &Tried, step: &Fought) {
@@ -121,8 +126,7 @@ pub fn numbers<'a>(pushed: &'a [Pushed], hoard: &'a Hoard, room: Point) -> impl 
 pub fn known<'a>(world: &'a World, room: Point, held: &'a [u8]) -> impl Iterator<Item = (usize, &'a VecDeque<u8>)> {
     let hoard = &world.archive.hoard;
     let to_go = numbers(&world.pushed, hoard, room).filter(|&(k, _, end)| held[k] < end);
-    let lists = to_go.filter_map(move |(k, ..)| Some((k, &world.costs.get(&(room, hoard.0[k]))?.made_by)));
-    lists.filter(|(_, made_by)| made_by.len() == LATEST)
+    to_go.filter_map(move |(k, ..)| Some((k, world.costs.get(&(room, hoard.0[k]))?))).filter(|(_, costs)| costs.is_known()).map(|(k, costs)| (k, &costs.made_by))
 }
 
 /// A number's line in the hoard, and where it wins as that line reads it; None: no dream told where.
@@ -157,8 +161,9 @@ pub fn to_its_end(world: &World, one: &Pushed) -> Option<Goal> {
 /// wins: what comes with its end, if that is what it is moved on for. None: nobody stood in its room, or it is no number of one.
 pub fn fight(world: &World, moves: Goal, wins: Option<Win>) -> Option<Way> {
     let Goal::Hold { what, least, only_in: Some(room) } = moves else { return None };
-    let upto = most_often_at_least(first_there(world, room).map(|save| moves.lacks(&world.archive.hoard, save))).unwrap_or(least);
-    let mut uses = world.costs.get(&(room, what)).map(Costs::by_a_step).unwrap_or_default();
+    // Who came in with nothing left to do had won it before.
+    let upto = most_often_at_least(first_there(world, room).map(|save| moves.lacks(&world.archive.hoard, save)).filter(|lacks| *lacks > 0)).unwrap_or(least);
+    let mut uses: BTreeMap<usize, f64> = world.costs.get(&(room, what)).into_iter().flat_map(Costs::by_a_step).collect();
     // Of anything else roads don't tell what lacking it costs; and who has moved the number on isn't poorer.
     uses.retain(|&byte, _| byte != what.byte && supplies(world).contains(&(byte, 255)));
     // Some are back at the beginning by the time they win.
