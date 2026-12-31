@@ -28,6 +28,7 @@ const STEPS: u32 = 200; // that a number moved on has to do something
 pub(crate) const LOOK: u32 = 75; // steps between looks at whether a change stays, some 5 s
 const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothing: when it is found, and at each number of its way that it is asked again at
 const COIN: f64 = 0.5; // luck wins as often as it loses
+pub const NO_LUCK: usize = 3; // dreams: what fewer have in common may be luck
 pub(crate) const A_TRY: u64 = (lend::STEPS * FRAMES_PER_STEP) as u64; // frames
 /// The frames of an asking in which nothing lasting comes: half of them ask about numbers
 const AN_ASKING: u64 = 2 * TRIES as u64 * A_TRY;
@@ -612,7 +613,8 @@ pub fn once_sure(dreams: &[Dream], may_count: impl Fn(Move) -> bool) -> BTreeSet
         *all = (all.0 + again.held, all.1 + again.failed);
         (!is_luck(all.0, all.1, WRONG)).then_some((room, again.number))
     }).collect();
-    sure.into_iter().filter(|&(room, number)| wins_at(dreams, room, number).is_some()).map(|(room, _)| room).collect()
+    let told: BTreeSet<(Point, Move)> = dreams.iter().flat_map(|dream| dream.found.iter().filter(|found| found.at.is_some()).map(|found| (dream.room, found.number))).collect();
+    sure.intersection(&told).map(|(room, _)| *room).collect()
 }
 
 fn wins_at(dreams: &[Dream], room: Point, number: Move) -> Option<u8> {

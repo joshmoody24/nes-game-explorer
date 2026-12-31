@@ -9,10 +9,10 @@ use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
-use crate::goals::{going, sure_ends, Aim};
+use crate::goals::{sure_ends, Aim};
 use crate::lines::Id;
 use crate::place::Point;
-use crate::turns::Toward;
+use crate::turns::{who_goes, Toward};
 use crate::walk::Walk;
 use crate::world::World;
 
@@ -32,7 +32,7 @@ type Lost = BTreeMap<Point, usize>;
 type Found = (Id, Lost, Vec<Toward>, Option<u64>);
 
 fn find_who_goes(world: World) -> Found {
-    let going = going(&world);
+    let going = who_goes(&world);
     let lost = going.iter().map(|toward| (toward.end, toward.lost)).collect();
     (world.archive.newest(), lost, going, Some(world.tries))
 }
@@ -163,7 +163,7 @@ impl Choice {
         while is_for_a_goal && !toward.is_empty() {
             let turn = dice.below(toward.len() as u64) as usize;
             let end = toward[turn].end;
-            let fills_up = toward[turn].search.fills_up() && dice.chance(FILL_UP);
+            let fills_up = toward[turn].fills_up() && dice.chance(FILL_UP);
             if let Some(id) = fills_up.then(|| self.walk.starts(world, &supplies)).flatten() {
                 self.turns[1] += 1;
                 return (id, Some(Aim { end, fills_up: true, ..Aim::default() }));
@@ -267,7 +267,7 @@ mod tests {
         world.archive.rehoard(Hoard(vec![entry(0, 1, Kind::Item), entry(1, 255, Kind::Item), entry(2, 255, Kind::Proven)]), Vec::new());
         for (id, held) in (1..).zip([vec![1, 2, 1], vec![1, 1, 9]]) {
             let place = Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None };
-            let save = Save { place, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(id as i64), at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
+            let save = Save { place, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(id as i64), at: 0, tries: 0, ground: Id(id), before: None, came_in: None, gave: Default::default(), state: Default::default() };
             world.archive.offer(Id(id), save);
         }
         if has_goal {

@@ -1,8 +1,7 @@
 //! The saves worth keeping, by place: at each, everybody whom nobody else there makes unnecessary (keep.rs).
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
-use std::hash::Hash;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound::{Excluded, Unbounded};
 use std::sync::Arc;
 
@@ -10,7 +9,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{de::Error, Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::counts::{Held, Hoard, Kind, SURE};
-use crate::dreams::{outdated, Pushed};
+use crate::dreams::{outdated, Pushed, Win};
 use crate::keep::{foremost, shared, Visit};
 use crate::lines::Id;
 use crate::packed::{in_order, Packed};
@@ -40,6 +39,9 @@ pub struct Save {
     pub before: Option<Point>,
     /// None: its line began in its room
     pub came_in: Option<Entrance>,
+    /// What its line held and gave for something that stays, as a key for an open door, by the room where the try began
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub gave: BTreeSet<(Win, Point)>,
     #[serde(skip)]
     pub state: Packed,
 }
@@ -59,7 +61,7 @@ impl Save {
     /// As it was found: the rest is the world's and the archive's to say.
     pub fn new(parent: Id, place: Place, find: Find<Packed>) -> Self {
         let Find { held, length, position, before, look, state } = find;
-        Save { place, visit: Visit { held: shared(held), length }, parent, position, look: Some(look), at: 0, tries: 0, ground: Id(0), before, came_in: None, state }
+        Save { place, visit: Visit { held: shared(held), length }, parent, position, look: Some(look), at: 0, tries: 0, ground: Id(0), before, came_in: None, gave: BTreeSet::new(), state }
     }
 }
 
@@ -270,34 +272,49 @@ impl Archive {
         if self.saves.len() <= self.budget.saturating_add(self.budget / SLACK) {
             return;
         }
-        let uncovered = self.uncovered(self.saves(), |save| save.place.room());
+        let uncovered = self.uncovered();
         let in_turn = |spot: &Spot| {
             let mut there: Vec<Id> = spot.live.iter().take(1).chain(spot.live.iter().skip(1).rev()).copied().collect();
             there.sort_by_key(|id| !uncovered.contains(id));
             there.into_iter().enumerate()
         };
-        let mut ranked: Vec<(usize, Reverse<Id>)> = self.spots.values().flat_map(in_turn).map(|(turn, id)| (turn, Reverse(id))).collect();
+        let mut ranked: Vec<_> = self.spots.values().flat_map(in_turn).map(|(turn, id)| (turn, Reverse(id))).collect();
         ranked.sort_unstable();
-        let mut last_to_go: Vec<Id> = ranked.into_iter().map(|(_, Reverse(id))| id).collect();
-        let sole = self.uncovered(last_to_go.iter().filter(|id| uncovered.contains(id)).map(|id| (*id, &*self.saves[id])), |_| ());
-        last_to_go.sort_by_key(|id| (*id != playing, !sole.contains(id)));
-        let gone = last_to_go.split_off(self.budget);
+        let held = |id: Id| &*self.saves[&id].visit.held;
+        let sure: Vec<usize> = SURE.iter().flat_map(|&kind| self.hoard.of(kind)).collect();
+        let sum = |id: Id| sure.iter().map(|&k| u64::from(held(id)[k])).sum::<u64>();
+        let mut fullest: Vec<(u64, Id)> = uncovered.iter().map(|&id| (sum(id), id)).collect();
+        fullest.sort_unstable_by_key(|&one| Reverse(one));
+        // Whoever covers her holds as much in all: the fullest first, for she is one of tens of thousands
+        let is_covered = |id: Id, gone: &FxHashSet<Id>| {
+            let its = sum(id);
+            fullest.iter().take_while(|(sum, _)| *sum >= its).any(|&(_, other)| other != id && !gone.contains(&other) && self.hoard.covers(held(other), held(id), SURE))
+        };
+        let excess = self.saves.len() - self.budget;
+        let (mut gone, mut sole) = (FxHashSet::default(), Vec::new());
+        for (_, Reverse(id)) in ranked.into_iter().rev().filter(|(_, Reverse(id))| *id != playing) {
+            if gone.len() == excess {
+                break;
+            }
+            if !uncovered.contains(&id) || is_covered(id, &gone) { gone.insert(id); } else { sole.push(id); }
+        }
+        gone.extend(sole.into_iter().take(excess - gone.len()));
         self.crowded_out += gone.len() as u64;
         self.remove(gone);
     }
 
-    /// Of these saves those whom no other of the same group covers; of equals the first.
-    fn uncovered<'a, Group: Eq + Hash>(&self, saves: impl Iterator<Item = (Id, &'a Save)>, group: impl Fn(&Save) -> Group) -> FxHashSet<Id> {
-        let mut groups: FxHashMap<Group, Vec<(Id, &[u8])>> = FxHashMap::default();
-        for (id, save) in saves {
-            let there = groups.entry(group(save)).or_default();
+    /// Those whom nobody in their room covers.
+    fn uncovered(&self) -> FxHashSet<Id> {
+        let mut rooms: FxHashMap<Option<Point>, Vec<(Id, &[u8])>> = FxHashMap::default();
+        for (id, save) in self.saves() {
+            let there = rooms.entry(save.place.room()).or_default();
             let held = &*save.visit.held;
             if !there.iter().any(|(_, other)| self.hoard.covers(other, held, SURE)) {
                 there.retain(|(_, other)| !self.hoard.covers(held, other, SURE));
                 there.push((id, held));
             }
         }
-        groups.into_values().flatten().map(|(id, _)| id).collect()
+        rooms.into_values().flatten().map(|(id, _)| id).collect()
     }
 
     /// These go as if they had never been: where nobody is left the place is new again.
@@ -346,7 +363,7 @@ mod tests {
 
     fn at(cell: i64, held: [u8; 5]) -> Save {
         let place = Place::Scroll { room: [cell / 10, 0], cell: [cell, 0], pushed: None };
-        Save { place, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
+        Save { place, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0), before: None, came_in: None, gave: BTreeSet::new(), state: Packed::default() }
     }
 
     #[test]
