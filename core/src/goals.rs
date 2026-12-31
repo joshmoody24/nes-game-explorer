@@ -166,12 +166,11 @@ fn unsure_ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
     ends(world).filter(|(room, dreamt)| !world.rooms.contains_key(room) && !dreamt.is_sure())
 }
 
-/// Of the rooms that somebody stood in, the last that dreams had surely come to or where a number surely wins something. A new room that is neither ends nothing: she may have
-/// walked into it anywhere, while others are in the midst of a fight.
-pub fn last_reached(world: &World) -> Option<Point> {
+/// Of the rooms that somebody stood in, the last that dreams had surely come to or that is one of these. A new room that is neither ends nothing: she may have walked into it
+/// anywhere, while others are in the midst of a fight.
+pub fn last_reached(world: &World, where_numbers_win: impl IntoIterator<Item = Point>) -> Option<Point> {
     let dreamt = ends_of(world).into_iter().filter(|(_, dreamt)| dreamt.is_sure()).map(|(room, _)| room);
-    let numbers = world.pushed.iter().filter(|one| one.at.is_some() && !one.leaves.is_empty()).map(|one| one.room);
-    dreamt.chain(numbers).filter_map(|room| Some((*world.rooms.get(&room)?, room))).max().map(|(_, room)| room)
+    dreamt.chain(where_numbers_win).filter_map(|room| Some((*world.rooms.get(&room)?, room))).max().map(|(_, room)| room)
 }
 
 /// The ends of which it is known what they take: dreams that come there again tell nothing new. While there is none, the last that somebody reached: what is behind that, nobody
@@ -181,7 +180,8 @@ fn sought(world: &World) -> Ends {
     if !open.is_empty() {
         return open;
     }
-    last_reached(world).map(|room| (room, reached.get(&room).cloned().unwrap_or_default())).into_iter().collect()
+    let numbers = world.pushed.iter().filter(|one| one.at.is_some() && !one.leaves.is_empty()).map(|one| one.room);
+    last_reached(world, numbers).map(|room| (room, reached.get(&room).cloned().unwrap_or_default())).into_iter().collect()
 }
 
 pub fn sure_ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {

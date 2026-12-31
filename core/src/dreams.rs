@@ -603,6 +603,18 @@ pub fn ever_won(dreams: &[Dream], room: Point) -> Vec<Pushed> {
     numbers.into_iter().map(|number| Pushed { room, number, leaves: Vec::new(), signs: Vec::new(), at: wins_at(dreams, room, number) }).collect()
 }
 
+/// The rooms where some number surely won something after one dream or another, whatever later ones said, if any told at which value.
+pub fn once_sure(dreams: &[Dream], may_count: impl Fn(Move) -> bool) -> BTreeSet<Point> {
+    let mut answers: FxHashMap<(Point, Move), (u32, u32)> = FxHashMap::default();
+    let agains = dreams.iter().flat_map(|dream| dream.again.iter().map(|again| (dream.room, again))).filter(|(_, again)| may_count(again.number));
+    let sure: BTreeSet<(Point, Move)> = agains.filter_map(|(room, again)| {
+        let all = answers.entry((room, again.number)).or_default();
+        *all = (all.0 + again.held, all.1 + again.failed);
+        (!is_luck(all.0, all.1, WRONG)).then_some((room, again.number))
+    }).collect();
+    sure.into_iter().filter(|&(room, number)| wins_at(dreams, room, number).is_some()).map(|(room, _)| room).collect()
+}
+
 fn wins_at(dreams: &[Dream], room: Point, number: Move) -> Option<u8> {
     let mut at: Vec<u8> = dreams.iter().filter(|other| other.room == room).flat_map(|other| &other.found).filter_map(|found| found.at.filter(|_| found.number == number)).collect();
     at.sort_unstable();

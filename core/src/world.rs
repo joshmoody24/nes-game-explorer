@@ -1,5 +1,6 @@
 //! All a run knows. Its file holds this and nothing else of what happened (file.rs): what isn't kept here is forgotten.
 #![forbid(unsafe_code)]
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
@@ -8,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, Hoard, Memories, Tally};
-use crate::dreams::{ever_won, pushed, Pushed, Dream, Origin};
+use crate::dreams::{ever_won, once_sure, pushed, Dream, Move, Origin, Pushed};
 use crate::fights::{fought, AllCosts, Fought};
 use crate::goals;
 use crate::lend::End;
@@ -117,11 +118,14 @@ impl World {
     }
 
     pub fn learn_pushed(&mut self) {
-        let is_clock = |one: &Pushed| self.tally.is_clock(one.number.byte); // its places would be as many as it has values
-        self.pushed = pushed(&self.dreams, |byte| self.tally.counts(byte)).into_iter().filter(|one| !is_clock(one)).collect();
-        let perhaps = goals::last_reached(self).map(|end| ever_won(&self.dreams, end)).unwrap_or_default();
-        let is_new = |one: &Pushed| !is_clock(one) && !self.pushed.iter().any(|sure| (sure.room, sure.number) == (one.room, one.number));
-        self.pushed.extend(perhaps.into_iter().filter(is_new).collect::<Vec<_>>());
+        let may_count = |number: Move| !self.tally.is_clock(number.byte); // its places would be as many as it has values
+        self.pushed = pushed(&self.dreams, |byte| self.tally.counts(byte)).into_iter().filter(|one| may_count(one.number)).collect();
+        // What an end is may change with each dream. But places made one can't be parted again: so where numbers win, sure once is enough.
+        let sure = self.pushed.iter().filter(|one| one.at.is_some()).map(|one| one.room).collect();
+        let ends: BTreeSet<Point> = [sure, once_sure(&self.dreams, may_count)].into_iter().filter_map(|rooms| goals::last_reached(self, rooms)).collect();
+        let perhaps = ends.into_iter().flat_map(|end| ever_won(&self.dreams, end));
+        let is_new = |one: &Pushed| may_count(one.number) && !self.pushed.iter().any(|sure| (sure.room, sure.number) == (one.room, one.number));
+        self.pushed.extend(perhaps.filter(is_new).collect::<Vec<_>>());
     }
 
     /// By all that is known, and evidence.
@@ -256,12 +260,11 @@ impl World {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
 
     use super::*;
     use crate::lend::{End, Thing};
     use crate::counts::{Entry, Held, Kind};
-    use crate::dreams::{Again, Move};
+    use crate::dreams::Again;
     use crate::keep::Visit;
     use crate::roads::{Holding, LastStep};
 
@@ -453,6 +456,10 @@ mod tests {
         for (id, left) in [(1, 90), (2, 50)] {
             find(&mut world, id, Id(id - 1), Place::Scroll { room: HERE, cell: [0, 0], pushed: Some((Move::down(3), left)) }, vec![0, 0, 0, left]);
         }
+        let again = |held, failed| Dream { again: vec![Again { number: Move::down(2), held, failed }], ..asked(HERE, &[], &[]) };
+        world.dreamt(vec![again(0, 20)]);
+        assert_eq!((goals::sure_ends(&world).count(), world.archive.split_by_numbers()), (0, 2), "what made it an end is doubted, and she keeps her place");
+        world.dreamt(vec![again(20, 0)]);
         world.rooms.insert(ELSEWHERE, 1);
         world.dreamt(vec![asked(ELSEWHERE, &[CLOCK], &[3])]);
         assert_eq!(world.archive.split_by_numbers(), 2);
