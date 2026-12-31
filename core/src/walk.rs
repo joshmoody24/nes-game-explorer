@@ -2,7 +2,7 @@
 //! fall on one line to add up.
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
 use crate::archive::Save;
 use crate::counts::{fullness, Kind};
@@ -21,23 +21,61 @@ fn stands_in(world: &World, rooms: &BTreeSet<u32>, save: &Save) -> bool {
     world.room_of(&save.place).is_some_and(|room| rooms.contains(&room))
 }
 
-/// Of whoever stands there the fullest, by the sum of the parts that she holds of the most anybody does. Of as full ones the least tried.
-fn fullest(world: &World, supplies: &BTreeSet<usize>, but_for: &BTreeSet<Id>) -> Option<Id> {
-    let (hoard, rooms) = (&world.archive.hoard, won_in(world, supplies));
-    if rooms.is_empty() {
-        return None;
+/// The higher the sooner: how full she is, by the sum of the parts that she holds of the most anybody does; of as full ones the least tried, then the oldest.
+type Rank = (u64, Reverse<u64>, Reverse<Id>);
+
+/// Who stands where wins began. Reading all saves takes long while everybody waits, so later only those made since are read.
+#[derive(Default)]
+struct Candidates {
+    rooms: BTreeSet<u32>,
+    /// Of each supply, the most anybody holds
+    most: BTreeMap<usize, u8>,
+    /// By their ranks when they were last looked at. Nobody's rank rises, for tries and the most anybody holds only grow.
+    ranked: BinaryHeap<Rank>,
+    /// The newest save that was read
+    read: Id,
+}
+
+impl Candidates {
+    fn catch_up(&mut self, world: &World, supplies: &BTreeSet<usize>) {
+        let archive = &world.archive;
+        let rooms = won_in(world, supplies);
+        let most: BTreeMap<usize, u8> = archive.hoard.of(Kind::Proven).filter(|&k| supplies.contains(&archive.hoard.0[k].byte)).map(|k| (k, 0)).collect();
+        if rooms != self.rooms || !most.keys().eq(self.most.keys()) {
+            *self = Candidates { rooms, most, ..Candidates::default() };
+        }
+        for (_, save) in archive.since(self.read) {
+            self.most.iter_mut().for_each(|(&k, most)| *most = save.visit.held[k].max(*most));
+        }
+        let news: Vec<Rank> = archive.since(self.read).filter(|(_, save)| stands_in(world, &self.rooms, save)).map(|(id, save)| self.rank(id, save)).collect();
+        self.ranked.extend(news);
+        self.read = archive.newest();
     }
-    let most: Vec<(usize, u8)> = hoard.of(Kind::Proven).filter(|&k| supplies.contains(&hoard.0[k].byte))
-        .map(|k| (k, world.archive.saves().map(|(_, save)| save.visit.held[k]).max().unwrap_or(0))).collect();
-    let fullness = |save: &Save| fullness(most.iter().map(|&(k, most)| (save.visit.held[k], most)));
-    let there = world.archive.saves().filter(|(id, save)| stands_in(world, &rooms, save) && !but_for.contains(id));
-    there.max_by_key(|(id, save)| (fullness(save), Reverse(save.tries), Reverse(*id))).map(|(id, _)| id)
+
+    fn rank(&self, id: Id, save: &Save) -> Rank {
+        (fullness(self.most.iter().map(|(&k, &most)| (save.visit.held[k], most))), Reverse(save.tries), Reverse(id))
+    }
+
+    /// Whoever is gone or left out is forgotten.
+    fn first(&mut self, world: &World, but_for: &BTreeSet<Id>) -> Option<Id> {
+        while let Some(old) = self.ranked.pop() {
+            let Reverse(id) = old.2;
+            let Some(save) = world.archive.find(id).filter(|_| !but_for.contains(&id)) else { continue };
+            let now = self.rank(id, save);
+            self.ranked.push(now);
+            if now == old {
+                return Some(id);
+            }
+        }
+        None
+    }
 }
 
 /// One for all threads: they start from the same moment, and the first who ends well moves it on.
 #[derive(Default)]
 pub struct Walk {
     now: Option<(Id, Save)>,
+    candidates: Candidates,
     /// Where it last won something, or began
     winner: Option<(Id, Save)>,
     /// Where it gave up: she may be about to lose what she holds. Nobody begins there again before all others had their turn
@@ -52,9 +90,14 @@ impl Walk {
     /// Where the next try starts. None: nobody stands where any of these was ever won.
     pub fn starts(&mut self, world: &World, supplies: &BTreeSet<usize>) -> Option<Id> {
         if self.now.is_none() {
-            let id = fullest(world, supplies, &self.in_vain).or_else(|| {
-                self.in_vain.clear();
-                fullest(world, supplies, &self.in_vain)
+            self.candidates.catch_up(world, supplies);
+            let id = self.candidates.first(world, &self.in_vain).or_else(|| {
+                if std::mem::take(&mut self.in_vain).is_empty() {
+                    return None;
+                }
+                self.candidates = Candidates::default();
+                self.candidates.catch_up(world, supplies);
+                self.candidates.first(world, &self.in_vain)
             })?;
             self.now = Some((id, world.archive.find(id)?.clone()));
             self.winner = self.now.clone();
@@ -182,5 +225,28 @@ mod tests {
         offer(&mut world, 8, save(0, 7, [30, 30]));
         assert_eq!([0; 2].map(|_| { gives_up(&mut walk); begins(&world, &mut walk) }), [Some(8); 2], "30/30 + 30/40 is more than 11/30 + 40/40, and then all had their turn");
         assert_eq!(Walk::default().starts(&World::new(Vec::new(), &[], 9), &supplies()), None);
+    }
+
+    #[test]
+    fn who_begins_is_whoever_would_if_all_saves_were_read_anew() {
+        let mut world = world();
+        let mut walk = Walk::default();
+        let mut begins = |world: &World| {
+            walk.now = None;
+            let id = walk.starts(world, &supplies()).map(|id| id.0);
+            assert_eq!(id, Walk::default().starts(world, &supplies()).map(|id| id.0));
+            id
+        };
+        assert_eq!(begins(&world), None);
+        for (id, one) in (1..).zip([save(0, 1, [10, 40]), save(0, 2, [20, 10]), save(1, 1, [15, 41])]) {
+            assert!(world.archive.offer(Id(id), one));
+        }
+        assert_eq!(begins(&world), Some(1), "10/20 + 40/41 is more than 20/20 + 10/41");
+        assert!(world.archive.offer(Id(4), save(1, 2, [5, 200])));
+        assert_eq!(begins(&world), Some(2), "of the shots nobody there holds much any more");
+        world.roads.ended(Stand { room: 1, before: None }, &Holding::default(), &[To::Won(1, 255)]);
+        assert_eq!(begins(&world), Some(4), "from there somebody won too by now");
+        assert!(world.archive.offer(Id(5), save(1, 2, [6, 200])) && world.archive.find(Id(4)).is_none());
+        assert_eq!(begins(&world), Some(5));
     }
 }

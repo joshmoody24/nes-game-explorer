@@ -145,8 +145,8 @@ impl Archive {
     }
 
     /// The saves made after this one.
-    pub fn since(&self, id: Id) -> impl Iterator<Item = Id> + '_ {
-        self.saves.range((Excluded(id), Unbounded)).map(|(&id, _)| id)
+    pub fn since(&self, id: Id) -> impl Iterator<Item = (Id, &Save)> {
+        self.saves.range((Excluded(id), Unbounded)).map(|(&id, save)| (id, &**save))
     }
 
     pub fn all_mut(&mut self) -> impl Iterator<Item = (Id, &mut Save)> {
