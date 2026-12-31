@@ -20,7 +20,7 @@ const NEWS: u64 = 50; // the saves are weighed anew once one in so many is new o
 
 const TOWARD_GOALS: f64 = 0.5; // of the tries while there are goals: with run::DREAMS a third of the frames each for free play, goals and dreaming (Josh, Dec 25)
 
-const FILL_UP: f64 = 0.5; // of the turns toward an end whose fights use something up: nobody knows whether more of it or going on is worth more
+const FILL_UP: f64 = 0.5; // of the turns toward a new end whose fights use something up: nobody knows whether more of it or going on is worth more
 
 const BY_ROOM: f64 = 0.5; // of the free turns: if all went by room, old rooms that need many tries would get too few; if none did, the newest would
 
@@ -142,7 +142,7 @@ impl Choice {
         while is_for_a_goal && !toward.is_empty() {
             let turn = dice.below(toward.len() as u64) as usize;
             let end = toward[turn].end;
-            let fills_up = toward[turn].search.asks.use_up().next().is_some() && dice.chance(FILL_UP);
+            let fills_up = toward[turn].search.fills_up() && dice.chance(FILL_UP);
             if let Some(id) = fills_up.then(|| self.walk.starts(world, &supplies)).flatten() {
                 self.turns[1] += 1;
                 return (id, Some(Aim { end, fills_up: true, ..Aim::default() }));

@@ -417,6 +417,11 @@ impl Search {
         if to_more.is_empty() { far } else { Arc::new(far.iter().chain(to_more.iter()).map(|(&room, step)| (room, *step)).collect()) }
     }
 
+    /// Not for an end that somebody stood in: who goes there is the fuller already.
+    pub fn fills_up(&self) -> bool {
+        self.fuller.is_none() && self.asks.use_up().next().is_some()
+    }
+
     pub fn alike<'a>(&self, world: &World, savers: impl Iterator<Item = (Id, &'a Save)>) -> BTreeMap<Means, Alike<'a>> {
         let (asks, asked) = (&self.asks, &self.asked);
         let mut by_held = FxHashMap::<_, (u32, Vec<_>)>::default(); // saves are many, what they hold is mostly the same
@@ -908,7 +913,7 @@ mod tests {
     }
 
     #[test]
-    fn half_of_the_turns_toward_an_end_whose_fights_use_something_up_fill_up_and_all_from_one_moment() {
+    fn half_of_the_turns_toward_an_end_that_is_new_and_whose_fights_use_something_up_fill_up_and_all_from_one_moment() {
         let mut world = world_with_a_fight(&[([0, 0, 4], START, 0, 0), ([0, 0, 2], START, 0, 8), ([0, 0, 40], HER_ROOM, 0, 0)]);
         world.roads.came(0, &nothing(), To::Room(1));
         let turns = |world: &World| {
@@ -926,6 +931,8 @@ mod tests {
         let (part, from) = turns(&world);
         assert!((0.47..0.53).contains(&part), "{part}");
         assert_eq!(from, BTreeSet::from([1]), "the fullest where it was ever won");
+        world.rooms.insert(BEHIND, world.rooms.len() as u32);
+        assert_eq!(turns(&world), (0.0, BTreeSet::new()), "to an end that somebody stood in only the fuller go");
     }
 
     /// Until the ways for her are found, if nobody had what she has
