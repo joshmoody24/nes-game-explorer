@@ -47,10 +47,8 @@ pub struct Means {
 
 impl Means {
     pub fn of(asks: &Asks, hoard: &Hoard, save: &Save) -> Self {
-        let held = &save.visit.held;
-        // The step that takes it is behind her.
-        let is_done_with = |item: &Thing| save.gave.iter().any(|(thing, there)| *thing == (item.byte, item.bits) && asks.from.contains(there));
-        let lacks: BTreeSet<Thing> = asks.items.iter().filter(|item| !item.is_in(hoard.of_byte(held, item.byte)) && !is_done_with(item)).copied().collect();
+        let held = &asks.goes_with(hoard, save);
+        let lacks: BTreeSet<Thing> = asks.items.iter().filter(|item| !item.is_in(hoard.of_byte(held, item.byte))).copied().collect();
         let steps = |thing: &Thing| asks.fights_for((thing.byte, thing.bits)).map(|fight| (fight, fight.to_go(hoard, save)));
         let before_her: Vec<_> = lacks.iter().filter_map(|thing| steps(thing).min_by_key(|(fight, steps)| (!fight.is_there(save), *steps))).collect();
         let amounts = asks.amounts.iter().copied().chain(asks.use_up());
