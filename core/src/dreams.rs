@@ -730,6 +730,15 @@ mod tests {
     }
 
     #[test]
+    fn who_won_surely_once_stays_known_and_failures_before_count_too() {
+        let told_at = |at| Found { at, ..dream(HERE, NUMBER, KRAID).found[0].clone() };
+        let answers = |at, all: &[(u32, u32)]| all.iter().map(|&(held, failed)| Dream { room: HERE, found: vec![told_at(at)], again: vec![Again { number: NUMBER, held, failed }], ..Dream::default() }).collect::<Vec<_>>();
+        let are = |at, all: &[(u32, u32)]| once_sure(&answers(at, all), |_| true).len();
+        assert_eq!([are(Some(1), &[(2, 0), (0, 9_999)]), are(Some(1), &[(0, 9_999), (2, 0)]), are(None, &[(2, 0)])], [1, 0, 0]);
+        assert!(once_sure(&answers(Some(1), &[(2, 0)]), |_| false).is_empty());
+    }
+
+    #[test]
     fn a_name_counts_while_luck_doesnt_explain_how_often_it_held_whatever_others_did() {
         let asked = |held, failed| Dream { again: vec![Again { number: NUMBER, held, failed }], ..Dream::default() };
         let named = Dream { again: Vec::new(), ..dream([0, 0], NUMBER, KRAID) };

@@ -181,7 +181,7 @@ impl Toward {
 
     /// To an end that asks nothing
     pub fn by(ways: Ways) -> Self {
-        let means = Means::of(&Asks::default(), &Hoard::default(), 0, &[], &BTreeSet::new());
+        let means = Means::of(&Asks::default(), &Hoard::default(), 0, &[]);
         Toward { teams: [(means, Team::by(ways))].into(), ..Toward::default() }
     }
 
