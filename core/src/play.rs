@@ -214,6 +214,32 @@ impl Rooms {
     }
 }
 
+/// How far each number of the room where the try began was moved on, and after how many steps.
+/// As she leaves, the game holds the next room's monster already while the view still tells of this one; and some numbers fall right back.
+/// So it counts once it's still that far at a later step, when the view stands and she's in that room.
+#[derive(Default)]
+struct Landed {
+    counts: BTreeMap<usize, (Held, usize)>,
+    perhaps: BTreeMap<usize, (Held, usize)>,
+}
+
+impl Landed {
+    fn look(&mut self, is_there: bool, view_stands: bool, held: &Held) {
+        if !is_there {
+            self.perhaps.clear();
+        } else if view_stands {
+            self.counts.extend(std::mem::take(&mut self.perhaps).into_iter().filter(|(k, (then, _))| held[*k] >= then[*k]));
+        }
+    }
+
+    fn see(&mut self, k: usize, began: &Held, held: &Held, steps: usize) {
+        let furthest = self.perhaps.get(&k).or(self.counts.get(&k)).map_or(began, |(then, _)| then);
+        if held[k] > furthest[k] {
+            self.perhaps.insert(k, (held.clone(), steps));
+        }
+    }
+}
+
 /// Which bytes of memory differ.
 fn changes(was: &[u8], now: &[u8]) -> Vec<usize> {
     let blocks = was.chunks(BLOCK).zip(now.chunks(BLOCK)).enumerate().filter(|(_, (was, now))| was != now);
@@ -235,8 +261,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     let mut is_held = vec![false; before.len()];
     hoard.0.iter().for_each(|entry| is_held[entry.byte] = true);
     let numbers: Vec<usize> = start.place.room().into_iter().flat_map(|room| fights::numbers(&learned.pushed, hoard, room)).map(|(k, ..)| k).collect();
-    // How far on each number was, and after how many steps
-    let (mut landed, mut perhaps) = (BTreeMap::<usize, (Held, usize)>::new(), BTreeMap::<usize, (Held, usize)>::new());
+    let mut landed = Landed::default();
     let mut refills = Refills { trusted: began.clone(), probe_frames: 0 };
     let mut presses = of_a_try(dice, &start.by);
     let steps = presses.len();
@@ -286,23 +311,15 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
                 came.push(room);
             }
         }
-        // As she leaves, the game holds the next room's monster already while the view still tells of this one; and some numbers fall right back.
-        // So a number was moved on if it's still that far at a later step, when the view stands and she's in that room.
-        if camera.sure() && place.room() != start.place.room() {
-            perhaps.clear();
-        } else if camera.sure() && camera.position == view {
-            landed.extend(std::mem::take(&mut perhaps).into_iter().filter(|(k, (then, _))| held[*k] >= then[*k]));
+        if camera.sure() {
+            landed.look(place.room() == start.place.room(), camera.position == view, &held);
         }
         if camera.sure() && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, &state, &held, hoard)? {
             judged = Some((place, held.clone()));
             if place.room().is_some() {
                 hoard.0.iter().zip(&held).zip(&mut most).for_each(|((entry, now), most)| *most = if entry.is_amount() { *now.max(most) } else { *most | now });
             }
-            for &k in numbers.iter().filter(|_| place.room() == start.place.room()) {
-                if held[k] > perhaps.get(&k).or(landed.get(&k)).map_or(&began, |(then, _)| then)[k] {
-                    perhaps.insert(k, (held.clone(), step + 1));
-                }
-            }
+            numbers.iter().filter(|_| place.room() == start.place.room()).for_each(|&k| landed.see(k, &began, &held, step + 1));
             let visit = Visit { held: held[..].into(), length };
             finds.keep(hoard, place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, before: rooms.before, look: sprite_look(&memory), state: state.clone() });
         }
@@ -319,8 +336,8 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     } else {
         (still_plays && camera.sure() && at.room().is_some()).then_some((at, end))
     };
-    let landed_by = landed.iter().filter(|_| start.by.teaches()).filter_map(|(&k, &(_, steps))| Some((hoard.0[k], held_longest(&presses[..steps])?))).collect();
-    let landed = landed.into_iter().map(|(k, (held, _))| (k, held)).collect();
+    let landed_by = landed.counts.iter().filter(|_| start.by.teaches()).filter_map(|(&k, &(_, steps))| Some((hoard.0[k], held_longest(&presses[..steps])?))).collect();
+    let landed = landed.counts.into_iter().map(|(k, (held, _))| (k, held)).collect();
     let memories = still_plays.then(|| Memories { before, after: memory, room: at.room().filter(|_| camera.sure()) });
     let frames = steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames;
     let tried = Tried { start: Id::default(), held: Held::new(), for_a_goal: false, before: start.before, frames, came, most, began, landed, landed_by, memories };
@@ -331,6 +348,26 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
 mod tests {
     use super::*;
     use crate::counts::{Entry, Kind};
+
+    #[test]
+    fn a_number_was_moved_on_if_it_still_is_when_the_view_stands_and_she_is_there() {
+        // Each step: is she there, does the view stand, how far is the number
+        let told = |steps: &[(bool, bool, u8)]| {
+            let mut landed = Landed::default();
+            for (step, &(is_there, view_stands, held)) in steps.iter().enumerate() {
+                landed.look(is_there, view_stands, &vec![held]);
+                if is_there {
+                    landed.see(0, &vec![3], &vec![held], step + 1);
+                }
+            }
+            landed.counts.get(&0).map(|(held, steps)| (held[0], *steps))
+        };
+        assert_eq!(told(&[(true, true, 3), (true, true, 5), (true, true, 5)]), Some((5, 2)));
+        assert_eq!(told(&[(true, false, 5), (true, false, 5), (true, true, 5)]), Some((5, 1)), "hit while the view slid");
+        assert_eq!(told(&[(true, true, 5), (true, true, 4), (true, true, 3)]), None, "it fell right back");
+        assert_eq!(told(&[(true, true, 5), (true, false, 5), (false, true, 5), (true, true, 5)]), None, "she left as it moved");
+        assert_eq!(told(&[(true, true, 5), (true, true, 5), (true, true, 7), (false, true, 7)]), Some((5, 1)), "a true hit, and then she left");
+    }
 
     #[test]
     fn every_byte_that_differs_is_told_in_whichever_block_it_lies() {
