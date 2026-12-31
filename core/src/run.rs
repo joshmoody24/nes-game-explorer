@@ -338,6 +338,9 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let (mut file, mut stored) = file::Held::open(path)?;
     stored.world.archive.budget = limits.saves;
     ensure!(stored.began.rom == digest(&game.rom)?, "{} is a run of another ROM", path.display());
+    if stored.world.beaten.is_some() {
+        return Ok(stored.world);
+    }
     let program = format!("{} {}", digest(Path::new("/proc/self/exe"))?, digest(&game.core)?);
     let programs = &mut stored.world.programs;
     programs.retain(|(since, _)| *since < stored.world.frames); // the others opened it and played nothing

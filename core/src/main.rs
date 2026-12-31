@@ -161,7 +161,7 @@ fn main() -> Result<()> {
                 if way.write(&buttons)? {
                     tell(stdout(), &format!("what was pressed: {}", buttons.display()));
                 }
-                clip::film(&way, &known.plain(), f64::INFINITY, &video).context("no film of it")?;
+                clip::film(&way, &made, f64::INFINITY, &video).context("no film of it")?;
                 tell(stdout(), &format!("the film of it: {}", video.display()));
             }
         }
@@ -174,7 +174,7 @@ fn main() -> Result<()> {
             if run.extension().is_some_and(|kind| kind == "buttons") {
                 return clip::film(&Way::read(&run)?, &known.plain(), last, &to);
             }
-            let game = known.played()?;
+            let game = known.plain();
             let way = {
                 let mut stored = file::Stored::read(&run)?;
                 diary::recall(&run, &mut stored.world.lines)?;
