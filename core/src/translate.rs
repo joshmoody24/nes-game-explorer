@@ -103,7 +103,7 @@ impl Shelf {
             self.keep(&seen)?; // first: a file that is there is never made again, so nor would this be
             std::fs::rename(&half_made, &file)?; // whole or not at all
             drop_old(&self.folder, &self.game, &file)?;
-            eprintln!("{} translated in {took:.0} s: {}", self.rom.display(), file.display());
+            crate::tell(std::io::stderr(), &format!("{} translated in {took:.0} s: {}", self.rom.display(), file.display()));
         }
         Ok((file, seen))
     }

@@ -104,6 +104,8 @@ pub struct Diary {
     file: File,
     /// Where its last whole block ends
     whole: u64,
+    /// Whole blocks that the file couldn't take yet
+    unwritten: Vec<u8>,
     /// The run's frames when the block began
     from: u64,
     block: Block,
@@ -136,12 +138,12 @@ impl Diary {
             let aside = beside(run).with_extension(format!("diary-from-{frames}"));
             file.seek(SeekFrom::Start(whole))?;
             std::io::copy(&mut file, &mut File::create(&aside)?)?;
-            println!("the diary can't be read from byte {whole} of {size} on by this program: that part is set aside in {}", aside.display());
+            crate::tell(std::io::stdout(), &format!("the diary can't be read from byte {whole} of {size} on by this program: that part is set aside in {}", aside.display()));
         }
         if whole < size {
             file.set_len(whole)?;
         }
-        Ok(Diary { file, whole, from: frames, block: new_block()?, last: 0 })
+        Ok(Diary { file, whole, unwritten: Vec::new(), from: frames, block: new_block()?, last: 0 })
     }
 
     pub fn note(&mut self, mut entry: Entry) -> Result<()> {
@@ -149,18 +151,19 @@ impl Diary {
         Ok(self.block.write_all(&postcard::to_stdvec(&entry)?)?)
     }
 
-    /// Before the run's own file is written: open cuts off what that never came to know. If it fails, what the block told is lost and the next is written in its place.
+    /// Before the run's own file is written: open cuts off what that never came to know. If it fails, the block is written with the next.
     pub fn end_block(&mut self, frames: u64) -> Result<()> {
         let block = std::mem::replace(&mut self.block, new_block()?).finish()?;
         let head = Head { format: FORMAT, from: std::mem::replace(&mut self.from, frames), to: frames, size: block.len() as u64 };
         self.last = 0;
-        let bytes = [head.bytes(), block].concat();
-        let written = self.file.write_all_at(&bytes, self.whole).and_then(|()| self.file.sync_data());
+        self.unwritten.extend([head.bytes(), block].concat());
+        let written = self.file.write_all_at(&self.unwritten, self.whole).and_then(|()| self.file.sync_data());
         if written.is_err() {
             let _ = self.file.set_len(self.whole);
         }
         written?;
-        self.whole += bytes.len() as u64;
+        self.whole += self.unwritten.len() as u64;
+        self.unwritten.clear();
         Ok(())
     }
 }
@@ -318,7 +321,7 @@ mod tests {
     }
 
     #[test]
-    fn a_block_that_cannot_be_written_is_lost_alone() {
+    fn a_block_that_cannot_be_written_is_written_with_the_next() {
         let folder = tempfile::tempdir().unwrap();
         let run = folder.path().join("run");
         let mut diary = with_blocks(&run, 2);
@@ -326,7 +329,7 @@ mod tests {
         assert!(end_block(&mut diary, 3).is_err());
         diary.file = writable;
         end_block(&mut diary, 4).unwrap();
-        assert_eq!(told(&run), [1, 2, 4]);
+        assert_eq!(told(&run), [1, 2, 3, 4]);
     }
 
     #[test]
