@@ -537,7 +537,7 @@ fn origins(world: &World, saves: &[Id]) -> Result<Vec<Origin<Packed>>> {
     (0..dreams::TRIES).map(|k| if k % 2 == 1 { world.comes_in(saves[k % saves.len()]) } else { world.stands(saves[k / 2 % saves.len()]) }).collect()
 }
 
-/// The rooms whose turn it is, and the front as often as it may be. A room asked twice begins elsewhere the second time.
+/// The rooms whose turn it is, and the fronts as often as they may be. A room asked twice begins elsewhere the second time.
 /// Something new to lend has the dead ends asked again, not all rooms: nearly all that was new opened nothing, and what did, mostly from there.
 fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) -> Result<Vec<Asked<Packed>>> {
     let names = dreams::names(&world.dreams, |byte| world.tally.counts(byte));
@@ -546,8 +546,8 @@ fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) 
     let is_hall = |room| world.rooms.get(&room).and_then(|its| beside.get(its)).is_some_and(|others| others.len() > 1);
     let more_to_lend_since = |room| if is_hall(room) { 0 } else { world.lent.since() };
     let due = dreams::to_ask(&rooms, &world.dreams, |dream, end| world.is_way(end).then(|| world.door(dream, end)), more_to_lend_since, world.played());
-    let of_front = goals::front(world, &rooms).map(|room| repeat_n(room, dreams::as_often_again(room, &world.dreams, world.archive.played.get(&room).copied().unwrap_or(0))));
-    due.into_iter().chain(of_front.into_iter().flatten()).map(|room| {
+    let of_fronts = goals::fronts(world, &rooms).into_iter().flat_map(|room| repeat_n(room, dreams::as_often_again(room, &world.dreams, world.archive.played.get(&room).copied().unwrap_or(0))));
+    due.into_iter().chain(of_fronts).map(|room| {
         let from = saves.get_mut(&room).expect("a room with saves");
         dice.shuffle(from);
         Ok(Asked { room, origins: origins(world, from)?, names: names.get(&room).cloned().unwrap_or_default(), at: world.played(), seed: dice.throw() as i64 })
@@ -707,15 +707,16 @@ mod tests {
     }
 
     #[test]
-    fn while_no_new_room_is_a_goal_the_last_one_reached_is_dreamt_in_until_dreams_took_as_much_as_play_from_there() {
+    fn while_no_new_room_is_a_goal_the_old_goal_and_the_last_room_reached_are_dreamt_in_until_dreams_took_as_much_as_play_from_there() {
         let mut world = at_the_wall();
+        world.archive.played.insert(TOLD, 100);
         let mut lists = Vec::new();
         while let asked @ [_, ..] = &asked_now(&world)[..] {
-            assert!(asked.iter().all(|&room| room == FRONT), "all others wait: {asked:?}");
-            lists.push(asked.len());
+            lists.push([TOLD, FRONT].map(|room| asked.iter().filter(|&&one| one == room).count()));
+            assert_eq!(lists.last().unwrap().iter().sum::<usize>(), asked.len(), "all others wait: {asked:?}");
             world.dreams.extend(asked.iter().map(|&room| Dream { room, asked_at: 129, frames: 10, ..Dream::default() }));
         }
-        assert_eq!(lists, [7, 14, 2]);
+        assert_eq!(lists, [[3, 7], [0, 14], [0, 2]]);
     }
 
     #[test]
