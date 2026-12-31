@@ -16556,11 +16556,12 @@ An idea of Josh's, learned actions, in its smallest form. Of each number of a ro
 | asked | came out | |
 |---|---|---|
 | the little game, 12 dice: all won, the middle pair at most 1.1 times the frames (jobs 10164 to 10169) | all won; 1.14 times, slower in 8 of 12 | missed |
-| before Mother Brain, 3 saved games by 2 dice, 100M frames: ahead in 5 of 6, or she is dead in 2 more games (jobs 10154 to 10159) | ahead in 5 of 6; dead by somebody with 50 energy or more in 3 games against 1, by anybody in 4 against 2 | gain |
-| before the second boss, 4 games of 200M frames: not much later in 3 of them (jobs 10186, 10187) | the presses aren't in play there | can't say |
+| before Mother Brain, 3 saved games by 2 dice, 100M frames: ahead in 5 of 6, or she is dead in 2 more games (jobs 10154 to 10159) | ahead in 5 of 6; dead in 4 games against 2 | gain |
+| before the second boss, 4 games of 200M frames: not more than 1.5 times later in 3 of them (jobs 10186, 10187) | the presses weren't in play in the two begun, the others were cancelled before they began | can't say |
 
-- **Ahead in 5 of 6 is what a fair coin does in 7 of 64.** Ahead means more hits on her held by one saver with 50 energy or more, or she is dead. The pairs, new against old: dead (game beaten after 77M) against 23, 27 against 17, 20 against dead (beaten after 84M), dead (beaten after 81M) against 16, dead against 19, 16 against 15. The three saved games have one past in common.
-- **They are in play only where the program's list of what is worth holding tells of a number:** in the last room, and where dreams won by it right before a room that nobody stood in. In the two games before the second boss it told of none, so 613 and 0 of some 460,000 tries went by known presses, the 613 at a door where the number only tells where she is. Meanwhile random tries wounded Kraid thousands of times. So this shows nothing about bosses further back on the way.
+- **Ahead in 5 of 6 is what a fair coin does in 7 of 64.** Ahead means more hits on her held by one saver with 50 energy or more. New against old: 30 and 23, 27 and 17, 20 and 26, 22 and 16, dead and 19, 16 and 15. By a weaker saver she died as well in the first, second and fourth new game and in the third and fifth old one; the first and fourth new and the third old game were beaten, after 77M, 81M and 84M frames. The three saved games have one past in common.
+- **In that version they were in play only where the hoard told of a number:** in the last room, and where dreams won by it right before a room that nobody stood in. In the two games before the second boss it told of none, so 613 and 0 of some 460,000 tries went by known presses, while random tries wounded Kraid thousands of times. In the first of them both were defeated after 186M frames, 117M in the old version: luck, as far as these presses go.
+- **Open: fights further back on the way.** Since aedf786a (supplies-as-needs) the hoard tells of every fight that an end asks for, so there the presses are in play now, and nobody has looked at that. From stored saves Kraid gained nothing by them.
 
 ## Audit (Dec 31, 06:52)
 Read only, six hours and some twenty landings after the last one. Turns, savers and rooms from the logs, one command for both sides.

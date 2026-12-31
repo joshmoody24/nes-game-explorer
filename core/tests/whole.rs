@@ -1001,7 +1001,7 @@ fn one_thread_and_one_seed_play_the_same_also_after_a_restart_with_presses_learn
         tries.filter(|(_, entry)| matches!(entry, Entry::Tried { how, .. } if *how == its)).map(|(frames, _)| frames).collect()
     };
     // Tries by presses that hit before began after 8M to 14M frames.
-    let begun = (4..40).step_by(4).map(|millions| go_on(&path, &game(), &limits(millions * 1_000_000, 4)).unwrap().frames).find(|_| !when(How::Known).is_empty()).expect("presses hit often enough");
+    let begun = (4..40).step_by(2).map(|millions| go_on(&path, &game(), &limits(millions * 1_000_000, 4)).unwrap().frames).find(|_| !when(How::Known).is_empty()).expect("presses hit often enough");
     let limits = limits(begun + 3_000_000, 1);
     let (played, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
     let learned = [How::Hands, How::Known].map(when);
