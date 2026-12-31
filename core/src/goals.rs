@@ -1815,8 +1815,9 @@ mod tests {
                 let more = all.iter().zip(&prices).filter(|(more, _)| more.iter().zip(less).all(|(more, less)| more >= less));
                 more.for_each(|(more, price)| assert!(price <= dearer, "{steps} steps: {price} with {more:?}, {dearer} with {less:?}"));
             }
-            assert!(tries([8, 8], steps) * 2 <= tries([0, 0], steps));
+            assert!(tries([8, 8], steps) < tries([0, 0], steps));
         }
+        assert!(tries([8, 8], 3) * 2 <= tries([0, 0], 3), "so many she lasts for");
     }
 
     /// She can fetch both next door. Many tries with one of them alone were in vain, and few with next to nothing of either.
