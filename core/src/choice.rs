@@ -352,7 +352,7 @@ mod tests {
     #[test]
     fn who_goes_does_the_cheaper_and_who_has_won_some_leaves_behind_who_holds_less() {
         let world = world(true);
-        let first = Step { rest: 50, last: LastStep { upto: 10, ..LastStep::to(0, Some(To::Won(2, 255))) }, to: Some(To::Won(2, 255)), ..Step::from(1) };
+        let first = Step { rest: 50, last: LastStep { upto: 10, ..LastStep::to(0, Some(To::Won(2, 255))) }.into(), to: Some(To::Won(2, 255)), ..Step::from(1) };
         let leads = |to_go_on: u64| {
             let ways = [(0, to_go_on.into()), (0, first.clone())].map(|way| Far::from_iter([way])).into();
             let mut toward = Toward::by(ways);

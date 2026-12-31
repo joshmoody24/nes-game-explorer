@@ -184,17 +184,19 @@ impl Toward {
 
     fn place(&mut self, world: &World, all: BTreeMap<Means, Vec<(Id, &Save)>>) {
         for (means, alike) in all {
-            self.lost += alike.into_iter().filter(|(id, save)| !self.goes(world, *id, save, &means)).count();
+            let Some(team) = self.teams.get_mut(&means) else { continue };
+            let mut prices: FxHashMap<(*const [u8], Point), Option<(u64, usize)>> = FxHashMap::default(); // saves are millions, and many share what they hold
+            for (id, save) in alike {
+                let Some(room) = save.place.room() else { continue };
+                // By the cheapest of her ways
+                let cheapest = prices.entry((&raw const *save.visit.held, room)).or_insert_with(|| (0..).zip(&team.ways).filter_map(|(way, far)| Some((self.search.price(far, world, save)?, way))).min());
+                if let Some((tries, way)) = *cheapest {
+                    team.rooms.entry((tries, way, room)).or_default().entry(save.place.plain()).or_default().push(id);
+                } else {
+                    self.lost += 1;
+                }
+            }
         }
-    }
-
-    /// By the cheapest of her ways. Whether she has one.
-    fn goes(&mut self, world: &World, id: Id, save: &Save, means: &Means) -> bool {
-        let Some(team) = self.teams.get_mut(means) else { return false };
-        let cheapest = (0..).zip(&team.ways).filter_map(|(way, far)| Some((self.search.price(far, world, save)?, way))).min();
-        let Some(((tries, way), room)) = cheapest.zip(save.place.room()) else { return false };
-        team.rooms.entry((tries, way, room)).or_default().entry(save.place.plain()).or_default().push(id);
-        true
     }
 
     fn alike<'a>(&self, world: &World, savers: impl Iterator<Item = (Id, &'a Save)>) -> BTreeMap<Means, Vec<(Id, &'a Save)>> {

@@ -238,7 +238,7 @@ impl LastStep {
         // Who wins something there may do that first
         let goes_on = matches!(self.to, None | Some(To::Step(_)));
         let before = fights.get(&self.room).into_iter().flatten().filter(|fight| goes_on && self.to != Some(To::Step(fight.number)));
-        Step { to: self.to, tries, rest: 0, last: self.clone(), each: 0, fights: before.cloned().collect() }
+        Step { to: self.to, tries, rest: 0, last: self.clone().into(), each: 0, fights: before.cloned().collect() }
     }
 
     fn asked(&self) -> Asked {
@@ -267,7 +267,7 @@ pub struct Step {
     pub tries: u64,
     /// What the way costs from there on, but for what is to be won on it
     pub rest: u64,
-    pub last: LastStep,
+    pub last: Arc<LastStep>,
     /// The tries for each unit that is to be won on the way, after this step
     pub each: u64,
     /// Those that come before the last step, from that back
@@ -295,21 +295,26 @@ impl Step {
     /// What it costs more that she runs out of something on the way: she lacks it at the last steps, however little each took. Of several the one that costs the most.
     fn running_dry(&self, lacks: u8, hers: &Hers) -> u64 {
         if self.last.uses.is_empty() && self.fights.is_empty() { return 0 }
-        let mut missing: BTreeMap<usize, u64> = BTreeMap::new();
-        self.parts(lacks, hers).for_each(|(steps, uses)| uses.iter().for_each(|one| *missing.entry(one.byte).or_default() += u64::from(steps) * u64::from(one.by_a_step)));
-        missing.iter_mut().for_each(|(&byte, missing)| *missing = missing.saturating_sub(1000 * u64::from((hers.much)(byte))));
+        let mut missing: Vec<(usize, u64)> = Vec::new(); // of two or three
+        for byte in self.parts(lacks, hers).flat_map(|(_, uses)| uses).map(|one| one.byte) {
+            if missing.iter().all(|its| its.0 != byte) { missing.push((byte, self.takes_of(byte, lacks, hers).saturating_sub(1000 * u64::from((hers.much)(byte))))); }
+        }
+        if missing.iter().all(|its| its.1 == 0) { return 0 }
         self.parts(lacks, hers).map(|(steps, uses)| uses.iter().map(|one| {
-            let missing = missing.get_mut(&one.byte).expect("it is one of theirs");
+            let (_, missing) = missing.iter_mut().find(|its| its.0 == one.byte).expect("it is one of theirs");
             let without = (u64::from(steps) * u64::from(one.by_a_step)).min(*missing);
             *missing -= without;
             (without * one.without).div_ceil(u64::from(one.by_a_step))
         }).max().unwrap_or(0)).sum()
     }
 
-    /// How much of this supply it takes of her up to its last step
+    /// How much of this supply it takes of her up to its last step, in thousandths
+    fn takes_of(&self, byte: usize, lacks: u8, hers: &Hers) -> u64 {
+        self.parts(lacks, hers).map(|(steps, uses)| uses.iter().filter(|one| one.byte == byte).map(|one| u64::from(steps) * u64::from(one.by_a_step)).sum::<u64>()).sum()
+    }
+
     fn taken(&self, byte: usize, lacks: u8, hers: &Hers) -> u8 {
-        let of = |(steps, uses): (u8, &[Use])| uses.iter().filter(|one| one.byte == byte).map(|one| u64::from(steps) * u64::from(one.by_a_step)).sum::<u64>();
-        self.parts(lacks, hers).map(of).sum::<u64>().div_ceil(1000).min(255) as u8
+        self.takes_of(byte, lacks, hers).div_ceil(1000).min(255) as u8
     }
 
     /// How much of it the whole way takes to its end, or until she fetches more
@@ -321,7 +326,7 @@ impl Step {
 
 impl From<u64> for Step {
     fn from(tries: u64) -> Self {
-        Step { to: None, tries, rest: 0, last: LastStep::to(0, None), each: 0, fights: [].into() }
+        Step { to: None, tries, rest: 0, last: LastStep::to(0, None).into(), each: 0, fights: [].into() }
     }
 }
 
