@@ -138,6 +138,9 @@ fn tells(asked: &BTreeSet<Win>, its: &Holding, hers: &Holding, thing: Win, upto:
 #[serde(transparent)]
 struct Counts(#[serde(serialize_with = "in_order")] FxHashMap<usize, u64>);
 
+/// From a room to what a try can come to there
+pub type Passage = (u32, Option<To>);
+
 pub type LastSteps = BTreeSet<LastStep>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -164,6 +167,10 @@ impl LastStep {
     /// How many units who holds this has still to win there
     pub fn lacks(&self, held: &Holding) -> u8 {
         self.upto.saturating_sub(self.wins.map_or(0, |thing| least(held.much(thing))))
+    }
+
+    pub fn passage(&self) -> Passage {
+        (self.room, self.to)
     }
 
     fn asked(&self) -> Asked {

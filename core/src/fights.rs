@@ -149,12 +149,11 @@ fn most_often_at_least(readings: impl Iterator<Item = u8>) -> Option<u8> {
     times.iter().rev().find(|(_, count)| **count * times.len() >= all).map(|(reading, _)| *reading)
 }
 
-/// What gives out before she has done with the ways she has before her, each with its steps, and how much would do: of all supplies the first. By doublings, for a cost
-/// is a guess, and no more than the most that anybody holds, by its byte: who has that can but try.
-pub fn gives_out(ways: &[(&Way, u8)], hoard: &Hoard, held: &[u8], most: &BTreeMap<usize, u8>) -> Option<Goal> {
+/// What gives out before so many steps of a fight are made, and how much would do: of all supplies the first. By doublings, for a cost is a guess, and no more than the
+/// most that anybody holds, by its byte: who has that can but try.
+pub fn gives_out(fight: &Way, steps: u8, hoard: &Hoard, held: &[u8], most: &BTreeMap<usize, u8>) -> Option<Goal> {
     let lasts_for = |k: usize| {
-        let cost = |(way, steps): &(&Way, u8)| f64::from(*steps) * way.uses.get(&hoard.0[k].byte).unwrap_or(&0.0);
-        let needs = ways.iter().map(cost).sum::<f64>();
+        let needs = f64::from(steps) * fight.uses.get(&hoard.0[k].byte).unwrap_or(&0.0);
         let enough = (needs.ceil() as u8).checked_next_power_of_two().unwrap_or(255).min(most.get(&hoard.0[k].byte).copied().unwrap_or(0));
         (f64::from(held[k]) < needs && held[k] < enough).then(|| (f64::from(held[k]) / needs, Goal::Hold { what: hoard.0[k], least: enough, only_in: None }))
     };
@@ -218,7 +217,7 @@ mod tests {
     fn what_lasts_for_the_fewest_steps_gives_out_first() {
         let supplies = [1, 2].map(|byte| Entry { byte, mask: 255, kind: Kind::Proven });
         let fight = Way { uses: [(1, 2.0), (2, 10.0)].into(), ..LastStep::to(0, None).into() };
-        let first = |held: [u8; 2]| gives_out(&[(&fight, 5)], &Hoard(supplies.to_vec()), &held, &BTreeMap::from([(1, 99), (2, 40)])).map(|goal| (goal.wins().unwrap().0, goal.least()));
+        let first = |held: [u8; 2]| gives_out(&fight, 5, &Hoard(supplies.to_vec()), &held, &BTreeMap::from([(1, 99), (2, 40)])).map(|goal| (goal.wins().unwrap().0, goal.least()));
         assert_eq!([first([4, 30]), first([4, 10]), first([10, 39]), first([10, 40]), first([9, 50])], [Some((1, 16)), Some((2, 40)), Some((2, 40)), None, Some((1, 16))]);
     }
 
@@ -226,7 +225,7 @@ mod tests {
     fn who_needs_more_than_half_of_what_a_byte_can_hold_goes_for_the_most_there_is() {
         let supply = Entry { byte: 1, mask: 255, kind: Kind::Proven };
         let fight = Way { uses: [(1, 100.0)].into(), ..LastStep::to(0, None).into() };
-        let short = |steps, most| gives_out(&[(&fight, steps)], &Hoard(vec![supply]), &[90], &BTreeMap::from([(1, most)])).map(|goal| goal.least());
+        let short = |steps, most| gives_out(&fight, steps, &Hoard(vec![supply]), &[90], &BTreeMap::from([(1, most)])).map(|goal| goal.least());
         assert_eq!([short(2, 250), short(9, 250), short(1, 99), short(9, 80)], [Some(250), Some(250), Some(99), None]);
     }
 }

@@ -17,7 +17,7 @@ use crate::fights::gives_out;
 use crate::goals::{holding, searches, supplies, Aim, Asks, Goal, Search};
 use crate::lines::Id;
 use crate::place::{Place, Point};
-use crate::roads::{Far, Holding};
+use crate::roads::{Far, Holding, Passage};
 use crate::world::World;
 
 /// Who goes toward each end, and how.
@@ -38,8 +38,8 @@ pub struct Means {
     pub lacks: BTreeSet<Goal>,
     /// Of what tells passages apart
     pub holding: Holding,
-    /// The supply that gives out before she has won what she has to fight for, and how much of it would do
-    pub short: Option<Goal>,
+    /// Of the fights for what she lacks, those she doesn't last to the end of: the supply that gives out, and how much of it would do
+    pub short: BTreeMap<Passage, Goal>,
     /// How often the most that anybody holds of each amount is to be halved, until she holds as much: of all that the end asks for or the way uses up
     pub halvings: u8,
 }
@@ -49,15 +49,15 @@ impl Means {
         let held = &asks.goes_with(hoard, save);
         let holds = |(byte, bits): Win| hoard.of_byte(held, byte) & bits == bits;
         let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| !item.wins().is_some_and(holds)).copied().collect();
-        let steps = |item| asks.ways_to(item).iter().map(|way| (way, way.to_go(hoard, save)));
-        let before_her: Vec<_> = lacks.iter().filter_map(|item| steps(item).min_by_key(|(way, steps)| (!way.is_fought_where(save), *steps))).collect();
+        let fights = lacks.iter().flat_map(|item| asks.ways_to(item)).filter(|way| way.moves.is_some());
+        let short = fights.filter_map(|fight| Some((fight.last.passage(), gives_out(fight, fight.to_go(hoard, save), hoard, held, &asks.most)?))).collect();
         let amounts = asks.amounts.iter().copied().chain(asks.use_up());
         let halvings = |byte| level(asks.most.get(&byte).copied().unwrap_or(0)).saturating_sub(level(hoard.of_byte(held, byte)));
-        Means { short: gives_out(&before_her, hoard, held, &asks.most), holding: holding(&asks.things, hoard, held), halvings: amounts.map(halvings).max().unwrap_or(0), lacks }
+        Means { short, holding: holding(&asks.things, hoard, held), halvings: amounts.map(halvings).max().unwrap_or(0), lacks }
     }
 
     fn ways(&self, search: &Search) -> Ways {
-        search.ways(&self.holding, &self.lacks, self.short)
+        search.ways(&self.holding, &self.lacks, &self.short)
     }
 }
 
@@ -302,7 +302,7 @@ mod tests {
     }
 
     fn means(team: u8) -> Means {
-        Means { holding: Holding::new([((0, 255), team)]), lacks: BTreeSet::new(), short: None, halvings: team }
+        Means { holding: Holding::new([((0, 255), team)]), lacks: BTreeSet::new(), short: BTreeMap::new(), halvings: team }
     }
 
     /// Of each saver her team, her room, and how far she has to go from there
