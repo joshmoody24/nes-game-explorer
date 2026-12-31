@@ -11,7 +11,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
-use crate::counts::{least, level, most_of, Entry, Held, Hoard, Kind};
+use crate::counts::{fullness, least, level, most_of, Entry, Held, Hoard, Kind};
 use crate::dreams::{Dream, Pushed, Win, A_TRY, NO_LUCK};
 use crate::fights::{fight, fights, line, to_its_end, won_next_door};
 use crate::lend::{self, Thing};
@@ -146,13 +146,19 @@ pub struct Asks {
     pub used: BTreeSet<(Win, Point)>,
     /// What tells passages apart on the way there
     pub things: BTreeSet<Win>,
-    /// The amounts, by their bytes, that several of the dreams there took: what one took may be junk, of which somebody holds a lot. In the last room every supply
+    /// The amounts, by their bytes, that several of the dreams there took: what one took may be junk, of which somebody holds a lot
     pub amounts: BTreeSet<usize>,
     /// The most that anybody holds of each amount, by its byte: the hoard may be another by the time who goes is asked
     pub most: BTreeMap<usize, u8>,
 }
 
 impl Asks {
+    /// How much of all supplies together she holds, as halvings of the most that anybody does of each. None: of every fight somebody saw what it uses up.
+    pub fn halvings_of_all(&self, holds: impl Fn(usize) -> u8) -> Option<u8> {
+        let all = |hers: &dyn Fn(usize, u8) -> u8| fullness(self.most.iter().map(|(&byte, &most)| (hers(byte, most), most))).max(1).ilog2();
+        self.fights.iter().any(|fight| fight.uses.is_empty()).then(|| (all(&|_, most| most) - all(&|byte, _| holds(byte))) as u8)
+    }
+
     /// The supplies that the fights use up
     pub fn use_up(&self) -> impl Iterator<Item = usize> + '_ {
         self.fights.iter().flat_map(Way::uses_up)
@@ -185,9 +191,10 @@ impl Asks {
         self.fights.iter().find(|way| way.last.passage() == last.passage())
     }
 
-    /// What else a fight that needs so much of this supply needs
-    fn needed_beside(&self, amount: &Goal) -> BTreeSet<Goal> {
-        self.fights.iter().map(|fight| fight.needs(&self.most).collect::<BTreeSet<_>>()).filter(|needs| needs.contains(amount)).flatten().filter(|need| need.wins() != amount.wins()).collect()
+    /// What else each fight that needs so much of this supply needs, if any does. Not all of theirs together: whoever tries all orders of those is never done.
+    fn needed_beside(&self, amount: &Goal) -> BTreeSet<BTreeSet<Goal>> {
+        let needs = self.fights.iter().map(|fight| fight.needs(&self.most).collect::<BTreeSet<_>>()).filter(|needs| needs.contains(amount));
+        needs.map(|needs| &needs - &[*amount].into()).chain([BTreeSet::new()]).collect()
     }
 
     pub fn price(&self, far: &Far, world: &World, save: &Save) -> Option<u64> {
@@ -572,7 +579,8 @@ impl Search {
     fn on_or_first(&self, ways: &mut Ways, holding: &Holding, lacks: &BTreeSet<Goal>) -> [LastSteps; 2] {
         let known = &mut Known::by(ways);
         let items = self.winning(known, lacks, lacks, holding, holding);
-        let amounts = self.amounts.iter().flat_map(|amount| self.fetching(known, amount, &self.asks.needed_beside(amount), lacks, holding, holding)).collect();
+        let to_fetch = self.amounts.iter().flat_map(|amount| self.asks.needed_beside(amount).into_iter().map(move |beside| (amount, beside)));
+        let amounts = to_fetch.flat_map(|(amount, beside)| self.fetching(known, amount, &beside, lacks, holding, holding)).collect();
         [self.last_steps_without(ways, lacks, holding), &items | &amounts]
     }
 
@@ -696,7 +704,7 @@ pub fn searches(world: &World) -> Vec<(Point, Search)> {
         let fought_for = won_at_once(world, &items);
         // Which of the supplies matters for a step in a room, nobody knows: each may.
         let any_supply = if world.rooms.contains_key(&end) { supplies(world) } else { BTreeSet::new() };
-        let asks = Asks { things: &(&tell_apart(world, &dreamt) | &any_supply) | &used_up, amounts: dreamt.often().into_keys().filter(|(_, bits)| *bits == 255).chain(any_supply).map(|(byte, _)| byte).collect(), most: most.clone(), last, first, fights, items, fought_for, used: dreamt.used() };
+        let asks = Asks { things: &(&tell_apart(world, &dreamt) | &any_supply) | &used_up, amounts: dreamt.often().into_keys().filter(|(_, bits)| *bits == 255).map(|(byte, _)| byte).collect(), most: most.clone(), last, first, fights, items, fought_for, used: dreamt.used() };
         let ways = all_ways.entry(asks.things.clone()).or_insert_with_key(|things| Arc::new(Mutex::new(Ways::new(&world.roads, things.clone(), &passages))));
         (end, Search { asks, amounts, ways: ways.clone() })
     }).collect()
@@ -1329,7 +1337,7 @@ mod tests {
         let things: BTreeSet<Goal> = (10..22).map(|byte| Thing { byte, bits: 1, least: 1 }.into()).collect();
         let supplies: [Win; 2] = [(2, 255), (3, 255)];
         let mut first = worked_backward(&world, things.iter().filter_map(Goal::wins));
-        first.values_mut().flatten().for_each(|fight| fight.uses = supplies.map(|(byte, _)| (byte, 20.0)).into());
+        first.values_mut().flatten().zip(1..).for_each(|(fight, k)| fight.uses = [(2, 40.0), (3, 5.0 + f64::from(k))].into()); // all need the most of the one, and each another amount of the other
         let fights: Vec<Way> = first.values().flatten().cloned().collect();
         supplies.into_iter().for_each(|(byte, bits)| { first.insert((byte, bits), vec![LastStep::to(1, Some(To::Won(byte, bits))).into()]); });
         let most = BTreeMap::from([(2, 200), (3, 200)]);
@@ -1338,7 +1346,7 @@ mod tests {
         let ways = Arc::new(Mutex::new(Ways::new(&world.roads, supplies.into(), &Passages::new())));
         let search = Search { asks, amounts, ways };
         let [_, first] = search.on_or_first(&mut search.ways.lock().unwrap(), &nothing(), &things);
-        assert_eq!(first.len(), 14, "twelve fights and two supplies: 12! orders would take days");
+        assert_eq!(first.len(), 25, "twelve fights, what all need of the one supply and what each needs of the other: 12! orders would take days");
     }
 
     /// A dying save can hold any amount for a moment, and no more than what lasts counts as held.
@@ -1950,6 +1958,11 @@ mod tests {
         let saves = [empty, vec![([0, 0, 200], START)]].concat();
         for mut world in [world_with_hits(&saves), world_where_hits_use_something_up(&saves)] {
             [1, 2].into_iter().for_each(|from| world.roads.came(from, &nothing(), To::Room(4)));
+            // The first has the most of another supply, that nobody needs.
+            let hoard = Hoard([&world.archive.hoard.0[..], &[Entry { byte: 3, mask: 255, kind: Kind::Proven }]].concat());
+            let held = world.archive.saves().map(|(id, save)| [&save.visit.held[..], &[if id == Id(1) { 250 } else { 0 }]].concat().into()).collect();
+            world.archive.rehoard(hoard, held);
+            world.roads.things.insert((3, 255));
             let (mut going, mut dice) = (who_goes(&world.for_who_goes()), Dice::new(&[1]));
             let turns = (0..1000).filter(|_| going[0].pick(&world, &mut dice).unwrap().0 == Id(28)).count();
             assert!(turns > 300, "{turns}");

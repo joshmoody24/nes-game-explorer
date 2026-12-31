@@ -37,7 +37,8 @@ pub struct Means {
     pub lacks: BTreeSet<Goal>,
     /// Of what tells passages apart
     pub holding: Holding,
-    /// How often the most that anybody holds of each amount is to be halved, until she holds as much: of all that the end asks for or the way uses up
+    /// How often the most that anybody holds of each amount is to be halved, until she holds as much: of all that the end asks for or the way uses up; and of all supplies together
+    /// while nobody knows what a fight there uses up
     pub halvings: u8,
 }
 
@@ -46,9 +47,10 @@ impl Means {
         let held = &asks.goes_with(hoard, save);
         let holds = |(byte, bits): Win| hoard.of_byte(held, byte) & bits == bits;
         let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| !item.wins().is_some_and(holds)).copied().collect();
-        let amounts = asks.amounts.iter().copied().chain(asks.use_up());
-        let halvings = |byte| level(asks.most.get(&byte).copied().unwrap_or(0)).saturating_sub(level(hoard.of_byte(held, byte)));
-        Means { holding: holding(&asks.things, hoard, held), halvings: amounts.map(halvings).max().unwrap_or(0), lacks }
+        let much = |byte| hoard.of_byte(held, byte);
+        let halvings = |byte| level(asks.most.get(&byte).copied().unwrap_or(0)).saturating_sub(level(much(byte)));
+        let halvings = asks.amounts.iter().copied().chain(asks.use_up()).map(halvings).chain(asks.halvings_of_all(much)).max().unwrap_or(0);
+        Means { holding: holding(&asks.things, hoard, held), halvings, lacks }
     }
 
     fn ways(&self, search: &Search) -> Ways {
@@ -192,13 +194,12 @@ impl Toward {
         let asks = &self.search.asks;
         let mut by_held = FxHashMap::<_, Vec<_>>::default(); // saves are many, what they hold is mostly the same
         for (id, save) in savers {
-            if let Some(room) = world.room_of(&save.place).filter(|room| self.fuller.as_ref().is_none_or(|fuller| fuller.room != *room)) {
-                let fights_there = asks.fights.iter().any(|way| way.is_fought_where(save));
-                by_held.entry((&save.visit.held, &save.gave, fights_there.then_some(room))).or_default().push((id, save));
+            if world.room_of(&save.place).is_some_and(|room| self.fuller.as_ref().is_none_or(|fuller| fuller.room != room)) {
+                by_held.entry((&save.visit.held, &save.gave)).or_default().push((id, save));
             }
         }
         let mut all: BTreeMap<Means, Vec<_>> = BTreeMap::new();
-        for ((held, ..), alike) in by_held {
+        for ((held, _), alike) in by_held {
             let hoard = &world.archive.hoard;
             let one = alike[0].1;
             if self.fuller.as_ref().is_some_and(|fuller| !fuller.is(hoard, held)) {
