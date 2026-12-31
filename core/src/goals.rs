@@ -496,7 +496,7 @@ type Known = FxHashMap<(BTreeSet<Goal>, Holding), Arc<Far>>;
 
 impl Search {
     /// All that any way takes
-    pub fn needs(&self) -> BTreeSet<Goal> {
+    pub fn takes(&self) -> BTreeSet<Goal> {
         self.asks.items.iter().chain(&self.amounts).copied().collect()
     }
 

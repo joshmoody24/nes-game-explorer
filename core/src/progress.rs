@@ -106,7 +106,7 @@ pub fn progress(world: &World, going: &[Toward]) -> Vec<Progress> {
         KnownWay { room: rooms[way.last.room as usize], moves: way.moves, took }
     };
     going.iter().map(|toward| {
-        let (asks, needs) = (&toward.search.asks, toward.search.needs());
+        let (asks, needs) = (&toward.search.asks, toward.search.takes());
         let holders = Holders::new(world, asks, &needs);
         let need = |goal: &Goal| {
             let ways = if goal.is_amount() { &[] } else { asks.ways_to(goal) };
