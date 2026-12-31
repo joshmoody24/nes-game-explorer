@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, Hoard, Memories, Tally};
 use crate::dreams::{ever_won, once_sure, pushed, Dream, Move, Origin, Pushed};
+use crate::dice::Dice;
 use crate::fights::{fought, AllCosts, Fought};
 use crate::goals;
 use crate::lend::End;
@@ -145,6 +146,12 @@ impl World {
         self.rooms.get(&place.room()?).copied()
     }
 
+    /// Of somebody who came into a room from this one, how, and the cell where she stands now
+    pub fn way_into(&self, room: Point, from: Point, dice: &mut Dice) -> Option<(&Entrance, Point)> {
+        let ways: Vec<(&Entrance, Point)> = self.archive.foremost_in(room).filter(|(_, save)| save.before == Some(from)).filter_map(|(cell, save)| Some((save.came_in.as_ref()?, cell))).collect();
+        (!ways.is_empty()).then(|| ways[dice.below(ways.len() as u64) as usize])
+    }
+
     /// The save the run begins from.
     pub fn begin(&mut self, save: Save, memory: &[u8]) {
         let id = self.lines.begin(save.state.clone());
@@ -230,10 +237,10 @@ impl World {
 
     /// A copy of as much of it as turns::who_goes looks at.
     pub fn for_who_goes(&self) -> World {
-        let World { archive, evidence, pushed, roads, costs, rooms, frames, dreamt, tries, .. } = self;
+        let World { archive, tally, evidence, pushed, roads, costs, rooms, frames, dreamt, tries, .. } = self;
         let dreams = self.dreams.iter().map(|dream| Dream { again: Vec::new(), ..dream.clone() }).collect();
         let (archive, pushed, roads) = (archive.clone(), pushed.clone(), roads.clone());
-        World { archive, evidence: evidence.clone(), pushed, roads, costs: costs.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
+        World { archive, tally: tally.clone(), evidence: evidence.clone(), pushed, roads, costs: costs.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
     }
 
     /// The rooms a dream came to, but for those it came to by being lent another whereabouts: it saw no way there.
@@ -284,6 +291,23 @@ mod tests {
 
     fn cell(at: u64) -> Place {
         Place::Scroll { room: [0, 0], cell: [at as i64, 0], pushed: None }
+    }
+
+    #[test]
+    fn the_way_into_a_room_is_that_of_somebody_who_came_from_hers() {
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        let steps_there = Some((Move::down(3), 3));
+        // In the first and the last cell of the room, and of two others in between
+        for (id, cell, before, pushed) in [(1, [16, -30], [0, -2], None), (2, [31, -16], [0, -2], None), (3, [18, -20], [2, -2], None), (4, [19, -20], [0, -2], steps_there)] {
+            find(&mut world, id, Id(0), Place::Scroll { room: [1, -2], cell, pushed }, vec![0; 4]);
+            let last = world.archive.newest();
+            let save = world.archive.all_mut().find(|(its, _)| *its == last).unwrap().1;
+            (save.before, save.came_in) = (Some(before), Some(Entrance { by: last, position: cell, state: Packed::default() }));
+        }
+        let mut dice = Dice::new(&[1]);
+        let mut ways = |room, from| (0..99).filter_map(|_| world.way_into(room, from, &mut dice)).map(|(entrance, cell)| (entrance.position, cell)).collect::<BTreeSet<_>>();
+        assert_eq!(ways([1, -2], [0, -2]), [[16, -30], [31, -16]].map(|cell| (cell, cell)).into());
+        assert!(ways([1, -2], [1, 1]).is_empty() && ways([0, -1], [0, -2]).is_empty());
     }
 
     #[test]
@@ -475,7 +499,8 @@ mod tests {
         let asked = |room, sure: &[usize], once: &[usize]| Dream { room, found: sure.iter().chain(once).map(|&byte| found(byte)).collect(), again: sure.iter().map(|&byte| Again { number: Move::down(byte), held: 2, failed: 0 }).collect(), ..Dream::default() };
         let mut world = World::new(vec![0; 4], &[CLOCK], 1000);
         world.rooms.insert(HERE, 0);
-        world.dreamt(vec![asked(HERE, &[2], &[3])]);
+        world.dreamt(vec![asked(HERE, &[2], &[3, CLOCK])]);
+        assert_eq!(world.pushed.iter().map(|one| one.number.byte).collect::<Vec<_>>(), [2, 3]);
         for (id, left) in [(1, 90), (2, 50)] {
             find(&mut world, id, Id(id - 1), Place::Scroll { room: HERE, cell: [0, 0], pushed: Some((Move::down(3), left)) }, vec![0, 0, 0, left]);
         }

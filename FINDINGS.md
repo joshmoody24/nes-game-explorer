@@ -16311,9 +16311,20 @@ Same start, same dice, both arms from late files of the big game:
 
 **What was wrong** (counted in a stored file of a natural game with both bosses dead, 7,014M frames). A goal's dreams all took "the first boss is dead". Using that in play, for the way it opens, clears the bit. So whoever had made that step lacked it again: in the first 14M frames after, those who had made both such steps had 29 turns, none toward a goal; who had made only the other, which keeps its bit, had 172 of 186. Three goals behind the way cost the first twice as many tries, and she would have been sent 41 rooms back to a dead boss.
 
-**Now** a save's line remembers what it gave and where: a bit of an item that went while something else that stays came. Who gave a thing in a room from which dreams that took it came to a goal isn't sent for it again, and goes on. Swapping one item for another anywhere else (the ice beam for the wave beam: 61 cases in one old game) changes nothing. Which save stays, what tries tell of the roads and what the way on costs her go by what is really held, as before.
+**Now** a save's line remembers what it gave and where: a bit of an item that went while something else that stays came. For a goal whose dreams began in that room, and of which any used the thing, it counts as still held: she isn't sent for it again, and her way on costs what it costs who is about to give it. Swapping one item for another anywhere else (the ice beam for the wave beam: 61 cases in one old game) changes nothing. Which save stays and what tries tell of the roads go by what is really held, as before.
 
-**Weak.** Her way on is priced like that of who never had it, until some like her come through: some twice as dear as that of who still has it. The room is the one where the try began: who comes from next door and uses it up in the same try isn't known to have. Saves in files from before don't know what they gave; who makes the step from now on does. The file's format stays the same.
+**The first form did nothing in play** (f372ec18, on main for some half an hour). It only no longer sent her back. Played on 5 minutes from the same file: 378 savers had raised the statue, 28 turns, none toward a goal, while four goals right behind it had 104,000. A count of whom the draw takes said why: her road was still priced by what she held, 17,055 tries against 1,315 for who stood beside her and hadn't raised it yet (30,051 against 14,310 for the next goal), and the nearest go first. Now both cost 1,315 (and 14,310).
+
+Played on from the same file, one run each, with other dice, so luck isn't ruled out; rooms by the diary, no picture looked at:
+
+| | first form (f372ec18) | now (6e5217d6) |
+|---|---|---|
+| frames played | 174M | 172M |
+| living saves whose line raised the statue | 378 | 6,631 |
+| their turns: free, toward a goal | 28, 0 | 8,113, 662 |
+| the four goals' rooms behind it | none entered | all four, 78 to 79M frames in |
+
+**Weak.** Her tries are still noted as those of who lacks the thing, so her failures don't make her road dearer. Where no holder tries, her room stays the nearest however vain, and can keep half of that goal's turns. If the game shows that, a try should also note what she had given. The room is the one where the try began: who comes from next door and uses the thing up in the same try isn't known to have. Saves in files from before don't know what they gave, and hold their places against newcomers who do and are no better. A swap in a room that the goal's own dreams began in is final for that goal: nobody sends her for the old item again, however often she fails. The file's format stays the same.
 
 ## 2026-12-31: A new room elsewhere ended everybody's fight
 
@@ -16357,8 +16368,12 @@ An idea of Josh's: how to move is learned once and used in every room. A list of
 - **They come to points nobody taught them.** Points that a save had gone to within one try, in rooms the hands had not learned from: 69.9 in 100 tries of 50 steps, random presses 12.8 (Metroid, 625 points of 214 saves). In the tiny game 99.8 against 2.9 (30 points). They learn from 65,536 steps (job 9668).
 - **Going to one random point near her after the other** finds 1.5 times the squares of random presses from the same saves, 1.4 times a second (tiny: 2.1 and 2.0).
 - **The numbers in `hands.rs`** were tuned on other rooms of Metroid (job 9661). None is sharp: a quarter or 4 times the steps, half as long phrases, half or 4 times the draws change arrivals by 3 to 8 in 100. A run could find the length of a phrase and how long a wish lasts by itself; it doesn't yet.
-- **In play:** half of the free tries, a coin toss each; the run's status line says how many saves either made, its diary which try was which.
-- **Weak:** the squares are those of single tries. Nobody has yet seen a whole game get further by it. Hands know no walls and no enemies, and hold few buttons for a purpose: a shot matters to them only by how it moves her.
+- **In play:** half of the free tries and of those on their way to another room, a coin toss each; the run's status line says how many saves either made and how often either came to the next room on the way, its diary which try was which.
+- **For a goal** she goes as somebody did who came to the next room from hers: first to where the try began that led in, unless she is nearer already, then to where that line stands now. 242 saves on somebody else's way, at least 12 rooms still ahead, tries of 50 steps, 3,000 steps in all (jobs 9719, 9744, 9751). Rooms further: random presses 493; these two points 1,169; a whole line played again, a point of it 2 to 10 squares ahead, 1,343; only where that line stands now 1,055; the next room's middle 926; by a coin toss either random or where it stands now 889; where it stands now and a random point by turns, 30 steps each, 1,000. So nothing is played again. **Weak:** the form was chosen on the same 242 saves.
+- **In whole games, sooner in the tiny one** (jobs 9732 to 9736, 9791 to 9795). M frames till the tiny game is beaten, four dice each: free tries by hands 24.7, 19.1, 20.8, 29.2 against 29.0, 45.9, 30.9, 40.0; then goal tries too: 32.8, 16.8, 23.6, 28.6 against 37.8, 27.3, 44.0, 42.9 (on a later main). Rooms of a fresh Metroid after 300M frames, two dice each: 105, 106 against 100, 111; then 111, 172 against 165, 105: that says nothing but no clear harm. Frames a second as before.
+- **To the next room on her way** came 18.9 and 22.2 in 100 tries by hands, 6.9 and 9.4 at random, in the same two games; 13.4 and 5.4 in a game gone on from 6 billion frames (job 9856). There who arrives has 6 energy less than who set out, by hands as at random.
+- **To let go for a step** where a phrase begins with a fresh press of a button that is still down: 1.01 times the rooms, so no (job 9841). It is so in 1 phrase of 69.
+- **Weak:** two moves don't tell standing from the top of a jump. Hands know no walls and no enemies, and hold few buttons for a purpose: a shot matters to them only by how it moves her.
 
 ## Four faults that other games would show (Dec 31, branch other-games-console)
 
@@ -16381,3 +16396,14 @@ In place of the rule that gives half of the free turns to rooms by newness. Coun
 | natural game from 10 billion: free tries in dry rooms / new places / new rooms | 39% / 38 / 0 | 56% / 32 / 0 |
 
 **Why, as a guess, not tested:** old rooms go on bringing small places for long, so "lately brought something" sends her back where newness drove her on. **Untested:** newness as it is, but without the rooms that have gone dry.
+
+## Goals that lost what they take (Dec 31)
+
+One natural game (9702), its stored files at 3.4, 6 and 10 billion frames; read, and one look played.
+
+- **Seen:** at 10B all four goals were rooms nobody ever stood in, and each "takes nothing" or only energy. Everybody went straight to them: 645M frames since 3B, and from 8.5B on 396 of 401M goal frames.
+- **Cause:** the dreams had come there by moving a number on, which left bits that no save ever had. Later dreams came to doubt that number. Then the list of what is worth holding dropped the bits, and with them went the need, not the goal.
+- **Mend:** a room nobody stood in is no goal while no dream shows a way that somebody could go: all it took was held by somebody once, or a number where it began is known to win any of it. One such dream is enough, so one odd dream ends no goal. It is reckoned anew each time, so a goal comes back by itself.
+- **On the files:** the four go at 10B and [12,-12] becomes the goal; at 6B one of two false ones goes. Every room that was sure and later stood in stays sure. At 3.4B nothing changes.
+- **Played (one look, 100M frames on from 10B, job 9702):** 105,193 of 105,194 goal turns went to [12,-12], 1 to an old goal; free play had 41M frames, goals 28M. No new room. This was an earlier form, which left out each dream nobody can follow, so one odd dream among three ended a goal; on the three files both forms name the same goals. The form that landed wasn't played.
+- **Not mended:** before that, 452M frames went to "win 97&4 first". There the dreams were sure of byte 79, which seems only to say where she is: moved on in play 120,930 times, it never won that bit. The test for bytes that say where she is asks about supplies only, so it never saw this one.

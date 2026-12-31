@@ -91,9 +91,13 @@ impl Hoard {
         self.0.iter().enumerate().filter(move |(_, entry)| entry.kind == kind).map(|(k, _)| k)
     }
 
-    /// Of the entry that is the same, whatever its place in the list: that changes with each list.
+    /// How much of this is held, wherever its line is by now: each new list has another order. It may have lost that line and still tell of its bits by others; but what falls
+    /// is read from its other end, and no other line tells of that.
     pub fn much(&self, held: &[u8], entry: &Entry) -> u8 {
-        self.0.iter().position(|its| its == entry).map_or(0, |k| held[k])
+        if entry.kind == Kind::Down {
+            return self.0.iter().position(|its| its == entry).map_or(0, |k| held[k]);
+        }
+        self.of_byte(held, entry.byte) & entry.mask
     }
 
     /// Of a byte, as far as its entries tell: those that read it from its other end tell only how far on a number is.
@@ -216,6 +220,11 @@ impl Tally {
     /// Its bits
     pub fn never_changed(&self) -> Vec<u8> {
         self.differed.iter().map(|differed| !differed).collect()
+    }
+
+    /// Whether some save that the run kept had any of it, or she began with it
+    pub fn was_held(&self, (byte, bits): Win) -> bool {
+        (self.origin[byte] | self.differed[byte]) & bits != 0
     }
 
     fn is_in(&self, rooms: usize, byte: usize) -> bool {
@@ -493,6 +502,13 @@ mod tests {
         (0..100_000u32).for_each(|step| tally.count(&[9], &[match step % 2000 { 0 => 8, k if k % 200 == 1 => 12, _ => 9 }], Some([i64::from(step % 2), 0])));
         assert_eq!(kinds(&tally, vec![(0, 128, 128)], &[]), BTreeSet::from([Kind::Item]));
         assert_eq!(kinds(&tally, vec![(0, 128, 128)], &[0]), BTreeSet::from([Kind::Proven]));
+    }
+
+    #[test]
+    fn what_she_began_with_was_held_as_what_a_save_had() {
+        let mut tally = Tally::new(vec![1, 0, 1], &[]);
+        tally.see(&[0, 4, 1]);
+        assert_eq!([(0, 1), (0, 2), (1, 4), (1, 1), (2, 1)].map(|win| tally.was_held(win)), [true, false, true, false, true]);
     }
 
     #[test]
