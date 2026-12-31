@@ -17,7 +17,7 @@ use crate::dreams::{Dream, Pushed, Win, A_TRY, NO_LUCK};
 use crate::fights::{fight, fights, line, to_its_end, won_next_door};
 use crate::lend::{self, Thing};
 use crate::place::Point;
-use crate::roads::{Barrier, Far, Fight, Hers, Holding, InDreams, LastStep, LastSteps, Passages, Step, Then, To, Use, Ways};
+use crate::roads::{Far, Fight, Hers, Holding, InDreams, LastStep, LastSteps, Passages, Step, Then, To, Use, Ways};
 use crate::world::World;
 
 /// A wished-for state of a saver.
@@ -215,7 +215,10 @@ impl Asks {
         let (hoard, room, held) = (&world.archive.hoard, world.room_of(&save.place)?, &save.visit.held);
         let much = once_each(|byte| hoard.of_byte(held, byte));
         let stands_at = once_each(|number| hoard.much(held, &number));
-        let left = |fight: &Fight| if fight.room == room { fight.end.saturating_sub(stands_at(fight.number)).min(fight.steps) } else { fight.steps };
+        let left = |fight: &Fight| match fight.step.to {
+            Some(To::Step(number)) if fight.step.room == room => fight.end.saturating_sub(stands_at(number)).min(fight.step.upto),
+            _ => fight.step.upto,
+        };
         let hers = Hers { much: &much, left: &left };
         let price = |far| self.begins(far, room, hoard, save, &hers).map(|(step, lacks)| step.price(lacks, &hers));
         ways.iter().zip(0..).filter_map(|(far, way)| Some((price(far)?, way))).min()
@@ -629,7 +632,7 @@ impl Search {
         let found: Vec<Far> = last.iter().map(|last| ways.find(last, holding)).collect();
         let much = |byte| most_of(holding.much((byte, 255)));
         let hers = Hers { much: &much, ..Hers::default() };
-        let price = |step: &Step| step.price(step.lacks(&hers), &hers);
+        let price = |step: &Step| step.price_of_all(&hers);
         let mut here: BTreeMap<u32, Vec<Step>> = BTreeMap::new();
         for (last, far) in last.iter().zip(&found) {
             for last in last.iter().filter(|last| last.upto > 1) {
@@ -667,14 +670,13 @@ impl Search {
         let on = on(known, &won, then.clone());
         let much = |byte| least(then.much((byte, 255)));
         let hers = Hers { much: &much, ..Hers::default() };
-        let price = |step: &&Step| step.price(step.lacks(&hers), &hers);
+        let price = |step: &&Step| step.price_of_all(&hers);
         // Who has an item may find a way out of where nobody left with it: how long, nobody knows. An amount is fetched only where a way on is known
         let from_anywhere = || on.values().min_by_key(price).cloned().unwrap_or(self.common().into());
         self.asks.ways_to(goal).iter().filter_map(|way| {
             let step = on.get(&way.last.room).cloned().or_else(|| (!what.is_amount()).then(from_anywhere))?;
-            // As much as the whole way on from there takes; who has as much as anybody can but try
+            // As much as the whole way on from there takes. Whether she still has it there, the price tells.
             let enough = what.is_amount().then(|| asked.max(step.takes(what.byte).min(self.most(what.byte))));
-            if enough.is_some_and(|enough| level(has) >= level(asked) && has >= enough) { return None }
             let last = LastStep { upto: enough.unwrap_or(way.last.upto), uses: way.by_a_step(), then: Some(Then { step, fetched: enough.map(|enough| (what.byte, enough)) }.into()), ..way.last.clone() };
             Some(known.ways.using(last, holding))
         }).collect()
@@ -762,11 +764,11 @@ fn on_the_way(world: &World) -> Vec<Way> {
     fights.filter(|fight| !fight.uses.is_empty()).collect()
 }
 
-fn barrier(world: &World, fight: &Way) -> Option<Barrier> {
+fn barrier(world: &World, fight: &Way) -> Option<Fight> {
     let Some(Goal::Hold { what, least: end, only_in: Some(room) }) = fight.moves else { return None };
     let costs = world.costs.get(&(room, what))?;
     let open = world.rooms.iter().filter(|(room, _)| !costs.bars(**room)).map(|(_, its)| *its).collect();
-    Some(Barrier { step: LastStep { uses: fight.by_a_step(), ..fight.last.clone() }, end, open })
+    Some(Fight { step: LastStep { uses: fight.by_a_step(), ..fight.last.clone() }, end, open })
 }
 
 /// The ways to each goal, by the room it is in. Goals of one room take turns.
@@ -774,7 +776,7 @@ pub fn searches(world: &World) -> Vec<(Point, Search)> {
     let passages = passages(world);
     let most: BTreeMap<usize, u8> = world.archive.hoard.0.iter().zip(most_held(world)).filter(|(entry, _)| entry.is_amount()).map(|(entry, most)| (entry.byte, most)).collect();
     let on_the_way = on_the_way(world);
-    let mut all_ways = BTreeMap::<(BTreeSet<Win>, Vec<Barrier>), Arc<Mutex<Ways>>>::new();
+    let mut all_ways = BTreeMap::<(BTreeSet<Win>, Vec<Fight>), Arc<Mutex<Ways>>>::new();
     ends_wanted(world).flat_map(|(end, dreamt)| wanted(world, end).into_iter().map(move |goal| (end, dreamt.clone(), goal))).map(|(end, dreamt, goal)| {
         let (items, amounts) = (items_for(world, end, &dreamt), dreamt.amounts());
         let last = match goal {
@@ -1321,13 +1323,13 @@ mod tests {
     /// The barrier takes 16 and the fight 27, and shots lie only between them.
     #[test]
     fn who_has_enough_only_until_the_barrier_took_its_part_fetches_behind_it() {
-        let mut world = world_with_a_barrier_and_shots(1, &[([0, 0, 26], START, 0), ([0, 0, 27], START, 0), ([0, 0, 43], START, 0), ([0, 0, 200], HER_ROOM, 0)]);
+        let saves: Vec<_> = (0..=70).map(|much| ([0, 0, much], START, 0)).chain([([0, 0, 200], HER_ROOM, 0)]).collect();
+        let mut world = world_with_a_barrier_and_shots(1, &saves);
         (0..500).for_each(|_| world.roads.ended(crate::roads::Stand { room: 1, before: None }, &nothing(), &[To::Won(2, 255)]));
         let going = who_goes(&world.for_who_goes());
-        let stands = [1, 2, 3].map(|id| going[0].stand_of(&world, Id(id)).unwrap().1);
-        let [fetch, fight] = [Some((2, 255)), Some((3, 4))];
-        assert_eq!(stands.map(|one| one.1), [fetch, fetch, fight]);
-        assert!(stands.map(|one| one.0).is_sorted_by(|less, more| less >= more), "{:?}", stands.map(|one| one.0));
+        let [prices, first]: [Vec<_>; 2] = [0, 1].map(|which| (1..=71).map(|id| going[0].stand_of(&world, Id(id)).unwrap().1).map(|one| if which == 0 { (one.0, None) } else { (0, one.1) }).collect());
+        assert!(prices.is_sorted_by(|less, more| less >= more), "{prices:?}");
+        assert!([27, 32, 40].iter().all(|&much| first[much].1 == Some((2, 255))) && first[43].1 == Some((3, 4)), "{first:?}");
     }
 
     #[test]
