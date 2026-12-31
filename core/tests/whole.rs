@@ -762,6 +762,21 @@ fn great_moments(console: &mut Console) -> [Vec<u8>; 4] {
 }
 
 #[test]
+fn a_game_over_empties_her_bag_in_the_forgetful_game_alone_and_the_same_line_wins_both() {
+    let bag_after_a_game_over = |rom: &str| {
+        let mut console = game_of(rom).console().unwrap();
+        let [_, _, lost, ending] = great_moments(&mut console);
+        assert_eq!(console.bytes(&ending, &[BOOTS, DEAD, DOOR_OPEN, HOME]), [1, 3, 1, 1], "{rom}");
+        console.load(&lost).unwrap();
+        [START, 0].iter().for_each(|&buttons| console.hold(buttons, 16));
+        let begun_again = console.now().unwrap();
+        assert!(console.byte(&begun_again, ENERGY) > 0 && listens(&mut console, &begun_again).unwrap(), "{rom}: she plays again");
+        console.bytes(&begun_again, &[BOOTS, DEAD, DOOR_OPEN])
+    };
+    assert_eq!(["TINY_ROM", "TINY_FORGETS_ROM"].map(bag_after_a_game_over), [vec![1, 3, 1], vec![0, 0, 0]]);
+}
+
+#[test]
 fn the_game_listens_in_play_and_neither_to_a_fanfare_nor_once_it_is_over() {
     let mut console = game().console().unwrap();
     let moments = great_moments(&mut console);
