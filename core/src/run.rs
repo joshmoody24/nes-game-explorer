@@ -90,7 +90,7 @@ pub fn replayed(path: &Path, game: &Game, only_living: bool) -> Result<(Began, B
     stored.world.lines = Arc::into_inner(lines).expect("what the threads were given is free once they told");
     let elsewhere = stored.led_elsewhere(&states)?;
     if !elsewhere.is_empty() {
-        tell(stderr(), &format!("{} living saves came out different and are left out", elsewhere.len()));
+        tell(stderr(), &format!("{} saves came out different and are left out", elsewhere.len()));
         states.retain(|id, _| !elsewhere.contains(id));
     }
     Ok((stored.began, made.into_iter().filter_map(|(id, (at, place))| Some((id, Replayed { at, place, state: states.remove(&id)? }))).collect()))
