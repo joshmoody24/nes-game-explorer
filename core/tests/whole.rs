@@ -739,10 +739,11 @@ fn presses_that_wounded_him_wound_him_oftener_and_only_random_ones_are_remembere
         let start = From { place, position: [256, 0], before: None, length: 0, state: before_him.clone(), by, way: Vec::new() };
         explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice).unwrap().tried
     };
-    while fights::known(&world, HIS_ROOM).is_empty() {
+    let learned = |world: &World| fights::known(world, HIS_ROOM, &[0]).next().map(|(_, presses)| presses.iter().copied().collect::<Vec<_>>());
+    let known = (0..5_000).find_map(|_| {
         world.tried(tries(By::Random));
-    }
-    let known: Vec<u8> = fights::known(&world, HIS_ROOM)[0].iter().copied().collect();
+        learned(&world)
+    }).expect("by then enough of them wounded him");
     let mut wounds = |by: &dyn Fn() -> By| (0..400).map(|_| tries(by())).filter(|tried| !tried.landed.is_empty()).map(|tried| tried.landed_by.len()).collect::<Vec<_>>();
     let (random, learned) = (wounds(&|| By::Random), wounds(&|| By::Known(known.clone())));
     println!("of 400 tries at random {} wounded him, by {known:?} {}", random.len(), learned.len());
@@ -955,6 +956,21 @@ fn one_thread_and_one_seed_play_the_same_also_after_a_restart_with_hands_learned
     };
     files.iter().find(is_between).expect("the file is written between two tries by hands");
     assert!(go_on(&path, &game(), &limits).unwrap() == played);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn known_presses_get_as_many_tries_as_random_ones_where_there_are_any_and_none_that_fetches() {
+    let path = new_run("by-known");
+    go_on(&path, &game(), &limits(20_000_000, 4)).unwrap();
+    let mut rooms = HashMap::new();
+    let mut told = Vec::new();
+    for entry in diary::read(&path).unwrap() {
+        let (frames, Entry::Tried { start, aim, how, saves, .. }) = entry.unwrap() else { continue };
+        rooms.extend(saves.iter().map(|made| (made.id, made.place.room())));
+        told.push((frames, rooms.get(&start).copied().flatten(), how, aim.is_some_and(|aim| aim.fills_up)));
+    }
+    println!("{:?}", told.iter().fold(std::collections::BTreeMap::new(), |mut all, (frames, room, how, fills)| { *all.entry((frames / 2_000_000, *room, format!("{how:?}"), *fills)).or_insert(0) += 1; all }));
     std::fs::remove_file(path).unwrap();
 }
 

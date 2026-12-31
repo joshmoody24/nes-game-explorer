@@ -106,11 +106,12 @@ pub fn numbers<'a>(pushed: &'a [Pushed], hoard: &'a Hoard, room: Point) -> impl 
     })
 }
 
-/// Of each number of this room that was moved on often enough: the presses that did it lately.
-pub fn known(world: &World, room: Point) -> Vec<&VecDeque<u8>> {
+/// Of each number of this room that was moved on often enough and that isn't at its end for who holds this: its place in the hoard, and the presses that did it lately.
+pub fn known<'a>(world: &'a World, room: Point, held: &'a [u8]) -> impl Iterator<Item = (usize, &'a VecDeque<u8>)> {
     let hoard = &world.archive.hoard;
-    let costs = numbers(&world.pushed, hoard, room).filter_map(|(k, ..)| world.costs.get(&(room, hoard.0[k])));
-    costs.map(|costs| &costs.made_by).filter(|made_by| made_by.len() == LATEST).collect()
+    let to_go = numbers(&world.pushed, hoard, room).filter(|&(k, _, end)| held[k] < end);
+    let lists = to_go.filter_map(move |(k, ..)| Some((k, &world.costs.get(&(room, hoard.0[k]))?.made_by)));
+    lists.filter(|(_, made_by)| made_by.len() == LATEST)
 }
 
 /// A number's line in the hoard, and where it wins as that line reads it; None: no dream told where.
@@ -241,7 +242,7 @@ mod tests {
             let landed = BTreeMap::from([(k, [0, 1].map(|its| 9 + if its == k { made } else { 0 }).to_vec())]);
             let tried = Tried { came: vec![room], held: vec![9; 2], began: vec![9; 2], most: vec![9; 2], landed, landed_by: press.map(|press| (number, press)).into_iter().collect(), ..Tried::default() };
             (0..times).for_each(|_| world.tried(tried.clone()));
-            known(&world, [0, 0]).into_iter().map(|made_by| made_by.iter().copied().collect::<Vec<_>>()).collect::<Vec<_>>()
+            known(&world, [0, 0], &[9; 2]).map(|(_, made_by)| made_by.iter().copied().collect::<Vec<_>>()).collect::<Vec<_>>()
         };
         assert!(tried([0, 0], one, Some(3), 1, LATEST - 1).is_empty());
         assert!(tried([0, 0], one, None, 1, 9).is_empty(), "who teaches nothing made these");
@@ -251,6 +252,7 @@ mod tests {
         assert_eq!(tried([0, 0], one, Some(4), 1, 1)[0].iter().filter(|press| **press == 3).count(), LATEST - 1);
         assert_eq!(tried([0, 0], one, Some(4), 1, LATEST - 1), [[4; LATEST]]);
         assert_eq!(tried([0, 0], other, Some(6), 1, LATEST), [[4; LATEST], [6; LATEST]]);
+        assert_eq!(known(&world, [0, 0], &[255, 254]).map(|(k, _)| k).collect::<Vec<_>>(), [1], "the first is at its end");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! A run: threads choose saves and play tries from them, round after round; between rounds the run learns what is worth holding, and dreams.
 #![forbid(unsafe_code)]
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{stderr, stdout, BufRead, BufReader};
 use std::path::Path;
@@ -146,11 +146,12 @@ struct Run {
     /// Not in its file: they are learned again (begin_anew)
     hands: Option<Arc<Hands>>,
     lesson: Lesson,
-    /// Free tries since it went on, and the saves they made: of the time when she had hands, for early on nearly every place is new
+    /// Free tries since it went on, and the saves they made: of the time when she had hands, for early on nearly every place is new; none of those in fought, or
+    /// known presses would seem bad for the rooms they are known in
     free: ByHow,
     /// As that, of tries toward a goal in another room, and how many of them came to the next room on their way
     on: ByHow,
-    /// Tries since it went on from where presses are known, and how many of them moved a number on
+    /// Tries since it went on from where presses are known, and how many of them moved on the number these are for. Hands are among them only on free tries and on the way
     fought: ByHow,
     /// Of its file, in bytes
     size: u64,
@@ -224,6 +225,8 @@ struct Chosen {
     id: Id,
     save: Save,
     aim: Option<Aim>,
+    /// The number, by its place in the hoard, that she may move on by known presses, whether or not she does
+    moves: Option<usize>,
 }
 
 /// What a round's threads work with.
@@ -250,24 +253,26 @@ impl Round {
         drop(choice);
         let next = aim.as_ref().and_then(|aim| aim.next);
         let hands = run.hands.clone().filter(|_| aim.is_none() || next.is_some());
-        let mut known = known(&run.world, &save, &aim);
-        let known = (!known.is_empty()).then(|| known.swap_remove(player.dice.below(known.len() as u64) as usize).iter().copied().collect());
+        let room = save.place.room().filter(|_| !fills_up(&aim));
+        let mut lists: Vec<_> = room.into_iter().flat_map(|room| fights::known(&run.world, room, &save.visit.held)).collect();
+        let list = (!lists.is_empty()).then(|| lists.swap_remove(player.dice.below(lists.len() as u64) as usize));
         // As many turns for each that she has: which comes further nobody knows, and the run tells (Run::free, on and fought)
-        let mut ways: Vec<By> = [hands.map(By::Hands), known.map(By::Known)].into_iter().flatten().chain([By::Random]).collect();
+        let mut ways: Vec<By> = [hands.map(By::Hands), list.map(|(_, presses)| By::Known(presses.iter().copied().collect()))].into_iter().flatten().chain([By::Random]).collect();
         let by = ways.swap_remove(player.dice.below(ways.len() as u64) as usize);
         let next = next.filter(|_| by.how() == How::Hands);
-        let known = next.and_then(|next| run.world.way_into(next, save.place.room()?, &mut player.dice)).map(|(entrance, cell)| (entrance.clone(), cell));
+        let way_in = next.and_then(|next| run.world.way_into(next, save.place.room()?, &mut player.dice)).map(|(entrance, cell)| (entrance.clone(), cell));
+        let moves = list.map(|(k, _)| k);
         drop(run);
-        let way = next.map(|next| self.way(player, &save, next, known)).transpose()?.unwrap_or_default();
+        let way = next.map(|next| self.way(player, &save, next, way_in)).transpose()?.unwrap_or_default();
         let state = player.packer.unpack(&save.state)?;
         let start = Start { place: save.place, position: save.position, before: save.before, length: save.visit.length, state, by, way };
-        Ok(Some((Chosen { id, save, aim }, start)))
+        Ok(Some((Chosen { id, save, aim, moves }, start)))
     }
 
     /// To the next room as somebody came there, who stands in that cell now: first to where the try began that led in, unless she is nearer already. Where nobody
     /// did, to the room's middle.
-    fn way(&self, player: &mut Player, her: &Save, next: Point, known: Option<(Entrance, Point)>) -> Result<Vec<Point>> {
-        let (Some((entrance, cell)), Place::Scroll { cell: hers, .. }) = (known, her.place) else { return Ok(vec![middle(next, SCREEN)]) };
+    fn way(&self, player: &mut Player, her: &Save, next: Point, way_in: Option<(Entrance, Point)>) -> Result<Vec<Point>> {
+        let (Some((entrance, cell)), Place::Scroll { cell: hers, .. }) = (way_in, her.place) else { return Ok(vec![middle(next, SCREEN)]) };
         let state = player.packer.unpack(&entrance.state)?;
         let began = self.whereabouts.stands(entrance.position, player.console.scroll(&state), &player.console.whole_memory(&state));
         let [here, there] = [hers, cell].map(|cell| middle(cell, [CELL; 2]));
@@ -293,9 +298,9 @@ impl Round {
     }
 
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
-    fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
+    fn take(&self, player: &mut Player, Chosen { id, save: from, aim, moves: number }: Chosen, start: &Start, segment: Segment) -> Result<()> {
         let Segment { finds, presses, moves, tried, end } = segment;
-        let (how, moved_on) = (start.by.how(), !tried.landed.is_empty());
+        let (how, moved_on) = (start.by.how(), number.map(|k| tried.landed.contains_key(&k)));
         let (end, asked) = end.filter(|_| fills_up(&aim)).map(|end| self.settles(player, id, end)).transpose()?.unwrap_or_default();
         let (frames, came) = (tried.frames + asked, tried.came.clone());
         let mut wanted: Vec<(Place, Find<Vec<u8>>)> = {
@@ -330,15 +335,12 @@ impl Round {
             choice.walk.moves(world, &from, id, end);
         }
         let count = |told: &mut ByHow, came| told[how as usize].iter_mut().zip([1, came]).for_each(|(sum, more)| *sum += more);
-        if !known(&run.world, &from, &aim).is_empty() {
-            count(&mut run.fought, moved_on.into());
-        }
-        if run.hands.is_some() {
-            match &aim {
-                None => count(&mut run.free, saves.len() as u64),
-                Some(Aim { next: Some(next), .. }) => count(&mut run.on, came.contains(next).into()),
-                Some(_) => {}
-            }
+        match (moved_on, &aim) {
+            (Some(moved_on), _) => count(&mut run.fought, moved_on.into()),
+            (None, _) if run.hands.is_none() => {}
+            (None, None) => count(&mut run.free, saves.len() as u64),
+            (None, Some(Aim { next: Some(next), .. })) => count(&mut run.on, came.contains(next).into()),
+            (None, Some(_)) => {}
         }
         let lesson = if start.by.teaches() { run.lesson.add(&presses, &moves) } else { None };
         let steps = saves.iter().map(|save| save.steps).max().unwrap_or(0);
@@ -353,11 +355,6 @@ impl Round {
         }
         Ok(())
     }
-}
-
-/// What a try from there may draw from, unless it is to fetch something.
-fn known<'a>(world: &'a World, from: &Save, aim: &Option<Aim>) -> Vec<&'a VecDeque<u8>> {
-    from.place.room().filter(|_| !fills_up(aim)).map_or_else(Vec::new, |room| fights::known(world, room))
 }
 
 fn fills_up(aim: &Option<Aim>) -> bool {
