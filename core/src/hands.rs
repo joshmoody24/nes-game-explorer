@@ -1,5 +1,5 @@
-//! Her hands: what to press to come somewhere from here, by how she moves now. Nobody tells them: a try by random presses shows how to get wherever it led. They know
-//! nothing of rooms, so they are of use in new ones; what they do goes wrong often, so they look again at each phrase's end.
+//! Her hands: what to press to come somewhere from here, by how she moves now. Nobody tells them: a try by random presses shows how to get wherever it led.
+//! They know nothing of rooms, so they are of use in new ones, and where they go wrong they look again at the end of each row of presses, a phrase.
 #![forbid(unsafe_code)]
 use std::ops::Range;
 use std::slice::Iter;

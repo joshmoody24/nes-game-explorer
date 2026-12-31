@@ -644,10 +644,8 @@ fn in_a_room_that_never_taught_her_hands_come_to_more_places_than_random_presses
         });
         let hands = Arc::new(Hands::of(learned.unwrap()).unwrap());
         let mut places = |hands: Option<Arc<Hands>>| -> usize {
-            rooms[new].iter().map(|save| {
-                let tries = (0..10).flat_map(|_| goes(save, hands.clone()).finds);
-                tries.map(|(place, _)| place).filter(|place| place.room() == Some(*new)).collect::<HashSet<_>>().len()
-            }).sum()
+            let finds = rooms[new].iter().cycle().take(200).map(|save| goes(save, hands.clone()).finds);
+            finds.map(|finds| finds.iter().filter(|(place, _)| place.room() == Some(*new)).count()).sum()
         };
         let [by_hands, at_random] = [Some(hands), None].map(&mut places);
         println!("{} rooms, in {new:?} from {} savers: {by_hands} places by hands, {at_random} at random", rooms.len(), rooms[new].len());
@@ -891,15 +889,30 @@ fn a_saves_presses_from_the_start_give_its_state() {
 }
 
 #[test]
-fn one_thread_and_one_seed_play_the_same() {
-    let runs: Vec<Vec<u8>> = ["same-a", "same-b"].into_iter().map(|name| {
-        let path = new_run(name);
-        go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
-        let bytes = std::fs::read(&path).unwrap();
-        std::fs::remove_file(path).unwrap();
-        bytes
-    }).collect();
-    assert!(runs[0] == runs[1]);
+fn one_thread_and_one_seed_play_the_same_also_after_a_restart_with_hands_learned_before_and_after() {
+    let (path, limits) = (new_run("same"), limits(3_000_000, 1));
+    let (played, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
+    let by_hands: Vec<u64> = diary::read(&path).unwrap().map(Result::unwrap).filter(|(_, entry)| matches!(entry, Entry::Tried { by_hands: true, .. })).map(|(frames, _)| frames).collect();
+    let is_between = |file: &&Vec<u8>| {
+        std::fs::write(&path, file).unwrap();
+        let written = Stored::read(&path).unwrap().world.frames;
+        by_hands.iter().any(|&frames| frames < written) && by_hands.iter().any(|&frames| frames > written)
+    };
+    files.iter().find(is_between).expect("the file is written between two tries by hands");
+    assert!(go_on(&path, &game(), &limits).unwrap() == played);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn half_of_the_free_tries_go_by_hands_once_they_have_learned_and_none_for_a_goal() {
+    let path = new_run("by-hands");
+    go_on(&path, &game(), &limits(2_500_000, 4)).unwrap();
+    let tries: Vec<(bool, bool)> = diary::read(&path).unwrap().filter_map(|told| if let Entry::Tried { aim, by_hands, .. } = told.unwrap().1 { Some((aim.is_some(), by_hands)) } else { None }).collect();
+    let since: Vec<&(bool, bool)> = tries.iter().skip_while(|(_, by_hands)| !by_hands).collect();
+    let by_hands = |for_a_goal: bool| { let those = since.iter().filter(|one| one.0 == for_a_goal); (those.clone().filter(|one| one.1).count(), those.count()) };
+    let ((free, all_free), (for_goals, _)) = (by_hands(false), by_hands(true));
+    assert!(free * 10 > all_free * 3 && free * 10 < all_free * 6 && for_goals == 0, "{free} of {all_free} free ones, {for_goals} for goals");
+    std::fs::remove_file(path).unwrap();
 }
 
 #[test]
