@@ -1,5 +1,5 @@
 //! What dreams won by moving a number on, the crowd has to win for real, one step of the number after the other. Each is one try more on the way to an end; what a
-//! step cost in play tells whether she lasts to the last of them, and which supply gives out first.
+//! step cost in play tells how much she needs to last to the last of them (goals.rs, Way::needs).
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, VecDeque};
@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
 use crate::counts::{Entry, Held, Hoard, Kind};
-use crate::dreams::{is_luck, Pushed, Win, NO_LUCK};
-use crate::goals::{Came, Goal, Way};
+use crate::dreams::{Pushed, Win, NO_LUCK};
+use crate::goals::{supplies, Came, Goal, Way};
 use crate::lend::Thing;
 use crate::lines::Id;
 use crate::place::Point;
@@ -36,6 +36,7 @@ pub struct Taken {
     pub gone: i64,
     pub steps: u64,
     /// Tries, and how many of them made a step: of who never held any, and of who did
+    // TODO by Jan 7, 2027: nothing asks for it any more. It is still written, or no run could go back to the program before Dec 31, 2026.
     pub tries: [[u64; 2]; 2],
 }
 
@@ -43,8 +44,9 @@ pub struct Taken {
 pub type AllCosts = BTreeMap<(Point, Entry), Costs>;
 
 impl Costs {
+    /// Of each supply that a step takes any of, also if who has none makes as many: a step doesn't show whether she lasts to the end
     fn by_a_step(&self) -> BTreeMap<usize, f64> {
-        self.supplies.iter().map(|(&byte, taken)| (byte, taken.by_a_step())).collect()
+        self.supplies.iter().map(|(&byte, taken)| (byte, taken.by_a_step())).filter(|(_, much)| *much > 0.0).collect()
     }
 
     pub fn tried(&mut self, hoard: &Hoard, Tried { began, most, landed_by, .. }: &Tried, step: &Fought) {
@@ -66,12 +68,8 @@ impl Costs {
 }
 
 impl Taken {
-    /// Nothing if who has none of it surely makes steps more than half as often as who has some: then it gives out for nobody. By rates, for in a long game some make one by
-    /// luck, as with the last shot in the air.
     fn by_a_step(&self) -> f64 {
-        let [[without, came_on_without], [with, came_on]] = self.tries;
-        let is_needless = !is_luck(came_on_without as u32, (without - came_on_without) as u32, came_on as f64 / with.max(1) as f64 / 2.0);
-        if is_needless { 0.0 } else { self.gone.max(0) as f64 / self.steps.max(1) as f64 }
+        self.gone.max(0) as f64 / self.steps.max(1) as f64
     }
 }
 
@@ -147,7 +145,9 @@ pub fn to_its_end(world: &World, one: &Pushed) -> Option<Goal> {
 pub fn fight(world: &World, moves: Goal, wins: Option<Win>) -> Option<Way> {
     let Goal::Hold { what, least, only_in: Some(room) } = moves else { return None };
     let upto = most_often_at_least(first_there(world, room).map(|save| moves.lacks(&world.archive.hoard, save))).unwrap_or(least);
-    let uses = world.costs.get(&(room, what)).map(Costs::by_a_step).unwrap_or_default();
+    let mut uses = world.costs.get(&(room, what)).map(Costs::by_a_step).unwrap_or_default();
+    // Of anything else roads don't tell what lacking it costs; and who has moved the number on isn't poorer.
+    uses.retain(|&byte, _| byte != what.byte && supplies(world).contains(&(byte, 255)));
     // Some are back at the beginning by the time they win.
     Some(Way { last: LastStep { wins, upto: upto.max(1), ..LastStep::to(*world.rooms.get(&room)?, Some(To::Step(what))) }, moves: Some(moves), uses, took: Vec::new() })
 }
@@ -164,17 +164,6 @@ fn most_often_at_least(readings: impl Iterator<Item = u8>) -> Option<u8> {
     readings.for_each(|reading| *times.entry(reading).or_default() += 1);
     let all: usize = times.values().sum();
     times.iter().rev().find(|(_, count)| **count * times.len() >= all).map(|(reading, _)| *reading)
-}
-
-/// What gives out before so many steps of a fight are made, and how much would do: of all supplies the first. By doublings, for a cost is a guess, and no more than the
-/// most that anybody holds, by its byte: who has that can but try.
-pub fn gives_out(fight: &Way, steps: u8, hoard: &Hoard, held: &[u8], most: &BTreeMap<usize, u8>) -> Option<Goal> {
-    let lasts_for = |k: usize| {
-        let needs = f64::from(steps) * fight.uses.get(&hoard.0[k].byte).unwrap_or(&0.0);
-        let enough = (needs.ceil() as u8).checked_next_power_of_two().unwrap_or(255).min(most.get(&hoard.0[k].byte).copied().unwrap_or(0));
-        (f64::from(held[k]) < needs && held[k] < enough).then(|| (f64::from(held[k]) / needs, Goal::Hold { what: hoard.0[k], least: enough, only_in: None }))
-    };
-    hoard.of(Kind::Proven).filter_map(lasts_for).min_by(|(one, _), (other, _)| one.total_cmp(other)).map(|(_, goal)| goal)
 }
 
 #[cfg(test)]
@@ -202,11 +191,9 @@ mod tests {
     }
 
     #[test]
-    fn a_freak_reading_changes_neither_how_many_steps_there_are_nor_what_they_take() {
+    fn a_freak_reading_does_not_change_how_many_steps_there_are() {
         let whole = |readings: &[(u8, usize)]| most_often_at_least(readings.iter().flat_map(|&(reading, times)| std::iter::repeat_n(reading, times)));
         assert_eq!([whole(&[]), whole(&[(9, 1000), (255, 1)]), whole(&[(0, 40), (3, 60), (8, 90), (255, 2)])], [None, Some(9), Some(8)]);
-        let taken = |tries| Taken { gone: 20, steps: 10, tries }.by_a_step();
-        assert_eq!([[[0, 0], [90, 9]], [[1000, 1], [90, 9]], [[1000, 50], [90, 9]], [[1000, 70], [90, 9]], [[9, 0], [90, 0]], [[3, 1], [90, 9]], [[3, 3], [90, 9]]].map(taken), [2.0, 2.0, 2.0, 0.0, 2.0, 2.0, 0.0]);
     }
 
     #[test]
@@ -253,21 +240,5 @@ mod tests {
         assert_eq!(tried([0, 0], one, Some(4), 1, LATEST - 1), [[4; LATEST]]);
         assert_eq!(tried([0, 0], other, Some(6), 1, LATEST), [[4; LATEST], [6; LATEST]]);
         assert_eq!(known(&world, [0, 0], &[255, 254]).map(|(k, _)| k).collect::<Vec<_>>(), [1], "the first is at its end");
-    }
-
-    #[test]
-    fn what_lasts_for_the_fewest_steps_gives_out_first() {
-        let supplies = [1, 2].map(|byte| Entry { byte, mask: 255, kind: Kind::Proven });
-        let fight = Way { uses: [(1, 2.0), (2, 10.0)].into(), ..LastStep::to(0, None).into() };
-        let first = |held: [u8; 2]| gives_out(&fight, 5, &Hoard(supplies.to_vec()), &held, &BTreeMap::from([(1, 99), (2, 40)])).map(|goal| (goal.wins().unwrap().0, goal.least()));
-        assert_eq!([first([4, 30]), first([4, 10]), first([10, 39]), first([10, 40]), first([9, 50])], [Some((1, 16)), Some((2, 40)), Some((2, 40)), None, Some((1, 16))]);
-    }
-
-    #[test]
-    fn who_needs_more_than_half_of_what_a_byte_can_hold_goes_for_the_most_there_is() {
-        let supply = Entry { byte: 1, mask: 255, kind: Kind::Proven };
-        let fight = Way { uses: [(1, 100.0)].into(), ..LastStep::to(0, None).into() };
-        let short = |steps, most| gives_out(&fight, steps, &Hoard(vec![supply]), &[90], &BTreeMap::from([(1, most)])).map(|goal| goal.least());
-        assert_eq!([short(2, 250), short(9, 250), short(1, 99), short(9, 80)], [Some(250), Some(250), Some(99), None]);
     }
 }
