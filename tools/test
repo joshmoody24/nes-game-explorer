@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The tests that each landing passes, some MINUTES minutes on 4 cores: they play the little game (tiny/). TEST_ROM=<a ROM> also plays that one with its translated code against the plain console.
+# The tests that each landing passes, some 4 minutes on 4 cores: they play the little game (tiny/). TEST_ROM=<a ROM> also plays that one with its translated code against the plain console.
 # Usage: tools/test [cargo test arguments]
 #        tools/test daily     those that take minutes (core/tests/daily/)
 set -euo pipefail

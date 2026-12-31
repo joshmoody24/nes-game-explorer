@@ -51,6 +51,31 @@ fn apart(a: &[u8], b: &[u8]) -> usize {
     a.chunks(2).zip(b.chunks(2)).filter(|(a, b)| (green(a) - green(b)).abs() > 12).count()
 }
 
+/// The first four of these runs that were tried got home, after 29M to 46M frames.
+#[test]
+#[ignore = "tools/test daily"]
+fn somebody_gets_home_from_switching_on_and_goals_brought_somebody_to_new_rooms() {
+    let folder = tempfile::tempdir().unwrap();
+    let play = |seed: u64| {
+        let run = format!("{seed}.run");
+        let told = ["--frames", "60000000", "--threads", "4", "--seed", &seed.to_string()];
+        let said = String::from_utf8(output(explorer(folder.path(), "play").arg(game().rom).arg(&run).args(told))).unwrap();
+        println!("{said}");
+        assert!(!said.contains("nobody knows the buttons"), "a film begins at switching on");
+        folder.path().join(run)
+    };
+    let run = (0..4).map(play).find(|run| Stored::read(run).unwrap().world.beaten.is_some()).expect("one of four gets home");
+    let tries = diary::read(&run).unwrap().filter_map(|told| if let Entry::Tried { aim, came, .. } = told.unwrap().1 { Some((aim, came)) } else { None });
+    let mut known = HashSet::new();
+    let by_goals = tries.filter(|(aim, came)| {
+        let is_first = aim.as_ref().is_some_and(|aim| came.contains(&aim.end) && !known.contains(&aim.end));
+        known.extend(came.iter().copied());
+        is_first
+    }).count();
+    println!("goals brought somebody first to {by_goals} of {} rooms", known.len());
+    assert!(by_goals > 0);
+}
+
 #[test]
 #[ignore = "tools/test daily"]
 fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words() {

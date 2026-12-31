@@ -514,7 +514,6 @@ mod tests {
     use crate::keep::Visit;
     use crate::play::Tried;
     use crate::packed::Packed;
-    use crate::turns::Stand;
 
     const HIS: Thing = Thing { byte: 0, bits: 1, least: 1 };
     const HERS: Thing = Thing { byte: 1, bits: 2, least: 2 };
