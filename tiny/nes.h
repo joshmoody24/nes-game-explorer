@@ -2,6 +2,7 @@
 #define REG(address) (*(volatile unsigned char *)(address))
 #define PPUCTRL REG(0x2000)
 #define PPUMASK REG(0x2001)
+#define PPUSTATUS REG(0x2002)
 #define PPUADDR REG(0x2006)
 #define PPUDATA REG(0x2007)
 #define PAD REG(0x4016)
@@ -16,6 +17,7 @@ extern unsigned char scroll_x, scroll_y, screen, show;
 #pragma zpsym("screen")
 #pragma zpsym("show")
 void __fastcall__ draw_row(const unsigned char *cells);
+void forget_all(void); /* world.c's variables, as at power-on */
 void __fastcall__ lay_screens(unsigned char how);
 
 static unsigned char cells[240]; /* the room as it is now */

@@ -9,7 +9,7 @@ use anyhow::ensure;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{de::Error, Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::counts::{Entry, Held, Hoard, Kind, SURE};
+use crate::counts::{Held, Hoard, Kind, SURE};
 use crate::dreams::{outdated, Pushed, Win};
 use crate::keep::{foremost, shared, Visit};
 use crate::lines::Id;
@@ -328,6 +328,7 @@ impl Archive {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::counts::Entry;
 
     const KINDS: [Kind; 5] = [Kind::Item, Kind::Item, Kind::Item, Kind::Up, Kind::Proven];
 

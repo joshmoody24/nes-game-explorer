@@ -57,4 +57,5 @@ she goes and wins first, if she lacks it. The other tries are free play (`goals.
   refuses a commit or push with merge conflict markers in it.
 - `IDEAS.md`: every live idea. `ACK.md`: ideas dropped or parked, waiting for Josh's OK. `agents/`: standing briefs.
 
-The console is QuickNES with two patches (`shim/`): it skips the passes of a loop in which the game only waits, and it can play translated code.
+The console is QuickNES with two patches (`shim/`): it skips the passes of a loop in which the game only waits, and it can play translated code. It also mends what a save forgets of the sound chip's interrupt,
+and tells how the larger part of a picture scrolled where a bar stands still.
