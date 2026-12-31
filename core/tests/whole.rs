@@ -122,10 +122,9 @@ fn the_hungry_game_is_won_by_who_fills_up_and_what_she_finds_on_the_way_is_too_l
 fn what_was_pressed_before_play_counts_only_if_it_leads_to_the_runs_first_moment() {
     let first = enter(&mut game().console().unwrap()).unwrap();
     let mut console = game().console().unwrap();
-    let (switched_on, before_play) = from_switching_on(&mut console, &first).unwrap().unwrap();
-    console.load(&switched_on).unwrap();
+    let before_play = from_switching_on(&mut game().console().unwrap(), &first).unwrap().unwrap();
     before_play.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
-    assert!(console.now().unwrap() == first && switched_on == game().console().unwrap().now().unwrap());
+    assert!(console.now().unwrap() == first);
     console.hold(0, 1);
     let later = console.now().unwrap();
     assert!(from_switching_on(&mut game().console().unwrap(), &later).unwrap().is_none());
@@ -529,6 +528,35 @@ fn great_moments(console: &mut Console) -> [Vec<u8>; 4] {
 }
 
 #[test]
+fn a_game_over_empties_her_bag_in_the_forgetful_game_alone_and_the_same_line_wins_both() {
+    let bag_after_a_game_over = |rom: &str| {
+        let mut console = game_of(rom).console().unwrap();
+        let [_, _, lost, ending] = great_moments(&mut console);
+        assert_eq!(console.bytes(&ending, &[BOOTS, DEAD, DOOR_OPEN, HOME]), [1, 3, 1, 1], "{rom}");
+        console.load(&lost).unwrap();
+        [START, 0].iter().for_each(|&buttons| console.hold(buttons, 16));
+        let begun_again = console.now().unwrap();
+        assert!(console.byte(&begun_again, ENERGY) > 0 && listens(&mut console, &begun_again).unwrap(), "{rom}: she plays again");
+        console.bytes(&begun_again, &[BOOTS, DEAD, DOOR_OPEN])
+    };
+    assert_eq!(["TINY_ROM", "TINY_FORGETS_ROM"].map(bag_after_a_game_over), [vec![1, 3, 1], vec![0, 0, 0]]);
+}
+
+#[test]
+fn a_try_that_goes_over_a_game_over_tells_what_that_undid() {
+    let bags = |rom: &str| -> BTreeSet<u8> {
+        let mut console = game_of(rom).console().unwrap();
+        let [dying, ..] = great_moments(&mut console).map(|state| poked(&console, &state, &[(ENERGY, 0)]));
+        let start = From { place: Place::Scroll { room: [2, 2], cell: [0, 0], pushed: None }, position: [512, 480], before: None, length: 0, state: dying };
+        let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
+        let tries = (0..200).map(|_| explore(&mut console, &whereabouts(), &mut waits_end, &Default::default(), &start, &mut dice).unwrap());
+        let told = tries.filter_map(|segment| segment.tried.memories).filter(|memories| memories.after[ENERGY] > 0);
+        told.map(|memories| { assert_eq!(memories.room, None); memories.after[BOOTS] }).collect()
+    };
+    assert_eq!(["TINY_ROM", "TINY_FORGETS_ROM"].map(bags), [BTreeSet::from([1]), BTreeSet::from([0])]);
+}
+
+#[test]
 fn the_game_listens_in_play_and_neither_to_a_fanfare_nor_once_it_is_over() {
     let mut console = game().console().unwrap();
     let moments = great_moments(&mut console);
@@ -687,7 +715,8 @@ fn new_run_with_an_end(name: &str) -> (PathBuf, World) {
 #[test]
 fn goals_go_on_over_every_write_of_the_file() {
     let (path, world) = new_run_with_an_end("goals-over-writes");
-    let played = go_on(&path, &game(), &Limits { chunk: 1, ..limits(3_000_000, 4) }).unwrap();
+    // Dreams come first and took 2.07M frames once: of 3M nothing was left for tries
+    let played = go_on(&path, &game(), &Limits { chunk: 1, ..limits(5_000_000, 4) }).unwrap();
     let (tries, for_goals) = (played.tries - world.tries, played.tries_for_goals - world.tries_for_goals);
     assert!(for_goals * 10 > tries, "{for_goals} of {tries}");
     std::fs::remove_file(path).unwrap();

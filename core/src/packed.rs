@@ -54,6 +54,13 @@ impl Packed {
     }
 }
 
+/// Of a state
+pub fn sum(state: &[u8]) -> u32 {
+    let mut sum = FxHasher::default();
+    sum.write(state);
+    sum.finish() as u32
+}
+
 /// Whether they are the same state, however each is packed.
 impl PartialEq for Packed {
     fn eq(&self, other: &Self) -> bool {
@@ -112,12 +119,10 @@ impl Packer {
     }
 
     pub fn pack(&mut self, state: &[u8]) -> Result<Packed> {
-        let mut sum = FxHasher::default();
-        sum.write(state);
         let by = self.learning.as_ref().map(|learning| learning.lock().expect("a thread died").next(state)).transpose()?.flatten();
         let mut bytes = Vec::with_capacity(compress_bound(state.len()));
         self.pack.compress_using_cdict(&mut bytes, state, &by.as_ref().unwrap_or(&self.first).pack).map_err(said)?;
-        Ok(Packed { sum: sum.finish() as u32, bytes: bytes.into(), by })
+        Ok(Packed { sum: sum(state), bytes: bytes.into(), by })
     }
 
     pub fn unpack(&mut self, packed: &Packed) -> Result<Vec<u8>> {

@@ -23,8 +23,10 @@ is written every 800 million frames, some twenty minutes, and at the end. Stop i
 copy its file. The diary beside it, `m.run.diary`, tells every try, save and dream; the run never reads it, so delete it if you like, and then only the
 living saves can be shown and filmed.
 
-When a run beats the game it says by which save, and films the whole way from switching on to the last words, into `m.run.mp4` beside it. That takes some 5 GB of
-memory and a tenth to a fifth of the time that the way takes to play; `clip` makes it again.
+When a run beats the game it says by which save, and films the whole way from switching on to the last words, into `m.run.mp4` beside it. The film is the proof:
+its buttons are pressed on a console just switched on, into which no state is ever loaded, without translated code. They stand beside it in `m.run.buttons`, a byte
+a frame, with a bit for A, B, SELECT, START, up, down, left and right, the lowest first; whoever doubts needs only the game and that file:
+`explorer clip roms/metroid.nes m.run.buttons`. Without that file nobody knows the way in, and the film is no proof.
 
 The first run of a game turns the ROM's own code into machine code, which takes a minute or two on each machine and plays it several times faster. What only
 later rooms play joins it by itself while a run plays on. All that goes to `~/explorer/translated`, and never into this repo.
@@ -44,6 +46,7 @@ she goes and wins first, if she lacks it. The other tries are free play (`goals.
 - `explorer verdict`: is a change better? It reads pairs of numbers, an old and a new game of the same dice in each, and says BETTER, WORSE, SAME or TOO CLOSE, by
   how much and how sure. Ask after every pair, stop once it is clear.
 - `tools/hungry <commit> <seed>...`: does she fill up before a fight she can't win otherwise? A game of tiny's that asks only that, beside main (`tiny/README.md`).
+- `tools/same-play <old> <new>`: is a change that shouldn't change play really none? One thread, one seed: run file and diary, byte for byte, and the speed of both.
 - `tools/breaks`: makes small breaks in the lines you changed and lists those no test notices.
 - `tools/dev <command>`: runs anything in the flake's shell without `nix develop`'s wait.
 - `tools/dev $(tools/built) play ...`: the program of this checkout. Each source is built once on a machine and kept; `cargo build` in a job's own checkout costs
@@ -57,4 +60,5 @@ she goes and wins first, if she lacks it. The other tries are free play (`goals.
   refuses a commit or push with merge conflict markers in it.
 - `IDEAS.md`: every live idea. `ACK.md`: ideas dropped or parked, waiting for Josh's OK. `agents/`: standing briefs.
 
-The console is QuickNES with two patches (`shim/`): it skips the passes of a loop in which the game only waits, and it can play translated code.
+The console is QuickNES with two patches (`shim/`): it skips the passes of a loop in which the game only waits, and it can play translated code. It also mends what a save forgets of the sound chip's interrupt,
+and tells how the larger part of a picture scrolled where a bar stands still.

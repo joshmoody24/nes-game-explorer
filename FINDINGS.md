@@ -15211,7 +15211,7 @@ Metroid from power-on, 600M frames a game, dreams counted, seeds 3301 to 3305. T
 - **Seen on the tiny game:** 90 of 1,000 saves with scrambled memory went apart among 6 emulators before, 0 of 12,000 after (other dice; three emulators with translated code beside three without).
 - **Three more of the same family,** found by the review and mended: a picture switched on below the first sprite looked for its hits behind the sprite's own lines, the last sign of the last row was followed by what lies before the picture's tables, and sprites copied twice by one instruction at a frame's end ended the whole process.
 - **Metroid as played doesn't change:** 4.5M frames of random play from power-on, the same at every step on the old and the new emulator.
-- **Still so:** saving and loading isn't neutral for a program that uses the sound chip's frame interrupt (noted Dec 22): 15 to 17% of the scrambled saves, none of 3,000 frames of the tiny game itself.
+- **Still so:** saving and loading isn't neutral for a program that uses the sound chip's frame interrupt (noted Dec 22): 15 to 17% of the scrambled saves, none of 3,000 frames of the tiny game itself. *Mended Dec 31, see "Four faults that other games would show".*
 
 ## Saves whose buttons do nothing any more get fewer turns: helps where goals pull at them, less than hoped in one room (noted Dec 28, 04:30; tag: marks before play, two stored games, one seed; ~/metroid-work/lost-saves/build/MARKS.md, s/, out/)
 A save counts how many of its last tries in a row never left its spot; if n of them stayed, it takes its turn 1 time in 1+n, else everybody draws again. One try that leaves brings all turns back. The same in free play, toward goals, for the copies dreams stand in, and when a full archive gives saves up. "Lost" here means dead or dying by Metroid's own bytes, read only to check.
@@ -16328,3 +16328,14 @@ Counted on the thinkpad, 4 cores, other jobs beside it; building and clippy (som
 - **After:** some 135 s. "Killed anywhere" plays 4M frames instead of 5M (at 3M it is killed at two places only). One dream test (15 s) stays, so that no landing breaks dreaming unseen.
 - **Once a day, by `tools/test daily`:** the other five dream tests, supplies, both films, the map, and a new one: somebody gets home from switching on. Four of the first four seeds did, after 29M to 46M frames.
 - **New before a landing:** `bytes`, `diary`, `show` and `verdict` are run as commands; a goal leads somebody to a room nobody stood in (it did in 8 of 12 games within 6M frames, in 5 within 2.1M).
+
+## Four faults that other games would show (Dec 31, branch other-games-console)
+
+Found by reading; Metroid shows none of them. Each has a test on a made-up program or menu, seen to fail before its mend. No whole game that needs one was played.
+
+- **A menu half a screen away:** there and back put her a whole screen off for good, 2,432 px after ten visits. Mended. Still so: a scroll that comes to rest at 0, 100, 200 and 0 again ends a screen off.
+- **Replaced consoles** left 92 KB of heap behind each. Mended.
+- **The sound chip's frame interrupt** came at another moment after a load. The core now reckons it from the frame counter: 60 of 60 random programs play alike, saved or not. In play it comes one cycle later than before.
+- **A new run plays 1,000 random steps both ways** and refuses a game that drifts; some 0.07 s for Metroid. A pass is no proof. MMC5 cartridges are refused by their number.
+- **A still bar at the bottom** hid the scroll. Now the longest stretch of lines with one scroll counts. **Weak:** a still part at the top that is larger than what scrolls hides it now, and didn't before. Better would be to follow the part whose scroll changes over play.
+- **Same play as before?** Metroid from switching on, two dice, 15M frames, one thread: the same file (job 9428). The tiny game: the same file up to the leak's mend, another one with the check and the interrupt in (jobs 9446 to 9448). Why wasn't looked into; it leaves that interrupt on.

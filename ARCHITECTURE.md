@@ -26,6 +26,7 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | `listening.rs` | whether the game listens, ended, waits for START; whether a refill lasts | what a place is called, saves |
 | `place.rs` | where the camera is, and what a place is called | who stays or is chosen |
 | `game.rs` | how a new run gets into play; the numbers every game's run goes by | which game |
+| `drift.rs` | which games are refused at a new run, as they play on from a save in another way | how the run plays |
 | `player.rs` | which bytes hold the player's position, once at a new run | places, saves, what a button is called |
 | `keep.rs`, `archive.rs` | who stays at a place, who is its foremost, who goes when there are too many | how a try is played |
 | `choice.rs` | which save is next, that every other free turn goes by room, newer ones more often, who joins those going to an end between rounds, that every end has as many turns as any other, and how many of them fill up | how a try is played |

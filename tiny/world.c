@@ -91,6 +91,9 @@
 #ifndef DYING_FRAMES
 #define DYING_FRAMES 60 /* from her last energy to GAME OVER */
 #endif
+#ifndef FORGETS
+#define FORGETS 0 /* 1: after a game over all is as when the game began: her boots gone, the doors shut, the bosses alive */
+#endif
 #ifndef ENDING_FRAMES
 #define ENDING_FRAMES 3600 /* the ending's scene, before its last picture */
 #endif
@@ -406,8 +409,16 @@ static void show_words(const char *words, unsigned char letters) {
     wait_frame();
 }
 
+/* No picture interrupt meanwhile: it leaves on the stack where it struck, which differs each time, and nobody could tell that the game stands still. */
 static void wait_for_start(void) {
-    do { wait_frame(); read_pad(); } while (!(pad & ~pad_before & START));
+    PPUCTRL = screen;
+    while (PPUSTATUS & 0x80) {} /* a picture that is over already */
+    do {
+        while (!(PPUSTATUS & 0x80)) {}
+        if (!++clock_low) ++clock_high;
+        read_pad();
+    } while (!(pad & ~pad_before & START));
+    PPUCTRL = 0x80 | screen;
 }
 
 static void begin(void) {
@@ -465,6 +476,7 @@ void main(void) {
             wait_frames(DYING_FRAMES);
             show_words("GAME OVER", 9);
             wait_for_start();
+            if (FORGETS) forget_all();
             begin();
         }
     }
