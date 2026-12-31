@@ -9,7 +9,7 @@ use crate::game::{CELL, LONGEST_SLIDE};
 use crate::place::{Point, SCREEN};
 
 // All tuned in Metroid on rooms the hands had not learned in, and as good in tiny/ (FINDINGS "Hands that follow an intent").
-const LESSON: usize = 1 << 16; // steps that they know at once: under a MB, and a second of play for 2 threads
+const LESSON: usize = 1 << 16; // steps that they know at once: under a MB, and a second or two of play
 const LONGEST_PHRASE: usize = 16; // steps
 const DRAWN: usize = 128; // moments when she moved like now, of which the best is done again: of all of them it would always be the same few
 const WISH_LASTS: usize = 30; // steps, or she would stand before a wall for the rest of a try
@@ -57,12 +57,12 @@ pub struct Hands {
 }
 
 impl Hands {
-    /// None: at no moment did anybody know how she moves.
+    /// None: nobody saw her move, perhaps because no byte says where she is.
     pub fn of(Lesson(steps): Lesson) -> Option<Self> {
         let next = |(at, [before, last, next]): (usize, &[Step; 3])| Some((motion([before.moved, last.moved])?, next.moved.map(|_| at as u32 + 2)?));
         let mut moments: Vec<(Motion, u32)> = steps.array_windows().enumerate().filter_map(next).collect();
         moments.sort_unstable();
-        (!moments.is_empty()).then_some(Hands { steps, moments })
+        steps.iter().any(|step| step.moved.is_some_and(|px| px != [0, 0])).then_some(Hands { steps, moments })
     }
 
     /// The moments when she moved as now; if they are few, those when her last move was this one; if those are few too, all.
@@ -177,9 +177,11 @@ mod tests {
     }
 
     #[test]
-    fn whoever_never_knew_where_she_was_has_no_hands() {
-        let mut lesson = Lesson::default();
-        assert!(Hands::of(std::iter::repeat_with(|| lesson.add(&[1; 50], &[None; 50])).flatten().next().unwrap()).is_none());
+    fn whoever_was_never_seen_to_move_has_no_hands() {
+        for moves in [[None; 50], [Some([0, 0]); 50]] {
+            let mut lesson = Lesson::default();
+            assert!(Hands::of(std::iter::repeat_with(|| lesson.add(&[1; 50], &moves)).flatten().next().unwrap()).is_none());
+        }
         assert_eq!([moved(Some([0, 0]), Some([LONGEST_SLIDE, -LONGEST_SLIDE])), moved(Some([0, 0]), Some([0, LONGEST_SLIDE + 1])), moved(None, Some([0, 0]))], [Some([32, -32]), None, None]);
     }
 }

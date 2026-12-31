@@ -16365,7 +16365,7 @@ Found by reading; Metroid shows none of them. Each has a test on a made-up progr
 
 An idea of Josh's: how to move is learned once and used in every room. A list of tries by random presses says what each few presses did to where she was, by how she moved before them. To come somewhere, the hands look up 128 moments when she moved as she does now, do again what ended nearest to there, and look again when that is done.
 
-- **They come to points nobody taught them.** Points that a save had gone to within one try, in rooms the hands had not learned from: 69.9 in 100 tries of 50 steps, random presses 12.8 (Metroid, 625 points of 214 saves). In the tiny game 99.8 against 2.9 (30 points). They learn from 65,536 steps, a second or two of play (job 9668).
+- **They come to points nobody taught them.** Points that a save had gone to within one try, in rooms the hands had not learned from: 69.9 in 100 tries of 50 steps, random presses 12.8 (Metroid, 625 points of 214 saves). In the tiny game 99.8 against 2.9 (30 points). They learn from 65,536 steps (job 9668).
 - **Going to one random point near her after the other** finds 1.5 times the squares of random presses from the same saves, 1.4 times a second (tiny: 2.1 and 2.0).
 - **The numbers in `hands.rs`** were tuned on other rooms of Metroid (job 9661). None is sharp: a quarter or 4 times the steps, half as long phrases, half or 4 times the draws change arrivals by 3 to 8 in 100. A run could find the length of a phrase and how long a wish lasts by itself; it doesn't yet.
 - **In play:** half of the free tries, a coin toss each; the run's status line says how many saves either made, its diary which try was which.

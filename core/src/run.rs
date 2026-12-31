@@ -37,7 +37,7 @@ use crate::translate::Growth;
 use crate::world::World;
 
 const CLOCK_FRAMES: u32 = 1_000; // left alone longer, some games kill her: her lives would be a clock's
-const BY_HANDS: f64 = 0.5; // of the free tries: whether these or random presses find more, nobody knows, and the run tells (Run::free)
+const BY_HANDS: f64 = 0.5; // of the free tries: whether these or random presses find more, nobody knows, and the run tells (Run::free). They count in the prices of ways (roads.rs) though who goes for a goal presses at random
 const DREAMS: u64 = 2; // so many frames played pay for one dreamt
 
 /// How far to go on this time.
@@ -143,10 +143,10 @@ struct Run {
     world: World,
     diary: Diary,
     choice: Mutex<Choice>,
-    /// Not in its file: they are learned again within a second (begin_anew)
+    /// Not in its file: they are learned again (begin_anew)
     hands: Option<Arc<Hands>>,
     lesson: Lesson,
-    /// Free tries since it went on, by random presses and by hands, and the saves they made
+    /// Free tries since it went on, by random presses and by hands, and the saves they made: of the time when she had hands, for early on nearly every place is new
     free: [[u64; 2]; 2],
     /// Of its file, in bytes
     size: u64,
@@ -304,7 +304,7 @@ impl Round {
             saves.push(Made { id, place: end.place, steps: presses.len() });
             choice.walk.moves(world, &from, id, end);
         }
-        if aim.is_none() {
+        if aim.is_none() && run.hands.is_some() {
             let [tries, made] = &mut run.free[usize::from(by_hands)];
             (*tries, *made) = (*tries + 1, *made + saves.len() as u64);
         }
