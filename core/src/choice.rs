@@ -102,7 +102,7 @@ impl Choice {
     pub fn new_round(&mut self, world: &World) {
         self.weighed_at = None;
         self.walk = Walk::default();
-        self.leave_out_reached(world);
+        self.leave_out_unsought(world);
         let began = Instant::now();
         if self.finding.is_none() && sure_ends(world).next().is_some() {
             self.finding = Some(find_who_goes(world.for_who_goes()));
@@ -119,13 +119,13 @@ impl Choice {
             (newest, self.lost, self.toward, self.priced_at) = found.join().expect("finding who goes failed");
             self.newcomers = world.archive.since(newest).collect();
             self.let_join(world);
-            self.leave_out_reached(world);
+            self.leave_out_unsought(world);
             self.took += began.elapsed();
         }
     }
 
     /// Only as who goes is found anew. In between an end that somebody reached keeps its turns: the first there is often weak, and who holds more is still on her way.
-    fn leave_out_reached(&mut self, world: &World) {
+    fn leave_out_unsought(&mut self, world: &World) {
         let sure: Vec<Point> = sure_ends(world).map(|(end, _)| end).collect();
         self.toward.retain(|toward| sure.contains(&toward.end));
         self.lost.retain(|end, _| sure.contains(end));
@@ -546,6 +546,11 @@ mod tests {
         assert_eq!(choice.gone, 0);
     }
 
+    fn reached_and_another_dreamt_of(world: &mut World) {
+        world.rooms.insert([2, 0], 2);
+        world.dreams.extend(came(&[]).into_iter().map(|dream| Dream { ends: vec![End { room: [3, 0], took: Vec::new(), at: 1 }], ..dream }));
+    }
+
     #[test]
     fn many_threads_play_on_until_who_goes_is_found() {
         let (mut world, mut choice, mut dice) = (world(true), Choice::new(2), Dice::new(&[1]));
@@ -560,28 +565,28 @@ mod tests {
         while !choice.finding.as_ref().is_none_or(JoinHandle::is_finished) { std::thread::yield_now() }
         let pick = |world: &World, choice: &mut Choice| { let mut dice = Dice::new(&[1]); (0..99).filter(|_| choice.pick(world, &mut dice).1.is_some()).count() };
         assert!(pick(&world, &mut choice) > 0 && choice.finding.is_none(), "heard at once, not a round later");
-        world.rooms.insert([2, 0], 2);
+        reached_and_another_dreamt_of(&mut world);
         assert!(pick(&world, &mut choice) > 0, "somebody stands there, but who holds more is still on her way");
         choice.new_round(&world);
-        assert_eq!(pick(&world, &mut choice), 0);
+        assert!((0..99).all(|_| choice.pick(&world, &mut dice).1.is_none_or(|aim| aim.end != [2, 0])));
     }
 
     #[test]
     fn nobody_is_looked_for_while_there_is_nowhere_to_go_and_at_once_when_there_is() {
         let (mut world, mut choice) = (world(true), Choice::new(2));
-        world.rooms.insert([2, 0], 2);
+        let dreams = std::mem::take(&mut world.dreams);
         for tries in [0, 1000] {
             world.tries = tries;
             choice.new_round(&world);
             assert!(choice.finding.is_none());
         }
         for _ in 0..2 {
-            world.rooms.remove(&[2, 0]);
+            world.dreams = dreams.clone();
             choice.new_round(&world);
             assert!(choice.finding.is_some() || !choice.toward.is_empty(), "found at once, or soon");
             while choice.finding.is_some() { choice.hear_who_goes(&world); }
             assert_eq!(choice.toward.len(), 1);
-            world.rooms.insert([2, 0], 2);
+            world.dreams.clear();
             choice.new_round(&world);
             choice.pick(&world, &mut Dice::new(&[1]));
             assert!(choice.finding.is_none() && choice.toward.is_empty() && choice.lost.is_empty());
@@ -636,10 +641,10 @@ mod tests {
     }
 
     #[test]
-    fn who_was_found_for_an_end_that_was_reached_meanwhile_stays() {
+    fn who_was_found_for_an_end_that_is_sought_no_more_stays() {
         let (mut world, mut choice, mut dice) = (world(true), Choice::new(2), Dice::new(&[1]));
         choice.finding = Some(find_who_goes(world.for_who_goes()));
-        world.rooms.insert([2, 0], 2);
+        reached_and_another_dreamt_of(&mut world);
         while choice.finding.is_some() { choice.hear_who_goes(&world); }
         assert!((0..99).all(|_| choice.pick(&world, &mut dice).1.is_none()));
     }

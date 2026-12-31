@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
 use crate::archive::Save;
-use crate::counts::Kind;
+use crate::counts::{fullness, Kind};
 use crate::lines::Id;
 use crate::roads::To;
 use crate::world::World;
@@ -29,7 +29,7 @@ fn fullest(world: &World, supplies: &BTreeSet<usize>, but_for: &BTreeSet<Id>) ->
     }
     let most: Vec<(usize, u8)> = hoard.of(Kind::Proven).filter(|&k| supplies.contains(&hoard.0[k].byte))
         .map(|k| (k, world.archive.saves().map(|(_, save)| save.visit.held[k]).max().unwrap_or(0))).collect();
-    let fullness = |save: &Save| most.iter().map(|&(k, most)| (u64::from(save.visit.held[k]) << 32) / u64::from(most.max(1))).sum::<u64>();
+    let fullness = |save: &Save| fullness(most.iter().map(|&(k, most)| (save.visit.held[k], most)));
     let there = world.archive.saves().filter(|(id, save)| stands_in(world, &rooms, save) && !but_for.contains(id));
     there.max_by_key(|(id, save)| (fullness(save), Reverse(save.tries), Reverse(*id))).map(|(id, _)| id)
 }
