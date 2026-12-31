@@ -363,7 +363,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
             break;
         }
         learn(&pool, whereabouts, &run, &mut dice)?;
-        dream(&pool, whereabouts, &run, &mut dice)?;
+        while !is_done(&run.read().expect("a thread died"), limits) && dream(&pool, whereabouts, &run, &mut dice)? {}
         if let Some(Err(error)) = translated.as_mut().map(|translated| translate_on(&pool, game, translated)) {
             tell(stdout(), &format!("code that is played by now stays untranslated, the run goes on: {error:#}"));
             translated = None;
@@ -483,25 +483,25 @@ fn origins(world: &World, saves: &[Id]) -> Result<Vec<Origin<Packed>>> {
 fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) -> Result<Vec<Asked<Packed>>> {
     let names = dreams::names(&world.dreams, |byte| world.tally.counts(byte));
     let rooms: Vec<Point> = saves.keys().copied().collect();
-    dreams::to_ask(&rooms, &world.dreams, |end| world.is_way(end), world.lent.since(&world.roads.things), world.frames).into_iter().map(|room| {
+    dreams::to_ask(&rooms, &world.dreams, |end| world.is_way(end), world.lent.since(&world.roads.things), world.played()).into_iter().map(|room| {
         let from = saves.get_mut(&room).expect("a room with saves");
         dice.shuffle(from);
-        Ok(Asked { room, origins: origins(world, from)?, names: names.get(&room).cloned().unwrap_or_default(), at: world.frames, seed: dice.throw() as i64 })
+        Ok(Asked { room, origins: origins(world, from)?, names: names.get(&room).cloned().unwrap_or_default(), at: world.played(), seed: dice.throw() as i64 })
     }).collect()
 }
 
-/// Asks them.
-fn dream(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<()> {
+/// Asks them; false: there were none.
+fn dream(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<bool> {
     let (tasks, never_changed, lasting, things, stood_in) = {
         let world = &mut run.write().expect("a thread died").world;
         let things = goals::to_lend(world);
-        world.lent.see(&things, world.frames);
+        world.lent.see(&things, world.played());
         let saves = by_room(world);
         let stood_in: FxHashSet<Point> = saves.keys().chain(world.rooms.keys()).copied().collect();
         (askings(world, saves, dice)?, world.tally.never_changed(), world.tally.lasting(), things, stood_in)
     };
     if tasks.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
     let dreams = pool.map(tasks, move |player, Asked { room, origins, names, at, seed }| {
         let unpacked = origins.iter().map(|Origin { state, position, way_in }| Ok(Origin { state: player.packer.unpack(state)?, position: *position, way_in: way_in.clone() }));
@@ -511,7 +511,8 @@ fn dream(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &m
     })?;
     let mut run = run.write().expect("a thread died");
     run.world.dreamt(dreams.clone());
-    run.diary.note(Entry::Dreamt(dreams))
+    run.diary.note(Entry::Dreamt(dreams))?;
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -574,7 +575,7 @@ mod tests {
         let (mut world, thing) = (world(&[[0, 0]]), Thing { byte: 1, bits: 1, least: 1 });
         world.dreams = [1, 100].map(|asked_at| Dream { room: [0, 0], asked_at, ..Dream::default() }).to_vec();
         world.lent.see(&[thing], 101);
-        world.frames = 102;
+        (world.frames, world.dreamt) = (1102, 1000);
         let is_asked = |world: &World| !askings(world, by_room(world), &mut Dice::new(&[1])).unwrap().is_empty();
         assert!(!is_asked(&world));
         world.roads.things.insert((1, 1));

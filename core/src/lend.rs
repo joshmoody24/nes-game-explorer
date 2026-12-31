@@ -35,16 +35,16 @@ impl Thing {
     }
 }
 
-/// Of each thing how much there was to lend, as a `level`, and the run's frames since when.
+/// Of each thing how much there was to lend, as a `level`, and the frames played since when.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Lent(BTreeMap<Win, (u8, u64)>);
 
 impl Lent {
-    pub fn see(&mut self, things: &[Thing], frames: u64) {
+    pub fn see(&mut self, things: &[Thing], played: u64) {
         for thing in things {
             let (most, since) = self.0.entry((thing.byte, thing.bits)).or_default();
             if level(thing.least) > *most {
-                (*most, *since) = (level(thing.least), frames);
+                (*most, *since) = (level(thing.least), played);
             }
         }
     }

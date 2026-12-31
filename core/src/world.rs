@@ -232,10 +232,10 @@ impl World {
 
     /// A copy of as much of it as turns::who_goes looks at.
     pub fn for_who_goes(&self) -> World {
-        let World { archive, evidence, pushed, roads, costs, rooms, frames, dreamt, tries, .. } = self;
+        let World { archive, tally, evidence, pushed, roads, costs, rooms, frames, dreamt, tries, .. } = self;
         let dreams = self.dreams.iter().map(|dream| Dream { again: Vec::new(), ..dream.clone() }).collect();
         let (archive, pushed, roads) = (archive.clone(), pushed.clone(), roads.clone());
-        World { archive, evidence: evidence.clone(), pushed, roads, costs: costs.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
+        World { archive, tally: tally.clone(), evidence: evidence.clone(), pushed, roads, costs: costs.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
     }
 
     /// The rooms a dream came to, but for those it came to by being lent another whereabouts: it saw no way there.
@@ -258,6 +258,11 @@ impl World {
             askings.truncate(askings.iter().rposition(|dream| self.came_to(end, dream).is_some()).map_or(0, |last| last + 1));
         }
         askings
+    }
+
+    /// Of all frames those that weren't dreamt: a clock that stands still while she dreams.
+    pub fn played(&self) -> u64 {
+        self.frames - self.dreamt
     }
 
     /// Whether it is time to learn anew what is worth holding.
