@@ -544,9 +544,9 @@ impl Prices {
     /// her, and no more than whoever holds no more. So who holds more is never dearer.
     fn hers(&self, rows: &Rows, her: &Her) -> Vec<u64> {
         let more_there = self.most.as_ref().map(|most| rows.more(&her.held.at_most(most)));
-        let is_more = |its: usize| more_there.as_ref().map_or(her.is_more[its], |more| rows.is_more(more, its));
+        let more = more_there.as_ref().unwrap_or(&her.more);
         let of = |is_in: &dyn Fn(usize) -> bool, pick, start| self.of_tried.iter().filter(|(its, _)| is_in(*its)).fold(start, |all, (_, prices)| pairwise(pick, all, prices));
-        of(&|its| her.is_less[its], u64::min, of(&is_more, u64::max, self.at_first.clone()))
+        of(&|its| rows.is_less(&her.up_to, its), u64::min, of(&|its| rows.is_more(more, its), u64::max, self.at_first.clone()))
     }
 }
 
@@ -681,14 +681,13 @@ impl Rows {
         those.iter().enumerate().map(above).collect()
     }
 
-    /// Which are no more and which no less than this. Of what isn't said, only that it is no less than none.
-    fn compare(&self, held: &Holding) -> Her {
-        let (hers, more) = (up_to(&self.bits, held), self.more(held));
-        Her {
-            held: held.clone(),
-            is_less: self.rows.iter().zip(&self.is_known).map(|(its, is_known)| *is_known && is_within(its, &hers)).collect(),
-            is_more: (0..self.rows.len()).map(|its| self.is_more(&more, its)).collect(),
-        }
+    fn her(&self, held: &Holding) -> Her {
+        Her { held: held.clone(), up_to: up_to(&self.bits, held), more: self.more(held) }
+    }
+
+    /// Whether it is no more than that. Of what isn't said, only that it is no less than none.
+    fn is_less(&self, up_to: &[u64], its: usize) -> bool {
+        self.is_known[its] && is_within(&self.rows[its], up_to)
     }
 
     /// The bits of all who hold no less than this; None: nobody holds as much
@@ -719,11 +718,13 @@ fn is_within(one: &[u64], other: &[u64]) -> bool {
     one.iter().zip(other).all(|(one, other)| one & !other == 0)
 }
 
-/// Which holdings are no more and no less than hers, by their numbers.
+/// What tells which holdings are no more and which no less than hers
 struct Her {
     held: Holding,
-    is_less: Vec<bool>,
-    is_more: Vec<bool>,
+    /// Her bits
+    up_to: Vec<u64>,
+    /// Rows::more
+    more: Option<Vec<u64>>,
 }
 
 /// Ways over the same roads. What a step costs is kept, the ways aren't: with hundreds of teams they took gigabytes, and to find one again is cheap.
@@ -736,6 +737,8 @@ pub struct Ways {
     /// From a room to others, in play or in dreams, and the passages there: of a room those apart where she counts as having no more than anybody had there
     passages: Vec<(u32, Vec<u32>, Prices)>,
     last: FxHashMap<Asked, Prices>,
+    /// By the room and the supply: the most of each thing that anybody had who tried there with none of it
+    most_without: FxHashMap<(u32, usize), Holding>,
     /// What leads out of a room into one found later, each with where its number wins
     fights: Vec<(LastStep, u8)>,
     /// By what is held
@@ -780,7 +783,7 @@ impl Ways {
             let most = (!tried.is_empty()).then(|| roads.most_there(from));
             [(others, None), (tried, most)].into_iter().filter(|(to, _)| !to.is_empty()).map(priced).collect::<Vec<_>>()
         }).collect();
-        Ways { tried: who, passages, roads, rows, things, last: FxHashMap::default(), fights: Vec::new(), steps: FxHashMap::default() }
+        Ways { tried: who, passages, roads, rows, things, last: FxHashMap::default(), most_without: FxHashMap::default(), fights: Vec::new(), steps: FxHashMap::default() }
     }
 
     /// With these to be fought on the way
@@ -823,8 +826,9 @@ impl Ways {
     /// The tries for a unit of this step while she has none of this supply. Of others she counts as having no more than anybody had who tried it there without: that more of them would do
     /// instead is a hope that nobody ever tests, for by then the way has used them up too.
     fn without(&mut self, last: &LastStep, held: &Holding, byte: usize) -> u64 {
-        let most = self.roads.most_of(last.room, |its| its.says((byte, 255)) == Some(0));
-        self.each(last, &held.at_most(&most).with((byte, 255), 0))
+        let most = self.most_without.entry((last.room, byte)).or_insert_with(|| self.roads.most_of(last.room, |its| its.says((byte, 255)) == Some(0)));
+        let hers = held.at_most(most).with((byte, 255), 0);
+        self.each(last, &hers)
     }
 
     fn ask_fights(&mut self, held: &Holding) {
@@ -849,7 +853,7 @@ impl Ways {
     }
 
     fn ask_last(&mut self, last: &LastSteps, held: &Holding) {
-        let steps = self.steps.entry(held.clone()).or_insert_with(|| Steps { her: self.rows.compare(held), fights: None, to: OnceCell::new(), last: FxHashMap::default() });
+        let steps = self.steps.entry(held.clone()).or_insert_with(|| Steps { her: self.rows.her(held), fights: None, to: OnceCell::new(), last: FxHashMap::default() });
         for step in last {
             let prices = self.last.entry(step.asked()).or_insert_with(|| {
                 let most = was_tried(&step.in_dreams).then(|| self.roads.most_there(step.room));
@@ -1149,9 +1153,9 @@ mod tests {
         assert!(rows.rows[0].len() > 1);
         let others = (0..60).map(|k| Holding::new((0..40).map(|byte| ((byte + usize::from(k / 30), 255), 2 * (k / 10) + u8::from(dice.chance(0.02))))));
         for held in others.chain(holdings.iter().cloned()) {
-            let her = rows.compare(&held);
-            assert_eq!(her.is_less, holdings.iter().map(|its| its.is_within(&held)).collect::<Vec<_>>(), "{held:?}");
-            assert_eq!(her.is_more, holdings.iter().map(|its| held.is_within(its)).collect::<Vec<_>>(), "{held:?}");
+            let her = rows.her(&held);
+            assert_eq!((0..60).map(|its| rows.is_less(&her.up_to, its)).collect::<Vec<_>>(), holdings.iter().map(|its| its.is_within(&held)).collect::<Vec<_>>(), "{held:?}");
+            assert_eq!((0..60).map(|its| rows.is_more(&her.more, its)).collect::<Vec<_>>(), holdings.iter().map(|its| held.is_within(its)).collect::<Vec<_>>(), "{held:?}");
         }
     }
 
