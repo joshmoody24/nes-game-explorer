@@ -9,7 +9,7 @@ use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
-use crate::goals::{sure_ends, Aim};
+use crate::goals::{rooms_wanted, Aim};
 use crate::lines::Id;
 use crate::place::Point;
 use crate::turns::{who_goes, Toward};
@@ -122,7 +122,7 @@ impl Choice {
         self.walk = Walk::default();
         self.leave_out_unsought(world);
         let began = Instant::now();
-        if self.finding.is_none() && sure_ends(world).next().is_some() {
+        if self.finding.is_none() && !rooms_wanted(world).is_empty() {
             self.finding = Some(self.finder.ask(world.for_who_goes()));
         }
         self.took += began.elapsed();
@@ -147,9 +147,9 @@ impl Choice {
 
     /// Only as who goes is found anew. In between an end that somebody reached keeps its turns: the first there is often weak, and who holds more is still on her way.
     fn leave_out_unsought(&mut self, world: &World) {
-        let sure: Vec<Point> = sure_ends(world).map(|(end, _)| end).collect();
-        self.toward.retain(|toward| sure.contains(&toward.end));
-        self.lost.retain(|end, _| sure.contains(end));
+        let wanted = rooms_wanted(world);
+        self.toward.retain(|toward| wanted.contains_key(&toward.end));
+        self.lost.retain(|end, _| wanted.contains_key(end));
     }
 
     /// And what for, if toward a goal.
@@ -267,7 +267,7 @@ mod tests {
         world.archive.rehoard(Hoard(vec![entry(0, 1, Kind::Item), entry(1, 255, Kind::Item), entry(2, 255, Kind::Proven)]), Vec::new());
         for (id, held) in (1..).zip([vec![1, 2, 1], vec![1, 1, 9]]) {
             let place = Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None };
-            let save = Save { place, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(id as i64), at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Default::default() };
+            let save = Save { look: Some(id as i64), ground: Id(id), ..Save::there(place, held) };
             world.archive.offer(Id(id), save);
         }
         if has_goal {
