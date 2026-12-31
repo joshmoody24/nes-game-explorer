@@ -335,10 +335,13 @@ pub fn rooms_wanted(world: &World) -> Ends {
     last_reached(world, numbers).map(|room| (room, reached.get(&room).cloned().unwrap_or_default())).into_iter().collect()
 }
 
-/// Where dreams look for a goal while there is none: of these rooms the last that somebody first came to. Not last_reached: into this one she may have walked before any dream told of it.
-pub fn front(world: &World, rooms: &[Point]) -> Option<Point> {
-    let has_goal = rooms_wanted(world).keys().any(|room| !world.rooms.contains_key(room));
-    rooms.iter().copied().filter(|_| !has_goal).max_by_key(|room| world.rooms.get(room))
+/// Where dreams look for a goal while there is none, of these rooms: the last end reached, where turns go meanwhile, and the last that somebody first came to. Not one of the two: into
+/// the last she may have walked before any dream told of it, and it may lie elsewhere than what she is stuck at.
+pub fn fronts(world: &World, rooms: &[Point]) -> Vec<Point> {
+    let wanted = rooms_wanted(world);
+    let has_goal = wanted.keys().any(|room| !world.rooms.contains_key(room));
+    let newest = rooms.iter().max_by_key(|&room| world.rooms.get(room));
+    rooms.iter().filter(|&room| !has_goal && (wanted.contains_key(room) || Some(room) == newest)).copied().collect()
 }
 
 /// As told by the hoard of today

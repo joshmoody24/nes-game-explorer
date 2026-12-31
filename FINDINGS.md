@@ -16664,10 +16664,22 @@ The natural game stood still from 15.4 to 17.2 billion frames, at [3,-3]. Since 
 - **Once a round wouldn't do:** a round is 49M played frames there, so 46 askings would take over 2 billion.
 - **What it may cost (reckoned, not played):** as much as is played from that one room, there 60M of 1,800M frames, 3%. Before, a third of all went to dreams.
 - **Weak:**
-  - A new room found elsewhere takes the place of the one at the wall.
+  - A new room found elsewhere takes the place of the one at the wall. (It did, in the twin; mended the same day, "dreams go on where the old goals end too".)
   - Where the last room has a large share of play, dreams may take as much again: early in a game, and above all at a last boss, behind whom no new room may ever show.
   - The askings of a room double from one list to the next, and neither the time nor the file is looked at within a list: with 1,000M frames played there one could take some 360M.
   - A room asked so much more often than others names more numbers by luck. Whether what a number leaves belongs to a place goes by how often it was named there, not by the share of askings: to be watched, above all in a boss's room.
+
+## While no goal is known, dreams go on where the old goals end too (Dec 31, branch two-fronts)
+
+Status: counted in the twin game's diary; the change not played yet.
+
+- **The case** (dice 22 played anew, 10.4 to 11.45 billion frames): the room at the wall, [3,-3], had 25 askings at 10,430M, all in vain. At 10,470M free play came to [12,-12] and the varia beyond it, with which alone dreams came through that wall in the natural game. But the last room reached was [12,-12] now: 524 askings in the next billion frames, 29M frames, none of which showed a new room. [3,-3] had one.
+- **Now** both are asked: the rooms that turns go to while there is no other goal (`rooms_wanted`: the last that dreams told of or where numbers win), and the last room anybody first came to. Each until its dreams took as many frames as the tries begun there.
+- **Weak:** [3,-3] had 711 askings already, 33M frames of 39M played from there, so some 130 are left at once and then only as play adds. That may do at 1 in 15, where three must tell the same. What was asked in vain before anybody held the thing counts against it all the same.
+- **Weak, not mended:** the wall can still be dropped. There is only one such last end, and in the natural game it was [4,-3], next to the wall and not the wall. Had [12,-12] been found then, [3,-3] would wait again. The same if a number wins in the newest room. Next form to count: the dead ends as fronts, in place of both.
+- **Each room has its own allowance.** They don't share one, which the task had named: simpler, and what one room's dreams took says nothing about the other.
+- **What it may cost (reckoned, not played):** in the natural game at 24 billion frames 138M were played from [4,-3] and 1M dreamt: at most 137M more, 0.6% of all.
+- The twin's program asks nobody anew the moment something is held ("Who gets something new .." came later the same day). If [3,-3] is a dead end, main would have asked it once more; at 1 in 15 the case stands.
 
 ## A fight's supplies are goals like any other (Dec 31, branch supplies-as-needs)
 
