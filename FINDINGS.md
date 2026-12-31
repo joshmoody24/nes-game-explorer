@@ -16320,7 +16320,7 @@ Played on from the same file, one run each, with other dice, so luck isn't ruled
 | | first form (f372ec18) | now (6e5217d6) |
 |---|---|---|
 | frames played | 174M | 172M |
-| savers there who raised the statue | 378 | 6,631 |
+| living saves whose line raised the statue | 378 | 6,631 |
 | their turns: free, toward a goal | 28, 0 | 8,113, 662 |
 | the four goals' rooms behind it | none entered | all four, 78 to 79M frames in |
 
