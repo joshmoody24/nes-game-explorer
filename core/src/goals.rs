@@ -17,7 +17,7 @@ use crate::dreams::{Dream, Pushed, Win, A_TRY, NO_LUCK};
 use crate::fights::{fight, fights, line, to_its_end, won_next_door};
 use crate::lend::{self, Thing};
 use crate::place::Point;
-use crate::roads::{Far, Fight, Hers, Holding, InDreams, LastStep, LastSteps, Passages, Step, Then, To, Use, Ways};
+use crate::roads::{Before, Far, Fight, Hers, Holding, InDreams, LastStep, LastSteps, Passages, Step, Then, To, Use, Ways};
 use crate::world::World;
 
 /// A wished-for state of a saver.
@@ -206,8 +206,8 @@ impl Asks {
         needs.map(|needs| &needs - &[*amount].into()).chain([BTreeSet::new()]).collect()
     }
 
-    /// What the cheapest of these ways costs her, and which it is. By just as much as she holds: a level says nothing of whether it lasts
-    pub fn cheapest(&self, ways: &[Far], world: &World, save: &Save) -> Option<(u64, usize)> {
+    /// By just as much as she holds: a level says nothing of whether it lasts
+    pub fn cheapest(&self, ways: &[Far], world: &World, save: &Save) -> Cheapest {
         let (hoard, room, held) = (&world.archive.hoard, world.room_of(&save.place)?, &save.visit.held);
         let much = once_each(|byte| hoard.of_byte(held, byte));
         let stands_at = once_each(|number| hoard.much(held, &number));
@@ -216,6 +216,9 @@ impl Asks {
         ways.iter().zip(0..).filter_map(|(far, way)| Some((price(far)?, way))).min()
     }
 }
+
+/// Its tries, and which of the ways it is. None: she has no way
+pub type Cheapest = Option<(u64, usize)>;
 
 /// Asks once for each: the hoard is long, and many ways ask for the same few.
 fn once_each<K: Copy + PartialEq>(ask: impl Fn(K) -> u8) -> impl Fn(K) -> u8 {
@@ -746,7 +749,7 @@ pub fn searches(world: &World) -> Vec<(Point, Search)> {
     let passages = passages(world);
     let most: BTreeMap<usize, u8> = world.archive.hoard.0.iter().zip(most_held(world)).filter(|(entry, _)| entry.is_amount()).map(|(entry, most)| (entry.byte, most)).collect();
     let on_the_way = on_the_way(world);
-    let mut all_ways: BTreeMap<(BTreeSet<Win>, Vec<(LastStep, u8)>), Arc<Mutex<Ways>>> = BTreeMap::new();
+    let mut all_ways: BTreeMap<(BTreeSet<Win>, Before), Arc<Mutex<Ways>>> = BTreeMap::new();
     ends_wanted(world).flat_map(|(end, dreamt)| wanted(world, end).into_iter().map(move |goal| (end, dreamt.clone(), goal))).map(|(end, dreamt, goal)| {
         let (items, amounts) = (items_for(world, end, &dreamt), dreamt.amounts());
         let last = match goal {

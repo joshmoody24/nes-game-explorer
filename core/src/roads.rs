@@ -755,8 +755,7 @@ pub struct Ways {
     last: FxHashMap<Asked, Prices>,
     /// By the room and the supply: the most of each thing that anybody had who tried there with none of it
     most_without: FxHashMap<(u32, usize), Holding>,
-    /// What leads out of a room into one found later, each with where its number wins
-    fights: Vec<(LastStep, u8)>,
+    before: Before,
     /// By what is held
     steps: FxHashMap<Holding, Steps>,
 }
@@ -771,6 +770,9 @@ struct Steps {
     /// The tries of each last step asked for so far, by what it wins and how much is enough
     last: FxHashMap<Asked, u64>,
 }
+
+/// The fights that lead out of a room into one found later, each with where its number wins
+pub type Before = Vec<(LastStep, u8)>;
 
 /// By their rooms
 type Fights = BTreeMap<u32, Vec<Arc<Fight>>>;
@@ -799,12 +801,12 @@ impl Ways {
             let most = (!tried.is_empty()).then(|| roads.most_there(from));
             [(others, None), (tried, most)].into_iter().filter(|(to, _)| !to.is_empty()).map(priced).collect::<Vec<_>>()
         }).collect();
-        Ways { tried: who, passages, roads, rows, things, last: FxHashMap::default(), most_without: FxHashMap::default(), fights: Vec::new(), steps: FxHashMap::default() }
+        Ways { tried: who, passages, roads, rows, things, last: FxHashMap::default(), most_without: FxHashMap::default(), before: Vec::new(), steps: FxHashMap::default() }
     }
 
     /// With these to be fought on the way
-    pub fn past(self, fights: Vec<(LastStep, u8)>) -> Self {
-        Ways { fights, ..self }
+    pub fn past(self, before: Before) -> Self {
+        Ways { before, ..self }
     }
 
     pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Far {
@@ -850,7 +852,7 @@ impl Ways {
     fn ask_fights(&mut self, held: &Holding) {
         if self.steps.get(held).is_some_and(|steps| steps.fights.is_some()) { return }
         let mut all = Fights::new();
-        for (last, end) in self.fights.clone() {
+        for (last, end) in self.before.clone() {
             let Some(To::Step(number)) = last.to else { unreachable!("a fight goes by steps") };
             // All that such a step costs, not only what it costs more: else who holds more might be dearer, for the passage was priced by itself
             let uses = last.uses.iter().map(|one| Use { without: self.without(&last, held, one.byte), ..one.clone() }).collect();

@@ -14,7 +14,7 @@ use crate::choice::{cumulative, rarely_tried};
 use crate::counts::{fullness, halvings, level, Hoard};
 use crate::dice::Dice;
 use crate::dreams::Win;
-use crate::goals::{holding, searches, supplies, Aim, Asks, Goal, Search};
+use crate::goals::{holding, searches, supplies, Aim, Asks, Cheapest, Goal, Search};
 use crate::lines::Id;
 use crate::place::{Place, Point};
 use crate::roads::{Far, Holding, To};
@@ -186,7 +186,7 @@ impl Toward {
     fn place(&mut self, world: &World, all: BTreeMap<Means, Vec<(Id, &Save)>>) {
         for (means, alike) in all {
             let Some(team) = self.teams.get_mut(&means) else { continue };
-            let mut prices: FxHashMap<(*const [u8], Point), Option<(u64, usize)>> = FxHashMap::default(); // saves are millions, and many share what they hold
+            let mut prices: FxHashMap<(*const [u8], Point), Cheapest> = FxHashMap::default(); // saves are millions, and many share what they hold
             for (id, save) in alike {
                 let Some(room) = save.place.room() else { continue };
                 // By the cheapest of her ways
