@@ -340,7 +340,7 @@ pub fn rooms_wanted(world: &World) -> Ends {
 pub fn fronts(world: &World, rooms: &[Point]) -> Vec<Point> {
     let wanted = rooms_wanted(world);
     let has_goal = wanted.keys().any(|room| !world.rooms.contains_key(room));
-    let newest = rooms.iter().max_by_key(|room| world.rooms.get(room));
+    let newest = rooms.iter().max_by_key(|&room| world.rooms.get(room));
     rooms.iter().filter(|&room| !has_goal && (wanted.contains_key(room) || Some(room) == newest)).copied().collect()
 }
 
