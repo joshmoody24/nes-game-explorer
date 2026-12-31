@@ -120,7 +120,7 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     let done = explorer("without ffmpeg", "play", &play).output().unwrap();
     let said_again = String::from_utf8(done.stdout).unwrap();
     assert!(!done.status.success(), "whoever started it knows to start it again");
-    assert!(!said_again.contains("played again"), "only the film is missing: {said_again}");
+    assert!(!said_again.contains("dreamt"), "only the film is missing: {said_again}");
     assert!(said_again.contains(&news) && String::from_utf8(done.stderr).unwrap().contains("no film of it"));
     assert!(std::fs::read(&video).unwrap() == was && Stored::read(&run).unwrap().world == world);
 }

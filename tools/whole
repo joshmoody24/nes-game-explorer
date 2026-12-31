@@ -11,10 +11,11 @@ service=explorer-whole-$2.service
 unit=$HOME/.config/systemd/user/$service
 write_gb=5 # each time it starts
 refuse() { echo "$1" >&2; exit 1; }
+sum() { sha256sum "$1" | cut -d' ' -f1; }
 
 begin() { # rom, name
   [ ! -e "$folder/game.run" ] || refuse "another program may have played what lies in $folder"
-  local commit chance memory=${MEMORY:-16G}
+  local commit chance sums memory=${MEMORY:-16G}
   commit=$(git -C "$repo" rev-parse HEAD)
   [ -z "$(git -C "$repo" status --porcelain)" ] || echo "the program is $commit, without what was edited here"
   git -C "$repo" merge-base --is-ancestor "$commit" github/main || echo "$commit isn't on main as far as is known here"
@@ -26,10 +27,12 @@ begin() { # rom, name
   nix build "git+file://$repo?rev=$commit" --out-link "$folder/program" # with its tests; nothing sweeps away what a link names
   git -C "$repo" archive "$commit" tools/capped write_budget.py | tar -x -C "$folder"
   cp "$1" "$folder/game.nes"
+  sums=$(sum "$folder/program/bin/.explorer-wrapped")
+  sums+=" $(sum "$(grep -o "/nix/store/[^']*_libretro.so" "$folder/program/bin/explorer")")"
   cat > "$folder/game.txt" <<END
 commit=$commit
 program=$(realpath "$folder/program")
-sums="$(sha256sum "$folder/program/bin/.explorer-wrapped" "$(grep -o "/nix/store/[^']*_libretro.so" "$folder/program/bin/explorer")" | cut -d' ' -f1 | xargs)" # what game.run calls the program that plays it
+sums="$sums" # what game.run calls the program that plays it
 rom=$rom
 seed=$((16#$chance))  # of "<commit> <name>": nobody chose it
 memory=$memory
@@ -72,7 +75,7 @@ WantedBy=default.target
 END
 }
 
-rom=$(sha256sum "$1" | cut -d' ' -f1)
+rom=$(sum "$1")
 until=$(date -d "+${DAYS:-1} days" +%s)
 [ -e "$unit" ] || begin "$@"
 grep -q "^rom=$rom" "$folder/game.txt" || refuse "$folder isn't this game"

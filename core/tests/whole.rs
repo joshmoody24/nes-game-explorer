@@ -420,6 +420,10 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
     let ids = |world: &World| world.archive.saves().map(|(id, _)| id).collect::<BTreeSet<Id>>();
     let lines = || rmp_serde::from_slice::<Opened>(&rmp_serde::to_vec_named(&whole.lines).unwrap()).unwrap();
     let way = |id: Id| std::iter::successors(Some(id), |&id| Some(whole.lines.leg(id).unwrap().parent).filter(|&id| id != Id(0)));
+    let mut won = whole.clone();
+    won.beaten = ids(&whole).first().copied();
+    file::begin(&damaged, &began, &won).unwrap();
+    assert_eq!(go_on(&damaged, &game(), &limits(whole.frames + 600_000, 4)).unwrap().frames, whole.frames, "who has won plays no more");
     let pool = pool::Pool::new(&game(), 4, &began.first).unwrap();
     let mut after: BTreeMap<Id, usize> = BTreeMap::new();
     ids(&whole).into_iter().flat_map(way).for_each(|id| *after.entry(id).or_default() += 1);
@@ -434,13 +438,13 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
         }
         let written: Lines = rmp_serde::from_slice(&rmp_serde::to_vec_named(&lines).unwrap()).unwrap();
         let _ = std::fs::remove_file(&damaged);
-        let mut world = whole.clone();
-        world.lines = written.clone();
-        file::begin(&damaged, &began, &world).unwrap();
         let now = Arc::new(written.clone()).states(&pool, ids(&whole).into_iter().collect()).unwrap();
         let stay: BTreeSet<Id> = whole.archive.saves().filter(|(id, save)| now[id] == save.state).map(|(id, _)| id).collect();
         let gone: Vec<Id> = ids(&whole).difference(&stay).copied().collect();
         assert!(gone.iter().all(|&id| way(id).any(|id| pressed.contains(&id))));
+        let mut world = whole.clone();
+        (world.lines, world.beaten) = (written.clone(), gone.first().copied());
+        file::begin(&damaged, &began, &world).unwrap();
         let told = run::replayed(&damaged, &game(), true).map(|(_, saves)| saves.into_keys().collect::<BTreeSet<_>>());
         assert_eq!(told.ok(), (2 * stay.len() >= ids(&whole).len()).then(|| stay.clone()), "bytes tells none that came out different");
         if 2 * stay.len() < ids(&whole).len() {

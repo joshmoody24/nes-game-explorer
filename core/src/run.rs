@@ -338,9 +338,6 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let (mut file, mut stored) = file::Held::open(path)?;
     stored.world.archive.budget = limits.saves;
     ensure!(stored.began.rom == digest(&game.rom)?, "{} is a run of another ROM", path.display());
-    if stored.world.beaten.is_some() {
-        return Ok(stored.world);
-    }
     let program = format!("{} {}", digest(Path::new("/proc/self/exe"))?, digest(&game.core)?);
     let programs = &mut stored.world.programs;
     programs.retain(|(since, _)| *since < stored.world.frames); // the others opened it and played nothing
@@ -356,6 +353,9 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     if !gone.is_empty() {
         let some: Vec<u64> = gone.iter().take(10).map(|id| id.0).collect();
         tell(stdout(), &format!("among them {some:?}; the file with them: {}", file.set_aside(at_first)?.display()));
+    }
+    if world.beaten.is_some() {
+        return Ok(world);
     }
     let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), hands: None, lesson: Lesson::default(), free: Default::default(), size: file.size, began: Moment::now(at_first), threads: limits.threads, said: Instant::now() }));
     let mut dice = begin_anew(&pool, &run, limits.seed, at_first)?;
