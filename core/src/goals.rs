@@ -194,10 +194,9 @@ impl Asks {
     }
 
     /// Her first step on a way, and how much she has still to win by it. None: there is no way from that room, or she has all that is to be won.
-    pub fn begins<'a>(&self, far: &'a Far, room: u32, hoard: &Hoard, save: &Save) -> Option<(&'a Step, u8)> {
+    fn begins<'a>(&self, far: &'a Far, room: u32, hoard: &Hoard, save: &Save, hers: &Hers) -> Option<(&'a Step, u8)> {
         let step = far.get(&room)?;
-        let much = |byte| hoard.of_byte(&save.visit.held, byte);
-        let lacks = self.fight_by(&step.last).map_or_else(|| step.last.lacks(&much), |fight| fight.to_go(hoard, save));
+        let lacks = self.fight_by(&step.last).map_or_else(|| step.lacks(hers), |fight| fight.to_go(hoard, save));
         (lacks > 0).then_some((step, lacks))
     }
 
@@ -217,7 +216,8 @@ impl Asks {
         let much = once_each(|byte| hoard.of_byte(held, byte));
         let stands_at = once_each(|number| hoard.much(held, &number));
         let left = |fight: &Fight| if fight.room == room { fight.end.saturating_sub(stands_at(fight.number)).min(fight.steps) } else { fight.steps };
-        let price = |far| self.begins(far, room, hoard, save).map(|(step, lacks)| step.price(lacks, &Hers { much: &much, left: &left }));
+        let hers = Hers { much: &much, left: &left };
+        let price = |far| self.begins(far, room, hoard, save, &hers).map(|(step, lacks)| step.price(lacks, &hers));
         ways.iter().zip(0..).filter_map(|(far, way)| Some((price(far)?, way))).min()
     }
 }
@@ -628,7 +628,8 @@ impl Search {
     fn ways_to_make(&self, ways: &mut Ways, last: &[LastSteps], holding: &Holding) -> Vec<Far> {
         let found: Vec<Far> = last.iter().map(|last| ways.find(last, holding)).collect();
         let much = |byte| most_of(holding.much((byte, 255)));
-        let price = |step: &Step| step.price(step.last.lacks(&much), &Hers { much: &much, ..Hers::default() });
+        let hers = Hers { much: &much, ..Hers::default() };
+        let price = |step: &Step| step.price(step.lacks(&hers), &hers);
         let mut here: BTreeMap<u32, Vec<Step>> = BTreeMap::new();
         for (last, far) in last.iter().zip(&found) {
             for last in last.iter().filter(|last| last.upto > 1) {
@@ -665,7 +666,8 @@ impl Search {
         let then = won.iter().fold(left.clone(), |holding, won| self.once_won(&holding, won));
         let on = on(known, &won, then.clone());
         let much = |byte| least(then.much((byte, 255)));
-        let price = |step: &&Step| step.price(step.last.lacks(&much), &Hers { much: &much, ..Hers::default() });
+        let hers = Hers { much: &much, ..Hers::default() };
+        let price = |step: &&Step| step.price(step.lacks(&hers), &hers);
         // Who has an item may find a way out of where nobody left with it: how long, nobody knows. An amount is fetched only where a way on is known
         let from_anywhere = || on.values().min_by_key(price).cloned().unwrap_or(self.common().into());
         self.asks.ways_to(goal).iter().filter_map(|way| {
@@ -1252,9 +1254,13 @@ mod tests {
 
     /// The way from the start to the statues was barred by a number of eight steps that take two each; at the statues nine take three each. Shots are cheap at the start.
     fn world_with_a_barrier(saves: &[([u8; 3], Point, u8)]) -> World {
+        world_with_a_barrier_and_shots(0, saves)
+    }
+
+    fn world_with_a_barrier_and_shots(shots: u32, saves: &[([u8; 3], Point, u8)]) -> World {
         let mut world = world_with_a_fight(&saves.iter().map(|&(memory, room, _)| (memory, room, 0, 0)).collect::<Vec<_>>());
         world.roads.came(1, &nothing(), To::Room(0));
-        (0..9).for_each(|_| world.roads.came(0, &nothing(), To::Won(2, 255)));
+        (0..9).for_each(|_| world.roads.came(shots, &nothing(), To::Won(2, 255)));
         (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 30, 0, 0], [0, 0, 0, 27, 0, 1]));
         (0..500).for_each(|_| fought(&mut world, [0; 6], [0; 6]));
         let barrier = Entry { byte: 5, mask: 255, kind: Kind::Up };
@@ -1295,18 +1301,33 @@ mod tests {
         let number = Entry { byte: 5, mask: 255, kind: Kind::Up };
         let k = world.archive.hoard.0.iter().position(|its| *its == number).unwrap();
         let prices = |world: &World| { let going = who_goes(&world.for_who_goes()); [1, 2].map(|id| going[0].stand_of(world, Id(id)).unwrap().1.0) };
-        let walks = |stood_at: u8, world: &mut World| for _ in 0..30 {
-            let mut held = world.archive.find(Id(1)).unwrap().visit.held.to_vec();
-            held[k] = stood_at;
-            world.tried(Tried { began: held.clone(), most: held.clone(), held, came: vec![START, STATUES], ..Tried::default() });
+        let walks = |began: u8, landed: u8, world: &mut World| for _ in 0..30 {
+            let [held, landed] = [began, landed].map(|number| {
+                let mut held = world.archive.find(Id(1)).unwrap().visit.held.to_vec();
+                held[k] = number;
+                held
+            });
+            world.tried(Tried { began: held.clone(), most: held.clone(), held, came: vec![START, STATUES], landed: [(k, landed)].into(), ..Tried::default() });
         };
-        walks(8, &mut world);
+        walks(8, 8, &mut world);
+        walks(7, 8, &mut world); // nothing shows that she won it
         let [before, behind] = prices(&world);
         assert!(before > behind, "all had won it by the time they came there");
-        walks(0, &mut world);
-        walks(0, &mut world);
+        (0..3).for_each(|_| walks(0, 0, &mut world));
         let [before, behind] = prices(&world);
         assert_eq!(before, behind);
+    }
+
+    /// The barrier takes 16 and the fight 27, and shots lie only between them.
+    #[test]
+    fn who_has_enough_only_until_the_barrier_took_its_part_fetches_behind_it() {
+        let mut world = world_with_a_barrier_and_shots(1, &[([0, 0, 26], START, 0), ([0, 0, 27], START, 0), ([0, 0, 43], START, 0), ([0, 0, 200], HER_ROOM, 0)]);
+        (0..500).for_each(|_| world.roads.ended(crate::roads::Stand { room: 1, before: None }, &nothing(), &[To::Won(2, 255)]));
+        let going = who_goes(&world.for_who_goes());
+        let stands = [1, 2, 3].map(|id| going[0].stand_of(&world, Id(id)).unwrap().1);
+        let [fetch, fight] = [Some((2, 255)), Some((3, 4))];
+        assert_eq!(stands.map(|one| one.1), [fetch, fetch, fight]);
+        assert!(stands.map(|one| one.0).is_sorted_by(|less, more| less >= more), "{:?}", stands.map(|one| one.0));
     }
 
     #[test]
@@ -1578,7 +1599,7 @@ mod tests {
         let memory = [1, 2, 2, 0, 3];
         let told = |hoard: &Hoard| {
             let saver = saver(STATUES, hoard.held(&memory));
-            (Means::of(&asks, hoard, &saver), asks.begins(&far, 1, hoard, &saver).map(|(_, lacks)| lacks))
+            (Means::of(&asks, hoard, &saver), asks.begins(&far, 1, hoard, &saver, &Hers { much: &|byte| hoard.of_byte(&saver.visit.held, byte), ..Hers::default() }).map(|(_, lacks)| lacks))
         };
         let Hoard(entries) = world.archive.hoard.clone();
         let before = told(&Hoard(entries.clone()));

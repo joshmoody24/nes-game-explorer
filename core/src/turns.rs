@@ -49,7 +49,7 @@ impl Means {
         let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| !item.is_held(hoard, held)).copied().collect();
         let levels = |(byte, most): (usize, u8)| (level(hoard.of_byte(held, byte)), level(most));
         let the_most = asks.amounts.iter().map(|&byte| (byte, asks.most.get(&byte).copied().unwrap_or(0)));
-        let used_up = asks.all_fights().flat_map(|fight| fight.needs(&asks.most)).filter_map(|need| Some((need.wins()?.0, need.least())));
+        let used_up = asks.fights.iter().flat_map(|fight| fight.needs(&asks.most)).filter_map(|need| Some((need.wins()?.0, need.least())));
         let each = the_most.chain(used_up).map(|one| halvings(std::iter::once(levels(one))));
         let all = asks.is_use_unknown().then(|| halvings(asks.most.iter().map(|(&byte, &most)| levels((byte, most)))));
         let halvings = each.chain(all).max().unwrap_or(0);
