@@ -223,6 +223,11 @@ impl Tally {
         self.differed.iter().map(|differed| !differed).collect()
     }
 
+    /// Whether some save that the run kept had any of it, or she began with it
+    pub fn was_held(&self, (byte, bits): Win) -> bool {
+        (self.origin[byte] | self.differed[byte]) & bits != 0
+    }
+
     fn is_in(&self, rooms: usize, byte: usize) -> bool {
         self.away.values().filter(|away| away[byte]).take(rooms).count() == rooms
     }
@@ -498,6 +503,13 @@ mod tests {
         (0..100_000u32).for_each(|step| tally.count(&[9], &[match step % 2000 { 0 => 8, k if k % 200 == 1 => 12, _ => 9 }], Some([i64::from(step % 2), 0])));
         assert_eq!(kinds(&tally, vec![(0, 128, 128)], &[]), BTreeSet::from([Kind::Item]));
         assert_eq!(kinds(&tally, vec![(0, 128, 128)], &[0]), BTreeSet::from([Kind::Proven]));
+    }
+
+    #[test]
+    fn what_she_began_with_was_held_as_what_a_save_had() {
+        let mut tally = Tally::new(vec![1, 0, 1], &[]);
+        tally.see(&[0, 4, 1]);
+        assert_eq!([(0, 1), (0, 2), (1, 4), (1, 1), (2, 1)].map(|win| tally.was_held(win)), [true, false, true, false, true]);
     }
 
     #[test]

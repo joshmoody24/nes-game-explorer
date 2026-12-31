@@ -182,10 +182,19 @@ pub fn last_reached(world: &World, where_numbers_win: impl IntoIterator<Item = P
     dreamt.chain(where_numbers_win).filter_map(|room| Some((*world.rooms.get(&room)?, room))).max().map(|(_, room)| room)
 }
 
-/// The rooms that something is wished for in: those of which dreams surely showed what coming there takes, and nobody stood there. While there is none, the last that somebody
+/// Whether somebody could go as any of the dreams that came there did. What nobody ever held, a dream won on its way by moving a number on: if no number there is known to win
+/// any of what it took, that was luck. Any, though somebody holds that already, for a true win leaves this and that beside what is known of it.
+fn can_be_reached(world: &World, end: Point) -> bool {
+    let was_held = |thing: &Thing| world.tally.was_held((thing.byte, thing.bits));
+    let wins_there = |room, took: &[Thing]| world.pushed.iter().any(|one| one.room == room && one.wins().any(|won| took.contains(&won)));
+    world.dreams.iter().filter_map(|dream| Some((dream.room, &world.came_to(end, dream)?.took))).any(|(from, took)| took.iter().all(was_held) || wins_there(from, took))
+}
+
+/// The rooms that something is wished for in: those of which dreams surely showed what coming there takes, and nobody stood there, though somebody could. While there is none, the last that somebody
 /// reached: what is behind that, nobody knows yet, and whoever comes there fuller may do what she couldn't.
 pub fn rooms_wanted(world: &World) -> Ends {
     let (reached, open): (Ends, Ends) = ends_of(world).into_iter().filter(|(_, dreamt)| dreamt.is_sure()).partition(|(room, _)| world.rooms.contains_key(room));
+    let open: Ends = open.into_iter().filter(|(room, _)| can_be_reached(world, *room)).collect();
     if !open.is_empty() {
         return open;
     }
@@ -484,7 +493,7 @@ mod tests {
     use crate::archive::{Archive, Entrance};
     use crate::choice::Choice;
     use crate::lend::End;
-    use crate::counts::Entry;
+    use crate::counts::{Entry, Tally};
     use crate::dice::Dice;
     use crate::dreams::{Pushed, Dream, Found, Move};
     use crate::keep::Visit;
@@ -517,6 +526,8 @@ mod tests {
         let entry = |byte, mask, kind| Entry { byte, mask, kind };
         let hoard = vec![entry(0, 1, Kind::Item), entry(0, 128, Kind::Item), entry(1, 2, Kind::Proven), entry(2, 255, Kind::Proven)];
         world.archive.rehoard(Hoard(hoard), Vec::new());
+        world.tally = Tally::new(vec![0; 10], &[]);
+        world.tally.see(&[255, 255, 255, 0, 0, 0, 0, 0, 0, 0]);
         world.pushed = vec![Pushed { room: HIS_ROOM, number: crate::dreams::Move::down(9), leaves: vec![(0, 1, 1)], signs: Vec::new(), at: None }, Pushed { room: HER_ROOM, number: crate::dreams::Move::down(9), leaves: vec![(1, 2, 2)], signs: Vec::new(), at: None }];
         world.rooms = FxHashMap::from_iter([(START, 0), (STATUES, 1), (HIS_ROOM, 2), (HER_ROOM, 3)]);
         world.roads.things = all();
@@ -542,6 +553,24 @@ mod tests {
         dream(&mut world, &[HIS], 3);
         assert_eq!(ends_wanted(&world).count(), 1);
         assert_eq!(world.dreams.iter().filter(|dream| world.came_to(BEHIND, dream).is_some()).count(), 3);
+    }
+
+    #[test]
+    fn a_room_dreamt_of_is_no_goal_while_nobody_can_win_what_the_dreams_won_on_the_way() {
+        let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 0)]);
+        let goals = |world: &World| ends_wanted(world).map(|(end, _)| end).collect::<Vec<_>>();
+        assert_eq!(goals(&world), [BEHIND], "nobody has won it, but the number is known to win it");
+        let won = world.pushed.pop().unwrap();
+        assert!(goals(&world).is_empty(), "that was luck");
+        world.dreams[0].ends[0].took = vec![HIS];
+        assert_eq!(goals(&world), [BEHIND], "one shows a way, whatever the others took");
+        world.dreams.iter_mut().for_each(|dream| dream.ends[0].took = vec![HIS, Thing { byte: 3, bits: 4, least: 4 }]);
+        assert!(goals(&world).is_empty(), "what a number in another room wins doesn't help here");
+        world.pushed.push(Pushed { leaves: vec![(0, 1, 1)], ..won });
+        assert_eq!(goals(&world), [BEHIND], "the number came to be known again, and a win may leave more than is known of it");
+        world.pushed.pop();
+        world.tally.see(&[0, 0, 0, 4, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(goals(&world), [BEHIND], "somebody held it");
     }
 
     #[test]
@@ -1428,7 +1457,7 @@ mod tests {
     fn what_was_won_on_the_way_and_nobody_can_be_seen_to_hold_isnt_asked_for() {
         let mut world = world(&[[1, 0, 1]]);
         let (amount, unseen) = (Thing { byte: 2, bits: 255, least: 1 }, Thing { byte: 5, bits: 4, least: 4 });
-        world.pushed[0].leaves.push((5, 4, 4));
+        world.tally.see(&[0, 0, 0, 0, 0, 4, 0, 0, 0, 0]);
         dream(&mut world, &[HIS, unseen, amount], 3);
         let takes = |world: &World| ends_wanted(world).map(|(_, dreamt)| dreamt.takes()).collect::<Vec<_>>();
         assert_eq!(takes(&world), [[HIS, amount]]);

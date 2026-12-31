@@ -68,7 +68,8 @@ impl Evidence {
     pub fn add(&mut self, byte: usize, answers: &[Odds], by_room: ByRoom, made: u64) {
         let judged = self.0.entry(byte).or_insert(Judged { odds: [0; QUESTIONS], asked_at: 0, by_room: Vec::new(), is_where: false });
         judged.odds = std::array::from_fn(|k| (judged.odds[k] + answers.iter().map(|odds| odds[k]).sum::<i64>()).clamp(-MOST, MOST));
-        if made >= 2 * judged.asked_at { // or most savers are the same as then
+        // Else most savers are the same as then; how long ago that was, a file that asks anew doesn't say.
+        if judged.by_room.is_empty() || judged.asked_at > 0 && made >= 2 * judged.asked_at {
             let before: FxHashMap<Point, Option<u8>> = std::mem::take(&mut judged.by_room).into_iter().collect();
             let same: Vec<bool> = by_room.iter().filter_map(|(room, number)| Some(number.is_some() && before.get(room)? == number)).collect();
             judged.by_room = by_room.into_iter().map(|(room, number)| (room, number.or(before.get(&room).copied().flatten()))).collect();
@@ -198,25 +199,25 @@ fn falls(console: &mut Console, bytes: &[usize], mut state: Vec<u8>, presses: &[
     Ok(found)
 }
 
-/// Which switch alone takes some of it away: with one more held, one more is left. A shot's own place is only set anew.
+/// Which switch alone spends it.
 fn spends(console: &mut Console, byte: usize, moment: &Moment) -> Result<[bool; SWITCHES.len()]> {
-    let mut takes = Vec::new();
-    for &press in PRESSES.iter().filter(|&&press| press & TURBO == 0) {
-        let mut left = |held: u8| -> Result<u8> {
-            let mut state = moment.state.clone();
-            state[console.offset(byte)] = held;
-            console.load(&state)?;
-            console.hold(press, FRAMES_PER_STEP);
-            Ok(console.byte(&console.now()?, byte))
-        };
-        let still = left(moment.held)?;
-        takes.push((press, still < moment.held && left(moment.held.saturating_add(1))? > still));
-    }
-    let alone = |switch: u16| {
-        let pressed = takes.iter().filter(|(press, _)| press & switch != 0);
-        2 * pressed.clone().filter(|(_, takes)| *takes).count() >= pressed.count().max(1) && !takes.iter().any(|(press, takes)| press & switch == 0 && *takes)
+    let mut left = |press: u16, held: u8| -> Result<u8> {
+        let mut state = moment.state.clone();
+        state[console.offset(byte)] = held;
+        console.load(&state)?;
+        console.hold(press, FRAMES_PER_STEP);
+        Ok(console.byte(&console.now()?, byte))
     };
-    Ok(SWITCHES.map(alone))
+    let presses = PRESSES.iter().filter(|&&press| press & TURBO == 0);
+    let all = presses.map(|&press| Ok((press, [left(press, moment.held)?, left(press, moment.held.saturating_add(1))?]))).collect::<Result<Vec<_>>>()?;
+    Ok(SWITCHES.map(|switch| spends_alone(switch, moment.held, &all)))
+}
+
+/// left: of what she held and of one more, by press. Without the switch it never falls; with it one more is left of one more: a shot's own place is only set anew.
+fn spends_alone(switch: u16, held: u8, left: &[(u16, [u8; 2])]) -> bool {
+    let (with, without): (Vec<_>, Vec<_>) = left.iter().partition(|(press, _)| press & switch != 0);
+    let takes = with.iter().filter(|(_, [of_it, of_more])| *of_it < held && of_more > of_it).count();
+    2 * takes >= with.len().max(1) && without.iter().all(|(_, [of_it, _])| *of_it >= held)
 }
 
 fn answer(player: &mut Player, whereabouts: &Whereabouts, byte: usize, (least, most): (u8, u8), moment: &Moment, seed: i64) -> Result<Odds> {
@@ -347,5 +348,19 @@ mod tests {
         };
         assert_eq!(spent_by(shots), [B]);
         assert_eq!(spent_by(shot_x), []);
+    }
+
+    #[test]
+    fn what_other_presses_lower_too_is_not_spent_by_the_one_that_leaves_more_of_more() {
+        let spent_by_start = |others: [u8; 2]| spends_alone(START, 1, &[(START, [0, 1]), (B, others), (0, others)]);
+        assert_eq!([[1, 2], [0, 0]].map(spent_by_start), [true, false]);
+    }
+
+    #[test]
+    fn a_file_that_asks_anew_does_not_take_most_savers_being_the_same_for_a_room_number() {
+        let rooms: ByRoom = (0..4).map(|k| ([k, 0], Some(k as u8))).collect();
+        let mut from_before = Evidence([(1, Judged { odds: [SURE; QUESTIONS], asked_at: 0, by_room: rooms.clone(), is_where: false })].into());
+        let where_at = |evidence: &mut Evidence, made| { evidence.add(1, &[], rooms.clone(), made); evidence.says_where(1) };
+        assert_eq!([30, 59, 118].map(|made| where_at(&mut from_before, made)), [false, false, true]);
     }
 }
