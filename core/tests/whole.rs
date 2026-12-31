@@ -18,6 +18,7 @@ use explorer_core::diary::{self, Diary, Entry};
 use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, names, Asked, Pushed, Dream, Learned, Leaves, Mark, Move, Origin};
 use explorer_core::file::{self, Stored};
+use explorer_core::fights;
 use explorer_core::game::{buttons as buttons_of, enter, PRESSES};
 use explorer_core::goals::Aim;
 use explorer_core::hands::{Hands, Lesson};
@@ -26,7 +27,7 @@ use explorer_core::lines::{Id, Leg, Lines};
 use explorer_core::listening::{beaten_at_end, listens, start_leads_on, WaitsEnd};
 use explorer_core::packed::{Packed, Packer};
 use explorer_core::place::{Camera, Place, Point};
-use explorer_core::play::{explore, Learned as Listed, Start as From, FRAMES_PER_STEP};
+use explorer_core::play::{explore, By, How, Learned as Listed, Start as From, FRAMES_PER_STEP};
 use explorer_core::player::{find, Whereabouts};
 use explorer_core::pool;
 use explorer_core::run::{self, begin, go_on, read, Limits};
@@ -518,7 +519,7 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
     let listed = Listed { hoard, pushed: world.pushed.clone() };
     let (mut other_rooms, mut came_from_another, mut wins, mut nowhere) = (0, 0, 0, 0);
     for (_, save) in world.archive.saves() {
-        let from = From { place: save.place, position: save.position, before: save.before, length: save.visit.length, state: packer.unpack(&save.state).unwrap(), hands: None, way: Vec::new() };
+        let from = From { place: save.place, position: save.position, before: save.before, length: save.visit.length, state: packer.unpack(&save.state).unwrap(), by: By::Random, way: Vec::new() };
         let segment = explore(&mut console, &began.whereabouts, &mut waits_end, &listed, &from, &mut dice).unwrap();
         assert!(segment.finds.iter().filter_map(|(place, _)| place.room()).all(|room| segment.tried.came.contains(&room)));
         assert_eq!(segment.tried.came.first().copied(), save.place.room());
@@ -590,7 +591,7 @@ fn a_try_that_goes_over_a_game_over_tells_what_that_undid() {
     let bags = |rom: &str| -> BTreeSet<u8> {
         let mut console = game_of(rom).console().unwrap();
         let [dying, ..] = great_moments(&mut console).map(|state| poked(&console, &state, &[(ENERGY, 0)]));
-        let start = From { place: Place::Scroll { room: [2, 2], cell: [0, 0], pushed: None }, position: [512, 480], before: None, length: 0, state: dying, hands: None, way: Vec::new() };
+        let start = From { place: Place::Scroll { room: [2, 2], cell: [0, 0], pushed: None }, position: [512, 480], before: None, length: 0, state: dying, by: By::Random, way: Vec::new() };
         let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
         let tries = (0..200).map(|_| explore(&mut console, &whereabouts(), &mut waits_end, &Default::default(), &start, &mut dice).unwrap());
         let told = tries.filter_map(|segment| segment.tried.memories).filter(|memories| memories.after[ENERGY] > 0);
@@ -653,7 +654,7 @@ fn in_a_room_that_never_taught_her_hands_come_to_more_places_than_random_presses
     std::fs::remove_file(path).unwrap();
     let (mut console, mut packer, mut waits_end, mut dice) = (game().console().unwrap(), Packer::new(&began.first).unwrap(), WaitsEnd::default(), Dice::new(&[1]));
     let mut goes = |save: &Save, hands: Option<Arc<Hands>>| {
-        let from = From { place: save.place, position: save.position, before: save.before, length: save.visit.length, state: packer.unpack(&save.state).unwrap(), hands, way: Vec::new() };
+        let from = From { place: save.place, position: save.position, before: save.before, length: save.visit.length, state: packer.unpack(&save.state).unwrap(), by: hands.map_or(By::Random, By::Hands), way: Vec::new() };
         explore(&mut console, &began.whereabouts, &mut waits_end, &Default::default(), &from, &mut dice).unwrap()
     };
     let mut rooms: BTreeMap<Point, Vec<&Save>> = BTreeMap::new();
@@ -683,7 +684,7 @@ fn half_the_tries_hold_one_button_and_the_others_change_theirs() {
     let mut console = game().console().unwrap();
     let state = enter(&mut console).unwrap();
     let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
-    let start = From { place: Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None }, position: [0, 0], before: None, length: 0, state, hands: None, way: Vec::new() };
+    let start = From { place: Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None }, position: [0, 0], before: None, length: 0, state, by: By::Random, way: Vec::new() };
     let start_button = PRESSES.len() - 1;
     let drawn: Vec<usize> = (0..60).map(|_| {
         let tried = explore(&mut console, &whereabouts(), &mut waits_end, &Default::default(), &start, &mut dice).unwrap();
@@ -693,18 +694,57 @@ fn half_the_tries_hold_one_button_and_the_others_change_theirs() {
     assert!((25..45).contains(&held), "{drawn:?}");
 }
 
+fn before_him(console: &mut Console) -> Vec<u8> {
+    almost_home().into_iter().find(|&(buttons, frames)| {
+        console.hold(buttons, frames);
+        let state = console.now().unwrap();
+        console.byte(&state, ROOM) == 1 && console.byte(&state, HEALTH) == 5
+    }).unwrap();
+    console.hold(0, 72); // the room scrolls in: till it stands, nobody can count where she is
+    console.now().unwrap()
+}
+
+/// In the room below stands one with less health, and it is there before she is.
+#[test]
+fn who_walks_out_of_his_room_has_not_wounded_him() {
+    const HIS_ROOM: Point = [1, 0];
+    let mut console = game().console().unwrap();
+    let before_him = before_him(&mut console);
+    let him = Pushed { room: HIS_ROOM, number: Move::down(HEALTH), leaves: vec![(DEAD, 1, 1)], signs: Vec::new(), at: Some(0) };
+    let listed = Listed { hoard: Hoard(vec![fights::line(&him).unwrap().0]), pushed: vec![him] };
+    let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: None }, position: [256, 0], before: None, length: 0, state: before_him.clone(), by: By::Random, way: Vec::new() };
+    let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
+    let (mut wounds, mut left) = (0, 0);
+    for _ in 0..1_000 {
+        let segment = explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice).unwrap();
+        console.load(&before_him).unwrap();
+        let lives: Vec<Option<u8>> = segment.presses.iter().map(|&press| {
+            console.hold(buttons_of(press), FRAMES_PER_STEP);
+            let now = console.now().unwrap();
+            (console.byte(&now, ROOM) == 1).then(|| console.byte(&now, HEALTH))
+        }).collect();
+        let least = |lives: &[Option<u8>]| lives.iter().flatten().min().copied().unwrap();
+        left += usize::from(segment.tried.came.len() > 1);
+        if let Some(held) = segment.tried.landed.get(&0) {
+            wounds += 1;
+            assert!(!held[0] >= least(&lives), "to {} by what the try tells, {} at least while she was there", !held[0], least(&lives));
+        } else {
+            assert_eq!(least(&lives[..lives.len() - 1]), 5, "wounded before the last step, and the try doesn't tell");
+        }
+    }
+    println!("of 1000 tries {wounds} wounded him, {left} came to another room");
+    assert!(wounds > 0 && left > 100);
+}
+
 /// In Metroid a false one, named 12M frames before Kraid's, hid his from everybody.
 #[test]
 fn a_false_number_named_first_does_not_hide_the_true_one() {
     const HIS_ROOM: Point = [1, 0];
     let mut console = game().console().unwrap();
-    let before_him = almost_home().into_iter().find_map(|(buttons, frames)| {
-        console.hold(buttons, frames);
-        Some(console.now().unwrap()).filter(|state| console.byte(state, ROOM) == 1 && console.byte(state, HEALTH) == 5)
-    }).unwrap();
+    let before_him = before_him(&mut console);
     let named = |number, sign| Pushed { room: HIS_ROOM, number, leaves: vec![sign], signs: vec![sign], at: None };
     let listed = Listed { pushed: vec![named(Move::down(X), (BOOTS, 128, 128)), named(Move::down(HEALTH), (778, 1, 1))], ..Default::default() };
-    let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: Some((Move::down(X), 1)) }, position: [256, 0], before: None, length: 0, state: before_him, hands: None, way: Vec::new() };
+    let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: Some((Move::down(X), 1)) }, position: [256, 0], before: None, length: 0, state: before_him, by: By::Random, way: Vec::new() };
     let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
     let shown: Vec<BTreeSet<usize>> = (0..60).map(|_| {
         let segment = explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice).unwrap();
@@ -718,6 +758,46 @@ fn a_false_number_named_first_does_not_hide_the_true_one() {
     assert!(shown.iter().all(|bytes| bytes.len() <= 1), "a try goes by one: {shown:?}");
     let tries = |byte: usize| shown.iter().filter(|bytes| bytes.contains(&byte)).count();
     assert!(tries(X) >= 20 && tries(HEALTH) >= 20, "by dice: {shown:?}");
+}
+
+/// What the tries that begin before somebody with five lives press when they wound him, tries learn from there; those that learned it teach nobody.
+#[test]
+fn presses_that_wounded_him_wound_him_oftener_and_only_random_ones_are_remembered() {
+    const HIS_ROOM: Point = [1, 0];
+    let mut console = game().console().unwrap();
+    let before_him = before_him(&mut console);
+    let mut world = World::new(console.whole_memory(&before_him), &[], 9);
+    world.pushed = vec![Pushed { room: HIS_ROOM, number: Move::down(HEALTH), leaves: vec![(DEAD, 1, 1)], signs: Vec::new(), at: Some(0) }];
+    world.archive.rehoard(Hoard(vec![fights::line(&world.pushed[0]).unwrap().0]), Vec::new());
+    let listed = Listed { hoard: world.archive.hoard.clone(), pushed: world.pushed.clone() };
+    let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
+    let mut tries = |by: By| {
+        let place = Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: None };
+        let start = From { place, position: [256, 0], before: None, length: 0, state: before_him.clone(), by, way: Vec::new() };
+        explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice).unwrap()
+    };
+    let learned = |world: &World| fights::known(world, HIS_ROOM, &[0]).next().map(|(_, presses)| presses.iter().copied().collect::<Vec<_>>());
+    let known = (0..5_000).find_map(|_| {
+        world.tried(tries(By::Random).tried);
+        learned(&world)
+    }).expect("by then enough of them wounded him");
+    let mut wounds = |by: &dyn Fn() -> By| (0..400).map(|_| tries(by())).filter(|segment| !segment.tried.landed.is_empty()).collect::<Vec<_>>();
+    let (random, learned) = (wounds(&|| By::Random), wounds(&|| By::Known(known.clone())));
+    println!("of 400 tries at random {} wounded him, by {known:?} {}", random.len(), learned.len());
+    assert!(!random.is_empty() && 2 * learned.len() > 3 * random.len());
+    assert!(learned.iter().all(|segment| segment.tried.landed_by.is_empty()));
+    for segment in &random {
+        console.load(&before_him).unwrap();
+        let lives: Vec<u8> = segment.presses.iter().map(|&press| {
+            console.hold(buttons_of(press), FRAMES_PER_STEP);
+            let now = console.now().unwrap();
+            if console.byte(&now, ROOM) == console.byte(&before_him, ROOM) { console.byte(&now, HEALTH) } else { u8::MAX }
+        }).collect();
+        let wounded_at = lives.iter().position(|left| left == lives.iter().min().unwrap()).unwrap();
+        let steps = |press: u8| segment.presses[..=wounded_at].iter().filter(|its| **its == press).count();
+        let by: Vec<u8> = segment.tried.landed_by.values().copied().collect();
+        assert_eq!(by.iter().map(|&press| steps(press)).collect::<Vec<_>>(), [(0..PRESSES.len() as u8 - 1).map(steps).max().unwrap()], "until the last wound {by:?} was held longest");
+    }
 }
 
 #[test]
@@ -917,7 +997,7 @@ fn a_saves_presses_from_the_start_give_its_state() {
 fn one_thread_and_one_seed_play_the_same_also_after_a_restart_with_hands_learned_before_and_after() {
     let (path, limits) = (new_run("same"), limits(3_000_000, 1));
     let (played, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
-    let by_hands: Vec<u64> = diary::read(&path).unwrap().map(Result::unwrap).filter(|(_, entry)| matches!(entry, Entry::Tried { by_hands: true, .. })).map(|(frames, _)| frames).collect();
+    let by_hands: Vec<u64> = diary::read(&path).unwrap().map(Result::unwrap).filter(|(_, entry)| matches!(entry, Entry::Tried { how: How::Hands, .. })).map(|(frames, _)| frames).collect();
     let is_between = |file: &&Vec<u8>| {
         std::fs::write(&path, file).unwrap();
         let written = Stored::read(&path).unwrap().world.frames;
@@ -929,13 +1009,14 @@ fn one_thread_and_one_seed_play_the_same_also_after_a_restart_with_hands_learned
 }
 
 #[test]
-fn half_of_the_tries_go_by_hands_and_come_to_the_next_room_on_their_way_oftener() {
+fn as_many_tries_go_by_hands_as_at_random_and_come_to_the_next_room_on_their_way_oftener() {
     let (path, _) = new_run_with_an_end("by-hands");
     go_on(&path, &game(), &Limits { chunk: u64::MAX, ..limits(6_000_000, 4) }).unwrap();
-    let mut told = diary::read(&path).unwrap().map(Result::unwrap).filter_map(|(_, entry)| if let Entry::Tried { aim, by_hands, came, .. } = entry { Some((aim, by_hands, came)) } else { None });
-    let _before_she_has_hands = told.find(|(_, by_hands, _)| *by_hands);
+    let mut told = diary::read(&path).unwrap().map(Result::unwrap).filter_map(|(_, entry)| if let Entry::Tried { aim, how, came, .. } = entry { Some((aim, how, came)) } else { None }).filter(|(_, how, _)| *how != How::Known);
+    let _before_she_has_hands = told.find(|(_, how, _)| *how == How::Hands);
     let (mut free, mut sent) = ([0; 2], [[0; 2]; 2]);
-    for (aim, by_hands, came) in told {
+    for (aim, how, came) in told {
+        let by_hands = how == How::Hands;
         match aim {
             None => free[usize::from(by_hands)] += 1,
             Some(Aim { next: Some(next), .. }) => sent[usize::from(by_hands)][usize::from(came.contains(&next))] += 1,

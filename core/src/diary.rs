@@ -14,6 +14,7 @@ use crate::file;
 use crate::goals::Aim;
 use crate::lines::{Id, Leg, Lines};
 use crate::place::{Place, Point};
+use crate::play::How;
 
 /// Raised when an Entry changes. Some diaries of format 7 are from branches of Dec 30: `halvings` is another number there (FINDINGS, "Few groups, the nearest first").
 const FORMAT: u64 = 11;
@@ -22,7 +23,7 @@ const LEVEL: i32 = 9; // of zstd
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Entry {
     /// came: as in play.rs's Tried. presses: those that led to its saves
-    Tried { start: Id, aim: Option<Aim>, by_hands: bool, frames: u64, came: Vec<Point>, presses: Vec<u8>, saves: Vec<Made> },
+    Tried { start: Id, aim: Option<Aim>, how: How, frames: u64, came: Vec<Point>, presses: Vec<u8>, saves: Vec<Made> },
     Dreamt(Vec<Dream>),
 }
 
@@ -245,7 +246,7 @@ mod tests {
         let there = Place::Scroll { room: [1, 2], cell: [3, 4], pushed: Some((numbers[1], 5)) };
         let saves = [(1, there), (3, Place::Beaten)].map(|(id, place)| Made { id: Id(id), place, steps: 1 }).to_vec();
         let aim = Some(Aim { end: [7, 8], next: Some([6, 8]), first: Some((300, 2)), price: 400, halvings: 5, fills_up: true });
-        [Entry::Dreamt(vec![dream]), Entry::Tried { start: Id(9), aim, by_hands: true, frames: 7, came: vec![[1, 2]], presses: vec![255], saves }]
+        [Entry::Dreamt(vec![dream]), Entry::Tried { start: Id(9), aim, how: How::Hands, frames: 7, came: vec![[1, 2]], presses: vec![255], saves }]
     }
 
     #[test]
@@ -253,6 +254,11 @@ mod tests {
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &postcard::to_stdvec(&entries()).unwrap());
         assert_eq!(std::hash::Hasher::finish(&sum) as u32, 264543207, "what a diary holds changed, and it is read by position, whatever a field's default: raise FORMAT, and then put this number here");
+    }
+
+    #[test]
+    fn how_a_try_went_reads_as_whether_hands_played_it_did() {
+        assert_eq!(postcard::to_stdvec(&[How::Random, How::Hands]).unwrap(), postcard::to_stdvec(&[false, true]).unwrap());
     }
 
     /// A block that tells of the frame before this many.

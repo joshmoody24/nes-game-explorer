@@ -197,6 +197,13 @@ pub fn to_ask(rooms: &[Point], before: &[Dream], door: impl Fn(&Dream, &End) -> 
     due
 }
 
+/// How often to ask a room at once that doesn't wait: as often as it ever was, as far as its dreams take no more frames than the tries begun there did.
+pub fn as_often_again(room: Point, before: &[Dream], played_there: u64) -> usize {
+    let (times, dreamt) = before.iter().filter(|dream| dream.room == room).fold((0, 0), |(times, dreamt), dream| (times + 1, dreamt + dream.frames));
+    let may_take = dreamt.min(played_there.saturating_sub(dreamt));
+    (times * may_take).checked_div(dreamt).unwrap_or(0) as usize
+}
+
 /// One room asked once, on one console.
 pub fn ask(console: &mut Console, whereabouts: &Whereabouts, learned: Learned, asked: &Asked) -> Dream {
     let mut lender = Lender::new(Dreamer::new(console, whereabouts, learned.still()), learned.never_changed.to_vec(), learned.rooms, learned.things);
@@ -256,6 +263,7 @@ impl Watched {
     }
 
     /// Of each byte the steps that moved it up, and those that moved it down. Not while another room comes in: that moves everything.
+    // TODO by Jan 15, 2027: it does while the view still slides out of this one (play.rs, Landed), so what the next room holds can pass for a number of this
     fn moved(&self, console: &Console) -> BTreeMap<Move, Vec<usize>> {
         let mut moved: BTreeMap<Move, Vec<usize>> = BTreeMap::new();
         for (step, pair) in self.moments.windows(2).enumerate().filter(|(_, pair)| pair.iter().all(|moment| moment.here)) {
