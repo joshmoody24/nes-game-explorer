@@ -117,10 +117,10 @@ impl World {
     pub fn judged(&mut self, evidence: Evidence, anew: Option<(Hoard, Vec<Arc<[u8]>>)>) {
         self.evidence = evidence;
         self.learned_at = self.frames;
-        self.learn_pushed(); // by the tally of now, as who reads the file does
         if let Some((hoard, held)) = anew {
             self.archive.rehoard(hoard, held);
         }
+        self.learn_pushed(); // by the tally of now, as who reads the file does
         self.roads.things.extend(self.archive.hoard.supplies().map(|byte| (byte, 255))); // a fight may use up what no dream took
     }
 
@@ -131,9 +131,9 @@ impl World {
         self.roads.things.extend(goals::taken(&dreams)); // from here on tries say how much they held of it
         self.dreams.extend(dreams);
         self.learn_pushed();
-        self.archive.forget_pushed(&self.pushed);
     }
 
+    /// Which numbers win something, by all that is known; and no save keeps a place by one that no longer does.
     pub fn learn_pushed(&mut self) {
         let mut may_count: BTreeSet<usize> = self.dreams.iter().flat_map(|dream| &dream.found).map(|found| found.number.byte).collect();
         may_count.retain(|&byte| !self.tally.is_clock(byte)); // its places would be as many as it has values
@@ -146,6 +146,7 @@ impl World {
         let perhaps = ends.into_iter().flat_map(|end| ever_won(&self.dreams, end));
         let is_new = |one: &Pushed| may_count(one.number) && !self.pushed.iter().any(|sure| (sure.room, sure.number) == (one.room, one.number));
         self.pushed.extend(perhaps.filter(is_new).collect::<Vec<_>>());
+        self.archive.forget_pushed(&self.pushed);
     }
 
     /// By all that is known, and evidence.
@@ -542,6 +543,23 @@ mod tests {
         assert_eq!(split(&world), 3);
         world.dreamt(vec![asked(0, 9999)]);
         assert_eq!((world.pushed.len(), split(&world), world.archive.saves().count()), (0, 0, 3));
+    }
+
+    #[test]
+    fn once_tries_show_that_a_number_is_no_fight_nobody_keeps_a_place_by_it_though_nobody_dreams() {
+        let number = Move::down(0);
+        let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None };
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        world.dreamt(vec![Dream { found: vec![found], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }]);
+        find(&mut world, 1, Id(0), Place::Scroll { room: [0, 0], cell: [0, 0], pushed: Some((number, 9)) }, vec![9, 0, 0, 0]);
+        let told = |world: &World| [world.pushed.len(), world.archive.split_by_numbers(), world.archive.len()];
+        assert_eq!(told(&world), [1, 1, 1]);
+        for _ in 0..40 {
+            let came_up_with_her = Memories { before: vec![13, 0, 0, 0], after: vec![14, 0, 0, 0], room: Some([0, 0]), screens: [0, 1] };
+            world.tried(Tried { memories: Some(came_up_with_her), ..Tried::default() });
+        }
+        world.judged(world.evidence.clone(), None);
+        assert_eq!(told(&world), [0, 0, 1]);
     }
 
     #[test]

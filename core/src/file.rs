@@ -33,21 +33,29 @@ pub struct Began {
     pub first: Vec<u8>,
 }
 
-/// A run as its file has it.
-#[derive(Debug, Deserialize)]
+/// A run as it was read from its file.
+#[derive(Debug)]
 pub struct Stored {
     pub began: Began,
     /// Its saves have no states yet: played gives them
     pub world: World,
-    /// Of each state that played must come to, in the order of World::states
-    sums: Vec<u32>,
+    /// Of each state that played must come to
+    sums: FxHashMap<Id, u32>,
 }
 
-/// Stored, as it is written
 #[derive(Serialize)]
 struct Writing<'a> {
     began: &'a Began,
     world: &'a World,
+    /// In the order of World::states
+    sums: Vec<u32>,
+}
+
+/// Writing, as it is read
+#[derive(Deserialize)]
+struct Written {
+    began: Began,
+    world: World,
     sums: Vec<u32>,
 }
 
@@ -64,11 +72,13 @@ impl Stored {
             the file's FORMAT (some other number: from before Dec 27, 2026, when a run was a log)"
         );
         let mut reader = rmp_serde::Deserializer::new(BufReader::new(zstd::Decoder::new(file)?));
-        let mut stored = Stored::deserialize(&mut reader).context("the file is damaged")?;
+        let Written { began, mut world, sums } = Written::deserialize(&mut reader).context("the file is damaged")?;
         let left = reader.into_inner().read_to_end(&mut Vec::new()).context("the file is damaged")?;
         ensure!(left == 0, "the file is damaged: it goes on after its end");
-        stored.world.learn_pushed();
-        Ok(stored)
+        let sums = world.states().map(|(id, _)| id).zip(sums).collect();
+        world.archive.give_places();
+        world.learn_pushed();
+        Ok(Stored { began, world, sums })
     }
 
     /// The world as it was, its saves' states played again from their buttons and held to what they were; and which came out different and are gone.
@@ -79,7 +89,6 @@ impl Stored {
         self.world.lines = Arc::into_inner(lines).expect("what the threads were given is free once they told");
         let elsewhere = self.led_elsewhere(&states)?;
         let Stored { mut world, .. } = self;
-        world.archive.give_places();
         let gone = world.lose(&elsewhere);
         let living: Vec<Packed> = world.archive.saves().map(|(id, _)| states[&id].clone()).collect();
         let looks = pool.map(living, |player, state| Ok(sprite_look(&player.console.whole_memory(&player.packer.unpack(state)?))))?;
@@ -89,8 +98,7 @@ impl Stored {
 
     /// The saves whose state here isn't what the file was written with. If that is most of the living, it isn't the saves' fault.
     pub fn led_elsewhere(&self, states: &FxHashMap<Id, Packed>) -> Result<FxHashSet<Id>> {
-        let written = self.world.states().map(|(id, _)| id).zip(&self.sums);
-        let elsewhere: FxHashSet<Id> = written.filter(|(id, &sum)| states.get(id).is_some_and(|state| state.sum() != sum)).map(|(id, _)| id).collect();
+        let elsewhere: FxHashSet<Id> = self.sums.iter().filter(|(id, &sum)| states.get(id).is_some_and(|state| state.sum() != sum)).map(|(id, _)| *id).collect();
         let (all, gone) = (self.world.archive.len(), self.world.archive.saves().filter(|(id, _)| elsewhere.contains(id)).count());
         ensure!(2 * gone <= all, "the buttons of {gone} saves of {all} led somewhere else: is it this core and game?");
         Ok(elsewhere)
@@ -98,7 +106,7 @@ impl Stored {
 
     /// The sum of a living save's state.
     pub fn sum(&self, id: Id) -> Option<u32> {
-        self.world.states().zip(&self.sums).find(|((of, _), _)| *of == id).map(|(_, &sum)| sum)
+        self.sums.get(&id).copied()
     }
 }
 
@@ -286,6 +294,20 @@ mod tests {
         begin(&path, &began, &world).unwrap();
         let archive = Stored::read(&path).unwrap().world.archive;
         archive.saves().for_each(|one| drop(crate::choice::weights(&[one])));
+    }
+
+    #[test]
+    fn a_file_whose_saves_have_places_by_a_number_that_counts_no_more_is_read_without_them() {
+        let (began, mut world) = stored();
+        let sums: Vec<_> = world.archive.saves().map(|(id, save)| (id, save.state.sum())).collect();
+        world.dreams.clear();
+        assert!(world.archive.split_by_numbers() > 0);
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.run");
+        begin(&path, &began, &world).unwrap();
+        let read = Stored::read(&path).unwrap();
+        assert_eq!(read.world.archive.split_by_numbers(), 0);
+        assert!(sums.into_iter().all(|(id, sum)| read.sum(id) == Some(sum)));
     }
 
     #[test]
