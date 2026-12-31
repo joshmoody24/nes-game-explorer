@@ -160,7 +160,9 @@ struct Changes {
     /// Lost some bits, kept others and won none, and isn't as when the game began: Kraid's raised statue, 130, can become 128
     gave_way: u32,
     /// By as many as the picture came screens on, across and down
-    along: [u32; 2],
+    went_along: [u32; 2],
+    /// Not at all when the picture came on, or the other way
+    stayed_behind: [u32; 2],
 }
 
 impl Changes {
@@ -194,9 +196,6 @@ pub struct Tally {
     clocks: BTreeSet<usize>,
     changes: Vec<Changes>,
     steps: u32,
-    /// Tries whose picture ended in another column of screens than it began in, and in another row
-    #[serde(default)]
-    came_on: [u32; 2],
     /// Bits that some save the run kept had otherwise than the origin: one byte can hold several wins, and must go on counting after the first
     differed: Vec<u8>,
     /// For each room, the bytes that some try ended there with away from the origin's value
@@ -206,7 +205,7 @@ pub struct Tally {
 
 impl Tally {
     pub fn new(origin: Vec<u8>, clocks: &[usize]) -> Self {
-        Tally { clocks: clocks.iter().copied().collect(), changes: vec![Changes::default(); origin.len()], differed: vec![0; origin.len()], origin, steps: 0, came_on: [0; 2], away: FxHashMap::default() }
+        Tally { clocks: clocks.iter().copied().collect(), changes: vec![Changes::default(); origin.len()], differed: vec![0; origin.len()], origin, steps: 0, away: FxHashMap::default() }
     }
 
     pub fn count(&mut self, before: &[u8], now: &[u8], room: Option<Point>) {
@@ -228,16 +227,19 @@ impl Tally {
 
     /// A try whose picture ended so many screens further on, across and down.
     pub fn came_on(&mut self, before: &[u8], now: &[u8], screens: Point) {
-        for k in (0..2).filter(|&k| screens[k] != 0) {
-            self.came_on[k] += 1;
-            let went_along = |(was, is): (&u8, &u8)| is.wrapping_sub(*was) == screens[k] as u8;
-            self.changes.iter_mut().zip(before.iter().zip(now)).filter(|(_, bytes)| went_along(*bytes)).for_each(|(changes, _)| changes.along[k] += 1);
+        for (changes, (&was, &is)) in self.changes.iter_mut().zip(before.iter().zip(now)) {
+            let went = i64::from(is.wrapping_sub(was) as i8);
+            for k in (0..2).filter(|&k| screens[k] != 0) {
+                changes.went_along[k] += u32::from(went == screens[k]);
+                changes.stayed_behind[k] += u32::from(went * screens[k] <= 0);
+            }
         }
     }
 
-    /// Whether it tells the row or the column of the picture, as a map does: more often than not, a picture that came so many screens on took it as many on.
+    /// Whether it tells the row or the column of the picture, as a map does: when that came so many screens on, it came as many on oftener than it stayed behind.
     pub fn says_where(&self, byte: usize) -> bool {
-        self.changes[byte].along.iter().zip(self.came_on).any(|(along, all)| 2 * along > all)
+        let Changes { went_along, stayed_behind, .. } = self.changes[byte];
+        (0..2).any(|k| went_along[k] > stayed_behind[k])
     }
 
     /// The memory of a save that is kept
