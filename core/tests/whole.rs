@@ -774,7 +774,7 @@ fn goals_go_on_over_every_write_of_the_file() {
     std::fs::remove_file(path).unwrap();
 }
 
-/// In 5 of 12 games a goal did so within 2.1M frames.
+/// In 5 of 24 games a goal did so.
 #[test]
 fn a_goal_leads_somebody_to_a_room_that_nobody_stood_in() {
     let leads = |seed: i64| {
