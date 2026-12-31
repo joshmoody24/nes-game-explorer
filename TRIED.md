@@ -162,6 +162,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **yes** · A round's list may name a room several times. The room behind sure at 164M and 171M, before never (late; Dec 29, "2026-12-29: A round's list of rooms to dream in"). *Two forms before it out (0.91M against 1.34M dreamt frames a second).*
 - **no** · Dreams go on from what they won. Behind the last boss 5, 2, 1 times, never by three savers (late; Dec 30, "Why goals fall silent at the last boss"). *Second try; also Dec 27.*
 - **yes, a count, not in play** · Add up over the whole game which lent things were ever needed. 709 of 779 things listed were part of no way (paper; Dec 30, "Added up over the whole game").
+- **landed, not raced** · Ask a room again only when its answer could be another: more to lend, or the run twice as far since it last told something. On one old diary 23% of the dreams' frames keep 68 of 83 sure rooms; counted from the run's beginning it would be 8 of 83 (paper; Dec 31, "A room is dreamt in again when").
 
 ## What is an item, what a supply
 - **yes** · Supplies are bytes that fall more often than they rise, by her buttons. Missiles 1st in 3 of 3 shuffles (paper; Nov 25, "the automatic climb"). *The heart is still in today's list.*

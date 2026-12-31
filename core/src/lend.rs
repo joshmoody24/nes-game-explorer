@@ -257,3 +257,17 @@ fn holding(things: &[Thing], memory: &[u8], held: &[Thing]) -> BTreeMap<usize, u
     held.iter().for_each(|thing| { values.entry(thing.byte).and_modify(|value| *value = if thing.is_amount() { thing.least } else { *value | thing.bits }); });
     values
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn there_is_more_to_lend_with_a_new_thing_or_twice_as_much_of_one_and_not_when_a_lost_one_is_back() {
+        let ([key, other], ammo) = ([1, 2].map(|bits| Thing { byte: 1, bits, least: bits }), |least| Thing { byte: 2, bits: 255, least });
+        let mut lent = Lent::default();
+        let seen = [vec![], vec![key], vec![key, ammo(5)], vec![ammo(9)], vec![key, ammo(9)], vec![ammo(10)], vec![ammo(19)], vec![key, other, ammo(6)], vec![ammo(20)], vec![ammo(255)]];
+        let since: Vec<u64> = (1..).zip(&seen).map(|(frames, things)| { lent.see(things, frames); lent.since }).collect();
+        assert_eq!(since, [0, 2, 3, 3, 3, 6, 6, 8, 9, 10]);
+    }
+}

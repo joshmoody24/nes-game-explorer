@@ -17,7 +17,6 @@ use serde::{Deserialize, Serialize};
 use crate::console::Console;
 use crate::dice::Dice;
 use crate::game::{buttons, PRESSES};
-use crate::goals::NO_LUCK;
 use crate::lend::{self, End, Lender, Line, Thing};
 use crate::listening::{listens, PROBE_FRAMES};
 use crate::place::{Camera, Point};
@@ -29,7 +28,7 @@ const STEPS: u32 = 200; // that a number moved on has to do something
 pub(crate) const LOOK: u32 = 75; // steps between looks at whether a change stays, some 5 s
 const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothing: when it is found, and at each number of its way that it is asked again at
 const COIN: f64 = 0.5; // luck wins as often as it loses
-pub const NO_LUCK: usize = 3; // dreams: what fewer have in common may be luck
+pub const NO_LUCK: usize = 3; // dreams: what fewer have in common, or told, may be luck
 pub(crate) const A_TRY: u64 = (lend::STEPS * FRAMES_PER_STEP) as u64; // frames
 // By feel; at Kraid's and Ridley's rooms 124 of 125 false names went by both:
 const NEAR: i64 = 2; // rooms
@@ -167,8 +166,8 @@ pub struct Found {
     pub at: Option<u8>,
 }
 
-/// The rooms whose answer could be another by now: nobody asked yet, or there was less to lend; or since it last told something that may still be luck, or was first asked,
-/// the run has come twice as far as it had by the last asking. So what was seen once is soon asked again, and a room that tells nothing ever more seldom, but always once more.
+/// The rooms whose answer could be another by now: nobody asked yet, or there was less to lend; or the run has come twice as far as by the last asking, counted from
+/// when the room last told something that may still be luck, or was first asked. So what was seen once is soon asked again, and a no ever more seldom, but always once more.
 pub fn to_ask(rooms: &[Point], before: &[Dream], more_to_lend_since: u64, frames: u64) -> Vec<Point> {
     let mut told: FxHashMap<(Point, Option<Move>), usize> = FxHashMap::default();
     let mut askings: FxHashMap<Point, (u64, &Dream)> = FxHashMap::default(); // since when its answer is waited for, and the last
@@ -813,7 +812,7 @@ mod tests {
                 let told = (51..=50 + times).map(|at| asked(HERE, at, ends, numbers));
                 !to_ask(&[HERE], &quiet.iter().cloned().chain(told).collect::<Vec<_>>(), 0, 51 + times).is_empty()
             };
-            assert_eq!([0, 1, 3, 4].map(is_due), [false, true, true, false]);
+            assert_eq!([0, 1, 3, 5].map(is_due), [false, true, true, false]);
         }
         let of_others = [asked(HERE, 0, &[], &[NUMBER]), asked(BESIDE, 0, &[], &[NUMBER]), asked(FAR, 0, &[], &[NUMBER]), asked(HERE, 50, &[], &[]), asked(HERE, 51, &[], &[NUMBER])];
         assert_eq!(to_ask(&[HERE], &of_others, 0, 52), [HERE], "a number is another in each room");

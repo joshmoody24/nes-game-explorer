@@ -16360,3 +16360,21 @@ Found by reading; Metroid shows none of them. Each has a test on a made-up progr
 - **A new run plays 1,000 random steps both ways** and refuses a game that drifts; some 0.07 s for Metroid. A pass is no proof. MMC5 cartridges are refused by their number.
 - **A still bar at the bottom** hid the scroll. Now the longest stretch of lines with one scroll counts. **Weak:** a still part at the top that is larger than what scrolls hides it now, and didn't before. Better would be to follow the part whose scroll changes over play.
 - **Same play as before?** Metroid from switching on, two dice, 15M frames, one thread: the same file (job 9428). The tiny game: the same file up to the leak's mend, another one with the check and the interrupt in (jobs 9446 to 9448). Why wasn't looked into; it leaves that interrupt on.
+
+## A room is dreamt in again when its answer could be another (Dec 31, branch dreams-once)
+
+A third of all frames went to dreams whether or not there was anything to ask: in 7.0 billion frames of game 9702 (from switching on) 43,960 askings, 2,336M frames. Counted on its diary, before building: which askings would each rule have made, and what did those tell? "Sure" is a room that three dreams named before anybody stood there, which is what makes it a goal.
+
+| asked again | askings | M frames | rooms named, of 134 | sure, of 83 |
+|---|---|---|---|---|
+| when the run is twice as long | 1,728 | 98 | 68 | 5 |
+| the same, or something new to lend | 5,500 | 299 | 99 | 8 |
+| the same, but counted from the room's last news | 6,423 | 387 | 103 | 46 |
+| **the same, counted from its last news or first asking** | **9,167** | **533** | **127** | **68** |
+| that, and anew with each thing to lend | 17,797 | 968 | 129 | 69 |
+
+- **Built: the fourth.** News is what fewer than four askings told so far (a room nobody stood in, a number that wins). The share of a third, the three turns and the list of rooms to ask soon went out; what dreams don't use, play gets.
+- **More to lend** is a new thing, or twice as much of one: ten missiles after nine open hardly anything, and each time all rooms are asked.
+- **The table is a floor:** the rule could only choose among askings that were made. It counts a thing as new to lend when a dream first took it.
+- **A file from before** says no time of its dreams: every room is asked once when the run goes on. Its diary is set aside, for a dream there has a field more (format 8).
+- Script: ~/metroid-work/dreams-once/s/ask.rs (job 9622).
