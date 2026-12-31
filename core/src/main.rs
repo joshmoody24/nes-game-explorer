@@ -1,4 +1,4 @@
-use std::io::{BufWriter, Write};
+use std::io::{stdout, BufWriter, Write};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -12,7 +12,7 @@ use explorer_core::lines::Id;
 use explorer_core::packed::Packer;
 use explorer_core::run::{self, Limits, Replayed};
 use explorer_core::show::{self, Names};
-use explorer_core::{clip, player, pool, translate, verdict};
+use explorer_core::{clip, player, pool, tell, translate, verdict};
 use serde_json::json;
 
 const SAVES: usize = 1_000_000;
@@ -152,18 +152,18 @@ fn main() -> Result<()> {
             let limits = Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed, saves, chunk };
             let (beaten, frames) = { let world = run::go_on(&run, &made, &limits)?; (world.beaten, world.frames) };
             if let Some(save) = beaten {
-                println!("beaten by save {} at {:.2}M frames", save.0, frames as f64 / 1e6);
+                tell(stdout(), &format!("beaten by save {} at {:.2}M frames", save.0, frames as f64 / 1e6));
                 let video = file::beside(&run, "mp4");
                 match file::Stored::read(&run).and_then(|stored| clip::film(stored, &made, save, f64::INFINITY, &video)) {
-                    Ok(()) => println!("the film of it: {}", video.display()),
-                    Err(error) => println!("no film of it, `explorer clip` makes one: {error:#}"),
+                    Ok(()) => tell(stdout(), &format!("the film of it: {}", video.display())),
+                    Err(error) => tell(stdout(), &format!("no film of it, `explorer clip` makes one: {error:#}")),
                 }
             }
         }
         Does::Show { stored: Stored { known, run }, names } => {
             let names = names.as_deref().map(Names::read).transpose()?.unwrap_or_default();
             let (began, world) = run::read(&run, &known.played()?)?;
-            show::write(&mut std::io::stdout().lock(), &began.first, &world, &known.console()?, &names)?;
+            show::write(&mut stdout().lock(), &began.first, &world, &known.console()?, &names)?;
         }
         Does::Clip { stored: Stored { known, run }, save, last, to } => {
             let mut stored = file::Stored::read(&run)?;
@@ -173,7 +173,7 @@ fn main() -> Result<()> {
             clip::film(stored, &known.played()?, save, last, &to)?;
         }
         Does::Diary { run, start, room, after, until } => {
-            let mut out = BufWriter::new(std::io::stdout().lock());
+            let mut out = BufWriter::new(stdout().lock());
             for entry in diary::read(&run)? {
                 let (frames, entry) = entry?;
                 let from_there = start.is_none_or(|save| matches!(entry, Entry::Tried { start, .. } if start == Id(save)));
@@ -186,7 +186,7 @@ fn main() -> Result<()> {
         Does::Bytes { stored: Stored { known, run }, living, bytes } => {
             let (began, saves) = run::replayed(&run, &known.played()?, living)?;
             let (console, mut packer) = (known.console()?, Packer::new(&began.first)?);
-            let mut out = BufWriter::new(std::io::stdout().lock());
+            let mut out = BufWriter::new(stdout().lock());
             for (id, Replayed { at, place, state }) in saves {
                 let held = console.bytes(&packer.unpack(&state)?, &bytes);
                 writeln!(out, "{}", json!({"id": id, "at": at, "place": place, "bytes": held}))?;

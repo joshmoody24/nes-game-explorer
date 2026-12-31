@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Lands the branch checked out where you stand on main: has the queue run tools/test on the two merged, pushes that, and begins again if main has moved
+# meanwhile. Then the branch is deleted, here and on GitHub. The checkout isn't touched before; what is committed meanwhile doesn't land.
+# Usage, in a clean worktree: tools/land ANSWER_FILE. Its first line, from whoever reviewed the branch: NOTHING BLOCKING <git rev-parse HEAD^{tree}>
+# Where main doesn't merge cleanly, merge it by hand; that needs a new review.
+set -euo pipefail
+refuse() { echo "land: $1" >&2; exit 1; }
+answer=$(head -n 1 "$1")
+queue=$(dirname "$(realpath "$0")")/job
+branch=$(git symbolic-ref --short HEAD)
+reviewed=$(git rev-parse HEAD)
+[ "$branch" != main ] || refuse "main is where a branch lands"
+[ -z "$(git status --porcelain)" ] || refuse "the worktree isn't clean"
+[ "$answer" = "NOTHING BLOCKING $(git rev-parse "$reviewed^{tree}")" ] || refuse "no review found nothing blocking in $(git rev-parse "$reviewed^{tree}"), this branch's files"
+
+landed=
+while [ -z "$landed" ]; do
+  git fetch -q github
+  main=$(git rev-parse github/main)
+  tree=$(git merge-tree --write-tree "$main" "$reviewed") || refuse "main doesn't merge cleanly: $tree"
+  both=$(git commit-tree -p "$main" -p "$reviewed" -m "Merge $branch" "$tree")
+  git push -q github --delete "landing-$branch" 2> /dev/null || true # a landing that was killed left it
+  git push -q github "$both:refs/heads/landing-$branch" # the queue plays only what is on GitHub
+  job=$("$queue" add --who land --cores 4 --memory 6G --minutes 10 --why "the suite before $branch lands" --first --commit "$both" -- tools/test) && "$queue" wait "$job" && green=yes || green=
+  git push -q github --delete "landing-$branch"
+  [ -n "$green" ] || refuse "tools/test didn't end well on $branch with main (job ${job:-refused})"
+  git push -q github "$both:refs/heads/main" && landed=yes || { git fetch -q github; [ "$(git rev-parse github/main)" != "$main" ]; }
+done
+
+echo "$both"
+set +e # it has landed, whatever becomes of the branches
+[ "$(git rev-parse "$branch")" = "$reviewed" ] || { echo "land: $branch has gone on, so it stays" >&2; exit 0; }
+git checkout -q --detach "$both" && git branch -q -D "$branch"
+git push -q --force-with-lease="refs/heads/$branch:$reviewed" github ":refs/heads/$branch" # only if nobody pushed to it since
+exit 0

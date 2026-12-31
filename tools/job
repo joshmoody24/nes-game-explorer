@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# The job queue: add, wait, list, cancel (job_queue.py says how; it needs no dev shell).
+exec python3 "$(dirname "$(realpath "$0")")/../job_queue.py" "$@"
