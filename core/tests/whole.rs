@@ -718,15 +718,18 @@ fn who_walks_out_of_his_room_has_not_wounded_him() {
     for _ in 0..1_000 {
         let segment = explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice).unwrap();
         console.load(&before_him).unwrap();
-        let least = segment.presses.iter().filter_map(|&press| {
+        let lives: Vec<Option<u8>> = segment.presses.iter().map(|&press| {
             console.hold(buttons_of(press), FRAMES_PER_STEP);
             let now = console.now().unwrap();
             (console.byte(&now, ROOM) == 1).then(|| console.byte(&now, HEALTH))
-        }).min().unwrap();
+        }).collect();
+        let least = |lives: &[Option<u8>]| lives.iter().flatten().min().copied().unwrap();
         left += usize::from(segment.tried.came.len() > 1);
         if let Some(held) = segment.tried.landed.get(&0) {
             wounds += 1;
-            assert!(!held[0] >= least, "to {} by what the try tells, {least} at least while she was there", !held[0]);
+            assert!(!held[0] >= least(&lives), "to {} by what the try tells, {} at least while she was there", !held[0], least(&lives));
+        } else {
+            assert_eq!(least(&lives[..lives.len() - 1]), 5, "wounded before the last step, and the try doesn't tell");
         }
     }
     println!("of 1000 tries {wounds} wounded him, {left} came to another room");
