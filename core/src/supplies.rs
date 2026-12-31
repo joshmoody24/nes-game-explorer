@@ -47,6 +47,7 @@ pub struct Evidence(BTreeMap<usize, Judged>);
 struct Judged {
     odds: Odds,
     /// Saves the run had made by then; 0 in files of when a shot's own place counted as spent, so that they ask anew.
+    // TODO by Jan 15, 2027: no file is that old any more, and the default goes, with what add makes of a 0
     #[serde(default)]
     asked_at: u64,
     /// Where savers held this and that alike, what most held the last time they agreed
