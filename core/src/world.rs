@@ -117,7 +117,7 @@ impl World {
     }
 
     pub fn learn_pushed(&mut self) {
-        self.pushed = pushed(&self.dreams, |byte| self.tally.counts(byte));
+        self.pushed = pushed(&self.dreams, self.newest_room(), |byte| self.tally.counts(byte));
         self.pushed.retain(|one| !self.tally.is_clock(one.number.byte)); // its places would be as many as it has values
     }
 
@@ -127,6 +127,11 @@ impl World {
         hoard.0.extend(goals::to_tell(self, &hoard));
         hoard.0.sort_by_key(|entry| (entry.byte, entry.mask));
         hoard
+    }
+
+    /// That anybody stood in
+    pub fn newest_room(&self) -> Option<Point> {
+        self.rooms.iter().max_by_key(|(_, number)| **number).map(|(room, _)| *room)
     }
 
     /// Its number.

@@ -1,5 +1,6 @@
-//! Goals, worked backward from an end: a room that dreams came to and nobody stood in (lend.rs), or while there is none the last one reached (sought). Who holds all it takes goes
-//! there; who lacks something goes where that was won, unless another has all that she has and more, and is no further off.
+//! Goals, worked backward from an end: its last step, that nobody took yet. That leads into a room that dreams came to and nobody stood in (lend.rs); or while none is known (sought) it
+//! moves a number on in the newest room that anybody stood in, for who stands there too. Who holds all it takes goes there; who lacks something goes where that was won, unless
+//! another has all that she has and more, and is no further off.
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::archive::Save;
 use crate::counts::{fullness, least, level, Entry, Held, Hoard, Kind};
 use crate::dreams::{Dream, Pushed, Win, A_TRY};
-use crate::fights::{fights, gives_out, line, won_next_door, Fight};
+use crate::fights::{fights, fights_in, gives_out, line, won_next_door, Fight};
 use crate::lend::{self, Thing};
 use crate::lines::Id;
 use crate::place::Point;
@@ -153,12 +154,15 @@ fn unsure_ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
     ends(world).filter(|(room, dreamt)| !world.rooms.contains_key(room) && !dreamt.is_sure())
 }
 
-/// The ends of which it is known what they take: dreams that come there again tell nothing new. While there is none, the room that somebody stood in last, if it was one:
-/// whoever comes there fuller may do what she couldn't.
+/// The ends of which it is known what they take: dreams that come there again tell nothing new. While there is none, the room that somebody stood in last, if it was one or has a
+/// number to move on: what is behind that, nobody knows yet, and whoever comes there fuller may do what she couldn't.
 fn sought(world: &World) -> Ends {
     let (reached, open): (Ends, Ends) = ends_of(world).into_iter().filter(|(_, dreamt)| dreamt.is_sure()).partition(|(room, _)| world.rooms.contains_key(room));
-    let newest = world.rooms.values().max();
-    if open.is_empty() { reached.into_iter().filter(|(room, _)| world.rooms.get(room) == newest).collect() } else { open }
+    if !open.is_empty() {
+        return open;
+    }
+    let numbers = |room: &Point| world.pushed.iter().any(|one| one.room == *room && one.at.is_some());
+    world.newest_room().filter(|room| reached.contains_key(room) || numbers(room)).map(|room| (room, reached.get(&room).cloned().unwrap_or_default())).into_iter().collect()
 }
 
 pub fn sure_ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
@@ -252,10 +256,12 @@ pub fn to_lend(world: &World) -> Vec<Thing> {
     bits.chain(amounts).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
-/// What the hoard has to tell of beside what is worth holding: the numbers that dreams moved on to come where nobody stood, and what that won.
+/// What the hoard has to tell of beside what is worth holding: the numbers that dreams moved on to come where nobody stood, and what that won; and those that are an end.
 pub fn to_tell(world: &World, hoard: &Hoard) -> Vec<Entry> {
-    let fights = sought(world).into_values().flat_map(|dreamt| dreamt.won_next_door(world));
-    let entries = fights.filter_map(|(thing, one)| Some([line(one)?.0, Entry { byte: thing.byte, mask: thing.bits, kind: Kind::Won }])).flatten();
+    let sought = sought(world);
+    let ends = world.pushed.iter().filter(|one| world.rooms.contains_key(&one.room) && sought.contains_key(&one.room)).filter_map(|one| Some(line(one)?.0));
+    let fights = sought.values().flat_map(|dreamt| dreamt.won_next_door(world));
+    let entries = fights.filter_map(|(thing, one)| Some([line(one)?.0, Entry { byte: thing.byte, mask: thing.bits, kind: Kind::Won }])).flatten().chain(ends);
     let is_new = |entry: &Entry| entry.is_number() || hoard.0.iter().all(|its| its.byte != entry.byte || its.mask & entry.mask == 0);
     entries.filter(is_new).collect::<BTreeSet<_>>().into_iter().collect()
 }
@@ -324,8 +330,8 @@ pub struct Search {
     pub asks: Asks,
     /// All that tells who goes alike: what tells passages apart and what the fights use up
     asked: BTreeSet<Win>,
-    /// The rooms that dreams came to it from
-    doors: LastSteps,
+    /// From the rooms that dreams came to it from, or in its own, where a number is to be moved on
+    last: LastSteps,
     /// Of an end that somebody stood in, who still goes there
     fuller: Option<Fuller>,
     /// As much of each amount as some dream took, by levels
@@ -342,23 +348,27 @@ type Known = FxHashMap<(Vec<Thing>, Holding), Arc<Far>>;
 impl Search {
     /// What is still to come for everybody once somebody stands next door, as dreams priced it: tries in play that failed there say nothing in it
     pub fn common(&self) -> u64 {
-        self.doors.iter().filter_map(|door| door.in_dreams).min().unwrap_or(0)
+        self.last.iter().filter_map(|last| last.in_dreams).min().unwrap_or(0)
     }
 
     pub fn price(&self, far: &Far, world: &World, save: &Save) -> Option<u64> {
         self.asks.price(far, world.room_of(&save.place)?, &world.archive.hoard, &save.visit.held)
     }
 
-    /// Without an item it is worth a try from next door, but for one that is fought for: whoever tries that, fights.
+    /// Without an item it is worth a try from where the last step is, but for one that is fought for: whoever tries that, fights.
     pub fn goes_on(&self, world: &World, means: &Means, save: &Save) -> bool {
-        let is_next_door = || world.room_of(&save.place).is_some_and(|room| self.doors.iter().any(|door| door.room == room));
-        means.lacks.is_empty() || is_next_door() && !means.lacks.iter().any(|thing| self.asks.is_fought_for(thing))
+        let is_there = || world.room_of(&save.place).is_some_and(|room| self.is_last(room));
+        means.lacks.is_empty() || is_there() && !means.lacks.iter().any(|thing| self.asks.is_fought_for(thing))
+    }
+
+    fn is_last(&self, room: u32) -> bool {
+        self.last.iter().any(|last| last.room == room)
     }
 
     /// On to the end, and to win something first
     pub fn ways(&self, means: &Means) -> [Arc<Far>; 2] {
         let first = self.first(means);
-        [self.ways.lock().expect("a thread died").find(&self.doors, &means.holding), first]
+        [self.ways.lock().expect("a thread died").find(&self.last, &means.holding), first]
     }
 
     /// How much of it would do, and as how much of it that is priced. Of an amount that nobody has as the most that anybody does: that nobody failed with more says nothing
@@ -380,7 +390,7 @@ impl Search {
             let [upto, much] = self.enough(thing);
             let (rest, then) = (fights.iter().filter(|other| *other != thing).copied().collect::<Vec<_>>(), holding.with(win, much));
             let on = known.get(&(rest.clone(), then.clone())).cloned().unwrap_or_else(|| {
-                let last = if rest.is_empty() { self.doors.clone() } else { self.winning(ways, known, &rest, &rest, &then) };
+                let last = if rest.is_empty() { self.last.clone() } else { self.winning(ways, known, &rest, &rest, &then) };
                 let on = ways.find(&last, &then);
                 known.insert((rest, then.clone()), on.clone());
                 on
@@ -389,7 +399,7 @@ impl Search {
             let last: Vec<LastStep> = if has_enough {
                 Vec::new()
             } else if self.asks.is_fought_for(thing) {
-                self.asks.fights_for(win).map(|fight| LastStep { wins: Some(win), upto: fight.whole, ..LastStep::to(fight.room, Some(To::Step(fight.number))) }).collect()
+                self.asks.fights_for(win).map(Fight::last_step).collect()
             } else {
                 self.won_in.get(&win).into_iter().flatten().map(|&room| LastStep { upto, ..LastStep::to(room, Some(To::Won(win.0, win.1))) }).collect()
             };
@@ -426,7 +436,7 @@ impl Search {
         let (asks, asked) = (&self.asks, &self.asked);
         let mut by_held = FxHashMap::<_, (u32, Vec<_>)>::default(); // saves are many, what they hold is mostly the same
         for (id, save) in savers {
-            if let Some(room) = world.room_of(&save.place).filter(|room| self.fuller.as_ref().is_none_or(|fuller| fuller.room != *room)) {
+            if let Some(room) = world.room_of(&save.place).filter(|room| self.is_last(*room) || self.fuller.as_ref().is_none_or(|fuller| fuller.room != *room)) {
                 let fights_there = asks.fights.iter().any(|fight| fight.room == room);
                 by_held.entry((&save.visit.held, fights_there.then_some(room))).or_insert_with(|| (room, Vec::new())).1.push((id, save));
             }
@@ -434,7 +444,7 @@ impl Search {
         let mut all: BTreeMap<Means, Alike> = BTreeMap::new();
         for ((held, _), (room, saves)) in by_held {
             let hoard = &world.archive.hoard;
-            if self.fuller.as_ref().is_some_and(|fuller| !fuller.is(hoard, held)) {
+            if self.fuller.as_ref().is_some_and(|fuller| fuller.room != room && !fuller.is(hoard, held)) {
                 continue;
             }
             let holding = holding(asked, hoard, held);
@@ -463,7 +473,13 @@ pub struct Aim {
     pub fills_up: bool,
 }
 
-/// Who goes toward each end that is sought.
+/// That bring what is wished for at this end, and what each moves on, if anything: into a room nobody stood in; else further with a number, if one is known, whichever it is.
+fn last_steps(world: &World, end: Point, dreamt: &Dreamt) -> Vec<(Option<Fight>, LastSteps)> {
+    let numbers = if world.rooms.contains_key(&end) { fights_in(world, end) } else { Vec::new() };
+    if numbers.is_empty() { vec![(None, doors(world, end, dreamt))] } else { numbers.into_iter().map(|fight| { let last = fight.last_step(); (Some(fight), LastSteps::from([last])) }).collect() }
+}
+
+/// Who goes toward each end that is sought, and how: ends of several last steps take turns.
 pub fn going(world: &World) -> Vec<Toward> {
     // What dreams showed goes on being known once somebody has come there another way.
     let ends = ends_of(world).into_iter().filter(|(_, dreamt)| dreamt.is_sure());
@@ -471,16 +487,18 @@ pub fn going(world: &World) -> Vec<Toward> {
     let passages: Passages = came_there.flat_map(|(to, doors)| doors.into_iter().filter_map(move |door| Some(((door.room, to), door.in_dreams?)))).collect();
     let most: BTreeMap<usize, u8> = world.archive.hoard.0.iter().zip(most_held(world)).filter(|(entry, _)| entry.is_amount()).map(|(entry, most)| (entry.byte, most)).collect();
     let mut all_ways: BTreeMap<BTreeSet<Win>, Arc<Mutex<Ways>>> = BTreeMap::new();
-    sure_ends(world).map(|(end, dreamt)| {
+    sure_ends(world).flat_map(|(end, dreamt)| last_steps(world, end, &dreamt).into_iter().map(move |last| (end, dreamt.clone(), last))).map(|(end, dreamt, (fight, last))| {
         let items = dreamt.items();
-        let asks = Asks { things: tell_apart(world, &dreamt), fights: fights(world, &items), most: most.clone(), items };
+        let fuller = world.rooms.get(&end).map(|&room| Fuller::than_who_came_to(room, world));
+        // Which of the supplies matters for a step in a room, nobody knows: each may.
+        let supplies = fuller.iter().flat_map(|fuller| fuller.most.keys().copied()).collect::<BTreeSet<_>>();
+        let asks = Asks { things: &tell_apart(world, &dreamt) | &supplies, fights: fights(world, &items).into_iter().chain(fight).collect(), most: most.clone(), items };
         let ways = all_ways.entry(asks.things.clone()).or_insert_with_key(|things| Arc::new(Mutex::new(Ways::new(&world.roads, things.clone(), &passages))));
         let amounts = dreamt.amounts();
         let used_up: Vec<Thing> = asks.use_up().map(|byte| Thing { byte, bits: 255, least: 1 }).collect();
         let won_in = asks.items.iter().chain(&amounts).chain(&used_up).map(|thing| ((thing.byte, thing.bits), where_won(world, thing))).collect();
         let asked = used_up.iter().map(|thing| (thing.byte, thing.bits)).chain(asks.things.iter().copied()).collect();
-        let fuller = world.rooms.get(&end).map(|&room| Fuller::than_who_came_to(room, world));
-        let mut toward = Toward::new(end, Search { doors: doors(world, end, &dreamt), fuller, asks, asked, amounts, won_in, ways: ways.clone() });
+        let mut toward = Toward::new(end, Search { last, fuller, asks, asked, amounts, won_in, ways: ways.clone() });
         toward.send(world, world.archive.saves());
         toward
     }).collect()
@@ -1118,7 +1136,7 @@ mod tests {
         let things: Vec<Thing> = (10..22).map(|byte| Thing { byte, bits: 1, least: 1 }).collect();
         world.pushed = things.iter().map(|thing| Pushed { leaves: vec![(thing.byte, 1, 1)], ..world.pushed[2].clone() }).collect();
         let asks = Asks { fights: fights(&world, &things), ..Asks::default() };
-        let search = Search { doors: [LastStep::to(1, None)].into(), asks, ..Search::default() };
+        let search = Search { last: [LastStep::to(1, None)].into(), asks, ..Search::default() };
         let mut ways = Ways::new(&world.roads, BTreeSet::new(), &Passages::new());
         assert_eq!(search.winning(&mut ways, &mut Known::default(), &things, &things, &nothing()).len(), 12, "12! orders would take days");
     }
@@ -1230,7 +1248,7 @@ mod tests {
         let amount = Thing { byte: 2, bits: 255, least: 4 };
         let doors = [(0, 7), (1, 5)].map(|(room, price)| LastStep { in_dreams: Some(price), ..LastStep::to(room, None) }).into();
         let won_in = [HIS, HERS, amount].map(|thing| ((thing.byte, thing.bits), where_won(&world, &thing))).into();
-        let search = Search { doors, won_in, asks: Asks { most: BTreeMap::from([(2, 255)]), ..Asks::default() }, ..Search::default() };
+        let search = Search { last: doors, won_in, asks: Asks { most: BTreeMap::from([(2, 255)]), ..Asks::default() }, ..Search::default() };
         let mut ways = Ways::new(&world.roads, BTreeSet::new(), &Passages::new());
         let mut steps = |lacks: &[Thing]| search.winning(&mut ways, &mut Known::default(), lacks, &[], &nothing()).into_iter().map(|step| (step.room, step.to, step.upto, step.then)).collect::<Vec<_>>();
         let (his, hers) = ([(1, Some(To::Won(0, 1)), 1, 6), (2, Some(To::Won(0, 1)), 1, 5)], (3, Some(To::Won(1, 2)), 1, 5));
@@ -1635,6 +1653,58 @@ mod tests {
         assert_eq!(ends(&world), [FURTHER]);
         world.rooms.insert([21, 20], 6);
         assert!(ends(&world).is_empty(), "somebody got further, though no dream did");
+    }
+
+    const HITS: Entry = Entry { byte: 0, mask: 255, kind: Kind::Up };
+    const FALLS: Entry = Entry { byte: 1, mask: 255, kind: Kind::Down };
+
+    /// In BEHIND, the newest room, dreams won something once the first number had come up to 9; the last is a supply.
+    fn world_with_hits(saves: &[([u8; 3], Point)]) -> World {
+        let mut world = world_of(saves);
+        let hoard = Hoard(vec![HITS, FALLS, Entry { byte: 2, mask: 255, kind: Kind::Proven }]);
+        let held = saves.iter().map(|(memory, _)| hoard.held(memory).into()).collect();
+        world.archive.rehoard(hoard, held);
+        world.dreams.clear();
+        world.rooms.insert(BEHIND, 4);
+        world.pushed = vec![Pushed { room: BEHIND, number: Move { byte: 0, rises: true }, leaves: Vec::new(), signs: Vec::new(), at: Some(9) }];
+        world.tried(Tried { held: world.archive.hoard.held(&[0, 0, 8]), came: vec![STATUES, BEHIND], ..Tried::default() });
+        world
+    }
+
+    #[test]
+    fn where_nobody_knows_a_way_on_whoever_stands_there_goes_on_with_its_number_and_the_nearer_its_end_the_cheaper() {
+        let world = world_with_hits(&[([0, 0, 1], BEHIND), ([6, 0, 1], BEHIND), ([6, 0, 1], START), ([6, 0, 16], START)]);
+        let goers = goers(&world)[0].clone();
+        assert_eq!(goers.keys().collect::<Vec<_>>(), [&1, &2, &4], "from outside only who is fuller");
+        assert_eq!((goers[&1], goers[&2]), (9, 3));
+        assert!(goers[&4] > 9, "elsewhere the byte tells of something else: {}", goers[&4]);
+    }
+
+    #[test]
+    fn who_ran_dry_there_leaves_the_turns_to_who_has_made_fewer_steps_but_can_make_more() {
+        let mut world = world_with_hits(&[([8, 0, 0], BEHIND), ([1, 0, 64], BEHIND)]);
+        let holds = |much| Holding::new([((0, 1), 0), ((0, 128), 0), ((1, 2), 0), ((2, 255), much)]);
+        world.roads.things = all();
+        (0..900).for_each(|_| world.roads.ended(crate::roads::Stand { room: 4, before: None }, &holds(0), &[To::Watched(HITS)]));
+        (0..9).for_each(|_| world.roads.ended(crate::roads::Stand { room: 4, before: None }, &holds(level(64)), &[To::Watched(HITS), To::Step(HITS)]));
+        let goers = goers(&world)[0].clone();
+        assert!(goers[&1] > 10 * goers[&2], "{goers:?}");
+    }
+
+    #[test]
+    fn a_number_is_an_end_until_somebody_there_has_it_at_its_own_or_stands_in_a_newer_room() {
+        let ends = |world: &World| going(&world.for_who_goes()).iter().map(|toward| toward.end).collect::<Vec<_>>();
+        let mut world = world_with_hits(&[([8, 0, 1], BEHIND), ([9, 0, 1], START)]);
+        assert_eq!(ends(&world), [BEHIND], "elsewhere the byte tells of something else");
+        world.pushed.push(Pushed { number: Move::down(1), at: Some(0), ..world.pushed[0].clone() });
+        assert_eq!(ends(&world).len(), 1, "that is at its end, here and in no other room");
+        world.archive.all_mut().for_each(|(_, save)| save.visit.held = [8, 254, 1].into());
+        assert_eq!(ends(&world), [BEHIND; 2], "they take turns");
+        world.archive.all_mut().for_each(|(_, save)| save.visit.held = [9, 255, 1].into());
+        assert!(ids(goers(&world)).iter().all(Vec::is_empty));
+        assert_eq!(to_tell(&world, &Hoard::default()), [HITS, FALLS], "or nobody could see that it is");
+        world.rooms.insert([20, 20], 5);
+        assert!(ends(&world).is_empty() && to_tell(&world, &Hoard::default()).is_empty());
     }
 
     #[test]

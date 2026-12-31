@@ -13,7 +13,7 @@ use crate::goals::NO_LUCK;
 use crate::lend::Thing;
 use crate::lines::Id;
 use crate::place::Point;
-use crate::roads::To;
+use crate::roads::{LastStep, To};
 use crate::play::Tried;
 use crate::world::World;
 
@@ -126,14 +126,26 @@ pub fn won_next_door<'a>(world: &'a World, rooms: impl Fn(Point) -> bool, took: 
 
 /// To win these things, any of those for the same thing.
 pub fn fights(world: &World, takes: &[Thing]) -> Vec<Fight> {
-    world.pushed.iter().flat_map(|one| one.wins().filter(|won| takes.contains(won)).filter_map(|thing| {
-        let (number, end) = line(one)?;
-        let k = world.archive.hoard.0.iter().position(|its| *its == number)?;
-        let whole = most_often_at_least(first_there(world, one.room).map(|held| end.saturating_sub(held[k]))).unwrap_or(end);
-        let costs = world.costs.get(&(one.room, number)).cloned().unwrap_or_default();
-        // Some are back at the beginning by the time they win.
-        Some(Fight { win: (thing.byte, thing.bits), room: *world.rooms.get(&one.room)?, costs, number, end, whole: whole.max(1) })
-    })).collect()
+    world.pushed.iter().flat_map(|one| one.wins().filter(|won| takes.contains(won)).filter_map(|thing| fight(world, one, (thing.byte, thing.bits)))).collect()
+}
+
+/// To move on each number of this room that nobody there has at its end, whatever that wins.
+pub fn fights_in(world: &World, room: Point) -> Vec<Fight> {
+    let World { pushed, archive, .. } = world;
+    let mut fights: Vec<Fight> = pushed.iter().filter(|one| one.room == room).filter_map(|one| fight(world, one, (one.number.byte, 255))).collect();
+    let there = archive.saves().filter(|(_, save)| save.place.room() == Some(room));
+    there.for_each(|(_, save)| fights.retain(|fight| archive.hoard.much(&save.visit.held, &fight.number) < fight.end));
+    fights
+}
+
+/// None: the hoard doesn't tell of the number.
+fn fight(world: &World, one: &Pushed, win: Win) -> Option<Fight> {
+    let (number, end) = line(one)?;
+    let k = world.archive.hoard.0.iter().position(|its| *its == number)?;
+    let whole = most_often_at_least(first_there(world, one.room).map(|held| end.saturating_sub(held[k]))).unwrap_or(end);
+    let costs = world.costs.get(&(one.room, number)).cloned().unwrap_or_default();
+    // Some are back at the beginning by the time they win.
+    Some(Fight { win, room: *world.rooms.get(&one.room)?, costs, number, end, whole: whole.max(1) })
 }
 
 /// What the first save of each line in this room held.
@@ -151,6 +163,11 @@ fn most_often_at_least(readings: impl Iterator<Item = u8>) -> Option<u8> {
 }
 
 impl Fight {
+    /// One step after the other
+    pub fn last_step(&self) -> LastStep {
+        LastStep { wins: Some(self.win), upto: self.whole, ..LastStep::to(self.room, Some(To::Step(self.number))) }
+    }
+
     /// How many steps of it who stands there and holds this has before her. In another room the byte may tell of anything.
     pub fn to_go(&self, room: u32, hoard: &Hoard, held: &[u8]) -> u8 {
         if room == self.room { self.end.saturating_sub(hoard.much(held, &self.number)).max(1) } else { self.whole }
