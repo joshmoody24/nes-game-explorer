@@ -48,7 +48,9 @@ pub struct Means {
 impl Means {
     pub fn of(asks: &Asks, hoard: &Hoard, save: &Save) -> Self {
         let held = &save.visit.held;
-        let lacks: BTreeSet<Thing> = asks.items.iter().filter(|item| !item.is_in(hoard.of_byte(held, item.byte))).copied().collect();
+        // The step that takes it is behind her.
+        let is_done_with = |item: &Thing| save.gave.iter().any(|(thing, there)| *thing == (item.byte, item.bits) && asks.from.contains(there));
+        let lacks: BTreeSet<Thing> = asks.items.iter().filter(|item| !item.is_in(hoard.of_byte(held, item.byte)) && !is_done_with(item)).copied().collect();
         let steps = |thing: &Thing| asks.fights_for((thing.byte, thing.bits)).map(|fight| (fight, fight.to_go(hoard, save)));
         let before_her: Vec<_> = lacks.iter().filter_map(|thing| steps(thing).min_by_key(|(fight, steps)| (!fight.is_there(save), *steps))).collect();
         let amounts = asks.amounts.iter().copied().chain(asks.use_up());
@@ -198,11 +200,11 @@ impl Toward {
         for (id, save) in savers {
             if let Some(room) = world.room_of(&save.place).filter(|room| self.search.is_last(*room) || self.fuller.as_ref().is_none_or(|fuller| fuller.room != *room)) {
                 let fights_there = asks.fights.iter().any(|fight| fight.is_there(save));
-                by_held.entry((&save.visit.held, fights_there.then_some(room))).or_default().push((id, save));
+                by_held.entry((&save.visit.held, &save.gave, fights_there.then_some(room))).or_default().push((id, save));
             }
         }
         let mut all: BTreeMap<Means, Vec<_>> = BTreeMap::new();
-        for ((held, _), alike) in by_held {
+        for ((held, ..), alike) in by_held {
             let hoard = &world.archive.hoard;
             let one = alike[0].1;
             if self.fuller.as_ref().is_some_and(|fuller| world.room_of(&one.place) != Some(fuller.room) && !fuller.is(hoard, held)) {

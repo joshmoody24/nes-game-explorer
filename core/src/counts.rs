@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
-use crate::dreams::Pushed;
+use crate::dreams::{Pushed, Win};
 use crate::packed::in_order;
 use crate::place::Point;
 
@@ -108,6 +108,13 @@ impl Hoard {
     /// At least as much of all that is of these kinds.
     pub fn covers(&self, mine: &[u8], its: &[u8], kinds: &[Kind]) -> bool {
         self.0.iter().zip(mine.iter().zip(its)).all(|(entry, (mine, its))| mine >= its || !kinds.contains(&entry.kind))
+    }
+
+    /// The bits that went as something else came that is to stay: what only went is lost.
+    pub fn given(&self, was: &[u8], is: &[u8]) -> BTreeSet<Win> {
+        let items = || self.0.iter().zip(was.iter().zip(is)).filter(|(entry, _)| matches!(entry.kind, Kind::Item | Kind::Won));
+        let gone = items().filter(|(entry, (was, is))| entry.mask != 255 && was > is).map(|(entry, _)| (entry.byte, entry.mask));
+        if items().any(|(_, (was, is))| is > was) { gone.collect() } else { BTreeSet::new() }
     }
 
     /// The entry that tells how much every save holds of another list's entry, though its kind may have changed. A number has a line of its own beside a supply's.

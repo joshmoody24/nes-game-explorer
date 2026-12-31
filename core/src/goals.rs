@@ -41,6 +41,8 @@ impl Goal {
 #[derive(Clone, Default)]
 pub struct Asks {
     pub items: Vec<Thing>,
+    /// Where dreams went there from: each took all the items there
+    pub from: BTreeSet<Point>,
     /// What tells passages apart on the way there
     pub things: BTreeSet<Win>,
     /// The amounts, by their bytes, that several of the dreams there took: what one took may be junk, of which somebody holds a lot
@@ -441,7 +443,7 @@ pub fn searches(world: &World) -> Vec<(Point, Search)> {
         let items = dreamt.items().into_iter().filter(|item| !came_without(item)).collect::<Vec<_>>();
         // Which of the supplies matters for a step in a room, nobody knows: each may.
         let any_supply = if world.rooms.contains_key(&end) { supplies(world) } else { BTreeSet::new() };
-        let asks = Asks { things: &tell_apart(world, &dreamt) | &any_supply, amounts: dreamt.often(), fights: fights(world, &items).into_iter().chain(fight).collect(), most: most.clone(), items };
+        let asks = Asks { things: &tell_apart(world, &dreamt) | &any_supply, amounts: dreamt.often(), fights: fights(world, &items).into_iter().chain(fight).collect(), most: most.clone(), items, from: dreamt.from.clone() };
         let ways = all_ways.entry(asks.things.clone()).or_insert_with_key(|things| Arc::new(Mutex::new(Ways::new(&world.roads, things.clone(), &passages))));
         let amounts = dreamt.amounts();
         let used_up: Vec<Thing> = asks.use_up().map(|byte| Thing { byte, bits: 255, least: 1 }).collect();
@@ -520,6 +522,17 @@ mod tests {
         dream(&mut world, &[HIS], 3);
         assert_eq!(ends_wanted(&world).count(), 1);
         assert_eq!(world.dreams.iter().filter(|dream| world.came_to(BEHIND, dream).is_some()).count(), 3);
+    }
+
+    #[test]
+    fn who_gave_a_thing_where_dreams_took_it_goes_on_and_who_gave_it_elsewhere_goes_for_it_again() {
+        let mut world = world(&[[1, 2, 0], [0, 2, 0], [128, 2, 0], [128, 2, 0]]);
+        dream(&mut world, &[HIS, HERS], 3);
+        assert_eq!(ids(goers_alone(&world)), [vec![1], vec![2, 3, 4]]);
+        for ((_, save), room) in world.archive.all_mut().skip(2).zip([STATUES, HER_ROOM]) {
+            save.gave = [((HIS.byte, HIS.bits), room)].into();
+        }
+        assert_eq!(ids(goers_alone(&world)), [vec![1, 3], vec![2, 4]]);
     }
 
     fn dream(world: &mut World, took: &[Thing], times: usize) {
