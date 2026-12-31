@@ -16324,7 +16324,7 @@ Played on from the same file, one run each, with other dice, so luck isn't ruled
 | their turns: free, toward a goal | 28, 0 | 8,113, 662 |
 | the four goals' rooms behind it | none entered | all four, 78 to 79M frames in |
 
-**Weak.** Her tries are still noted as those of who lacks the thing, so her failures don't make her road dearer. Where no holder tries, her room stays the nearest however vain, and can keep half of that goal's turns. If the game shows that, a try should also note what she had given. The room is the one where the try began: who comes from next door and uses the thing up in the same try isn't known to have. Saves in files from before don't know what they gave, and hold their places against newcomers who do and are no better. A swap in a room that the goal's own dreams began in is final for that goal: nobody sends her for the old item again, however often she fails. The file's format stays the same.
+**Weak.** Her tries are still noted as those of who lacks the thing, so her failures don't make her road dearer. Where no holder tries, her room stays the nearest however vain, and can keep half of that goal's turns. If the game shows that, a try should also note what she had given. *(It does since the code review of Dec 31, 13:13.)* The room is the one where the try began: who comes from next door and uses the thing up in the same try isn't known to have. Saves in files from before don't know what they gave, and hold their places against newcomers who do and are no better. A swap in a room that the goal's own dreams began in is final for that goal: nobody sends her for the old item again, however often she fails. The file's format stays the same.
 
 ## 2026-12-31: A new room elsewhere ended everybody's fight
 
