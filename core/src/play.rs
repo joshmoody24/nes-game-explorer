@@ -100,7 +100,7 @@ pub struct Segment {
 #[derive(Clone, Debug, Default)]
 pub struct Tried {
     pub start: Id,
-    /// What the start had (archive.rs's Save::had): a better save may have taken its place since
+    /// What the start held: a better save may have taken its place since
     pub held: Held,
     /// Its start was drawn from those who go toward a goal
     pub for_a_goal: bool,

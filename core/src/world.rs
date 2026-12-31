@@ -159,7 +159,8 @@ impl World {
     pub fn line_goes_on(&mut self, from: &Save, presses: Vec<u8>, mut save: Save) -> (Id, Save) {
         let id = self.lines.go_on(save.parent, presses);
         save.came_in = if from.place.room() == save.place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, state: from.state.clone() }) };
-        save.gave = &from.gave | &self.archive.hoard.given(&from.visit.held, &save.visit.held);
+        let given = from.place.room().map(|room| self.archive.hoard.given(&from.visit.held, &save.visit.held).into_iter().map(move |thing| (thing, room)));
+        save.gave = from.gave.iter().copied().chain(given.into_iter().flatten()).collect();
         (id, save)
     }
 
@@ -322,10 +323,10 @@ mod tests {
 
     #[test]
     fn what_went_as_something_else_came_was_given_and_her_line_remembers_it() {
-        const KEY: (usize, u8) = (1, 1);
+        const KEY: ((usize, u8), Point) = ((1, 1), [0, 0]);
         let mut world = World::new(vec![0; 4], &[], 1000);
         world.archive.rehoard(Hoard([(1, 1, Kind::Item), (1, 2, Kind::Item), (2, 1, Kind::Won), (3, 255, Kind::Proven)].map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec()), Vec::new());
-        let holds = |held: [u8; 4], gave: &[(usize, u8)]| Save {
+        let holds = |held: [u8; 4], gave: &[((usize, u8), Point)]| Save {
             place: cell(0), visit: Visit { held: held.into(), length: 1 }, parent: Id(1), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0),
             before: None, came_in: None, gave: gave.iter().copied().collect(), state: Packed::default(),
         };
@@ -335,7 +336,6 @@ mod tests {
         assert_eq!((&opened.gave, opened.visit.held[0]), (&BTreeSet::from([KEY]), 0));
         assert_eq!(comes(opened.clone(), [0, 2, 1, 5]).gave, [KEY].into());
         assert!(comes(holds([1, 0, 0, 1], &[]), [0, 0, 0, 9]).gave.is_empty(), "it only went, as a supply came");
-        assert_eq!(opened.had(&world.archive.hoard), [1, 2, 0, 9]);
     }
 
     #[test]

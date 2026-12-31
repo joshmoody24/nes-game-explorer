@@ -40,9 +40,9 @@ pub struct Save {
     pub before: Option<Point>,
     /// None: its line began in its room
     pub came_in: Option<Entrance>,
-    /// What its line held and gave for something that stays, as a key for an open door
+    /// What its line held and gave for something that stays, as a key for an open door, by the room where the try began
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub gave: BTreeSet<Win>,
+    pub gave: BTreeSet<(Win, Point)>,
     #[serde(skip)]
     pub state: Packed,
 }
@@ -63,12 +63,6 @@ impl Save {
     pub fn new(parent: Id, place: Place, find: Find<Packed>) -> Self {
         let Find { held, length, position, before, look, state } = find;
         Save { place, visit: Visit { held: shared(held), length }, parent, position, look: Some(look), at: 0, tries: 0, ground: Id(0), before, came_in: None, gave: BTreeSet::new(), state }
-    }
-
-    /// What it holds and what its line gave: for whoever goes on from here that is behind her.
-    pub fn had(&self, hoard: &Hoard) -> Held {
-        let gave = |entry: &Entry| if self.gave.contains(&(entry.byte, entry.mask)) { entry.mask } else { 0 };
-        hoard.0.iter().zip(&*self.visit.held).map(|(entry, held)| held | gave(entry)).collect()
     }
 }
 

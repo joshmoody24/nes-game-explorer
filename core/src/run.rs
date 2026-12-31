@@ -277,7 +277,7 @@ impl Round {
         let supplies = choice.supplies();
         let goes_on = fills_up(&aim) && choice.walk.goes_on(world, &supplies, id, &from, end.as_ref());
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
-        world.tried(Tried { start: id, held: from.had(&world.archive.hoard), for_a_goal: aim.is_some(), frames, ..tried });
+        world.tried(Tried { start: id, held: from.visit.held.to_vec(), for_a_goal: aim.is_some(), frames, ..tried });
         let mut saves = Vec::new();
         for (save, now) in packed {
             let (place, steps) = (save.place, (save.visit.length - start.length) as usize);
