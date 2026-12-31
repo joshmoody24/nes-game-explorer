@@ -16486,3 +16486,18 @@ Before, a goal took what *every* dream had taken that came there, from whatever 
 - **Weak:** what fewer than three dreams took counts as junk, from whichever door; a door that two dreams came through with something of their own looks open to everybody till tries there fail, and since dreams-once that door may not be asked again until twice as much was played, for dreams.rs counts how sure an end is over all its doors. Amounts of energy or missiles are still told for all doors together. Of all things she lacks only those won in a fight are gone through in every order, for only they bar a door; of the others she reckons with one at a time, so who needs two together is told too low a price until vain tries raise it.
 - **One look at play** (jobs 9901, 9902; on from both bosses' deaths in seed 9702, both-22-1000M, one dice, 8 threads, 5 minutes; at fc3aa8c8, before true-supplies, saves-by-memory and dreams-once came in, so the program that landed wasn't looked at): 135,312 living savers beat both, 130,725 with main; 447 rooms in both, 131,364 places against 131,480. No harm seen in rooms or kills, and no gain. In the last 250 s it played 116M frames and 86,738 tries toward goals, main 153M and 141,740: a quarter and 39% fewer, one pair on a shared machine, not explained.
 - **Who goes takes longer to find** (jobs 9811, 9869; before the last mend, which adds at most a search per fight she runs short in): 52 s against 35 s in that game, 8 to 10 s against 2 s in a late one of Mother Brain (one-9801), for 56 things tell savers apart there where 6 did. The second is over the mark set before, twice as long. A thread of its own finds it, so with several threads nobody waits, but the prices in play are older. Leaving out what somebody came without helps nothing: 47 of the 56 stay.
+
+## A fight's supplies are goals like any other (Dec 31, branch supplies-as-needs)
+
+Status: built, nothing played. Checked in made-up worlds only (unit tests).
+
+What a step of a fight took others so far says what the whole fight needs. Those needs join the amounts that dreams took: each is fetched if fetching it and going on from there costs less than going on as she is.
+
+- As she is: the steps her supplies last for at her own price, each one after those at the price for who has none of it. So of ten steps that take 20 each, 60 lasts for three and she fetches; with two steps left she fights on. If fetching is dear she fights on in any case.
+- Going on, winning an item first and fetching first are three tables. In one table each room keeps one way, weighed by all steps of a fight: who had two hits left was sent away (every-fight, first review), or who was sent to fetch was led to the fight (its fourth).
+- The number of every fight that an end asks for is told, wherever its room is.
+- Roads note a supply from when it is proven, not only once a dream took it.
+- "Needless by half" is out: it looked at single hits, and a single hit doesn't show whether she lasts. The price of who has none says the same by degrees.
+
+Known weak: where several supplies would give out in one fight, only the one that makes the whole fight dearest counts, also for who is in the midst of it. Amounts are told apart by doublings: 130 passes for 250. Tries from before a supply was noted don't say how much of it they held, so they count for nobody who holds some.
+Not known: how much longer it takes to find who goes, with three ways instead of two and more things told apart. FILL_UP and walk.rs are still in.
