@@ -16797,11 +16797,21 @@ Status: counted on the diaries of four fresh games of 500M frames; then one look
 | 9825 | before | 121M | 1,861 | 164 | 314M | 314M | 8, 37M frames |
 | 9825 | with | 150M | 2,050 | 233 | 126M | 126M | 7, 19M frames |
 
-- **The rule does what it says:** in 9825 the list right after bombs were held had 11 rooms, where the program before it asked 109 at that point, and from two of them a dream came to another room with bombs at once.
-- **Fewer dreams: the mark is met, barely.** Both games 236M against 252M, 6% less; reckoned were 15 to 20%. A game that reaches more rooms dreams more, whichever program plays it.
+- **The rule does what it says:** in 9825 the list right after bombs were held had 11 rooms, where the program before it asked 108 at that point, and from two of them a dream came to another room with bombs at once.
+- **Fewer dreams: the mark is met, barely.** Both games 236M against 252M, 6% less; reckoned were 15 to 20%. The whole fall is the game that stood still at 106 rooms and never held bombs (46M less); the other dreamt 30M more. Two pairs can't say why.
 - **Too late: not shown to be mended.** One game with it held bombs and dreamt with them in the same round, but so did one before it. The other never held them, which nobody can blame on dreams of bombs.
 - **Harm: none seen,** 339 rooms against 319. The game with 106 rooms had stood still since 300M; two of the four games counted above ended at 107 the same way, by the programs before.
-- The waves left in 9825 weren't looked at: rooms asked for the first time, or many that waited equally long.
+- **The waves left in 9825** are mostly rooms that had waited till twice as much was played. Rooms asked in all its waves by reason, rebuilt from the diary and not told by the program:
+
+| why asked | before (8 waves) | with (7 waves) |
+|---|---|---|
+| twice as much played | 125 | 235 |
+| never asked | 21 | 45 |
+| may be luck | 3 | 0 |
+| more to lend, dead end | 12 | 42 |
+| none of these: before, the wave over all rooms | 460 | 36 |
+
+  The last 36 weren't settled: the front, or rooms the program counts as dead ends and this count doesn't.
 
 ## No sign that rare-first dreams more (Dec 31, branch vain-dreams)
 
