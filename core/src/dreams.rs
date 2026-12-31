@@ -746,12 +746,13 @@ mod tests {
 
     /// A red door of Metroid was hit in one try of 400, and mostly after what moves in every try had used up the frames for asking.
     #[test]
-    fn what_moves_in_only_one_of_the_tries_is_asked_about_before_all_that_moves_often() {
+    fn whoever_was_asked_least_comes_first_then_a_name_then_what_moved_in_the_fewest_of_all_the_tries() {
         let [often, sometimes, once] = [1200, 1201, 1202].map(|byte| Move { byte, rises: true }); // tiny leaves them alone
         let (mut console, states, line) = up_from_the_first_room();
         let mut player = Dreamer::new(&mut console, &TINY, Vec::new());
-        for seed in 0..5 {
-            let (mut moves, mut dice) = (Moves::default(), Dice::new(&[seed]));
+        for (name, asked, first) in [(None, None, once), (Some(often), None, often), (None, Some(once), sometimes)] {
+            let mut moves = Moves { names: name.map(|name| (name, Vec::new())).into_iter().collect(), asked: asked.map(|asked| (asked, 1)).into_iter().collect(), ..Moves::default() };
+            let mut dice = Dice::new(&[0]);
             for moved in [&[often, sometimes][..], &[often, sometimes], &[often, once], &[often]] {
                 let then = player.poked(&states[0], moved.iter().map(|way| (way.byte, player.memory_of(&states[0])[way.byte] + 1)));
                 let watched = Watched { room: HERE, moments: vec![at(&states[0], [0, 100]), at(&then, [0, 100])] };
@@ -759,7 +760,8 @@ mod tests {
             }
             player.frames = 1; // so the first question uses up what may be asked in vain
             assert!(moves.ask(&mut player, &mut dice).is_empty());
-            assert!(moves.asked.keys().eq([&once]), "{:?}", moves.asked);
+            let is_asked = moves.asked.keys().copied().filter(|&way| Some(way) != asked);
+            assert_eq!(is_asked.collect::<Vec<_>>(), [first]);
         }
     }
 
