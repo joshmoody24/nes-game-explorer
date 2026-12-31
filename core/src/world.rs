@@ -133,16 +133,21 @@ impl World {
         self.learn_pushed();
     }
 
+    /// Whether a number that dreams named can be a fight, whatever they say of it.
+    pub fn may_count(&self) -> impl Fn(Move) -> bool + use<> {
+        let mut bytes: BTreeSet<usize> = self.dreams.iter().flat_map(|dream| &dream.found).map(|found| found.number.byte).collect();
+        bytes.retain(|&byte| !self.tally.is_clock(byte)); // its places would be as many as it has values
+        bytes.retain(|&byte| !self.tally.goes_with_picture(byte)); // nobody can bring a map's number to an end
+        move |number| bytes.contains(&number.byte)
+    }
+
     /// Which numbers win something, by all that is known; and no save keeps a place by one that no longer does.
     pub fn learn_pushed(&mut self) {
-        let mut may_count: BTreeSet<usize> = self.dreams.iter().flat_map(|dream| &dream.found).map(|found| found.number.byte).collect();
-        may_count.retain(|&byte| !self.tally.is_clock(byte)); // its places would be as many as it has values
-        may_count.retain(|&byte| !self.tally.goes_with_picture(byte)); // it is no fight, and nobody can bring a map's number to an end
-        let may_count = |number: Move| may_count.contains(&number.byte);
+        let may_count = self.may_count();
         self.pushed = pushed(&self.dreams, |byte| self.tally.counts(byte)).into_iter().filter(|one| may_count(one.number)).collect();
         // What an end is may change with each dream. But places made one can't be parted again: so where numbers win, sure once is enough.
         let sure = self.pushed.iter().filter(|one| one.at.is_some()).map(|one| one.room).collect();
-        let ends: BTreeSet<Point> = [sure, once_sure(&self.dreams, may_count)].into_iter().filter_map(|rooms| goals::last_reached(self, rooms)).collect();
+        let ends: BTreeSet<Point> = [sure, once_sure(&self.dreams, &may_count)].into_iter().filter_map(|rooms| goals::last_reached(self, rooms)).collect();
         let perhaps = ends.into_iter().flat_map(|end| ever_won(&self.dreams, end));
         let is_new = |one: &Pushed| may_count(one.number) && !self.pushed.iter().any(|sure| (sure.room, sure.number) == (one.room, one.number));
         self.pushed.extend(perhaps.filter(is_new).collect::<Vec<_>>());

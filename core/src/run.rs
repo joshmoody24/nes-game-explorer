@@ -540,12 +540,13 @@ fn origins(world: &World, saves: &[Id]) -> Result<Vec<Origin<Packed>>> {
 /// The rooms whose turn it is, and the fronts as often as they may be. A room asked twice begins elsewhere the second time.
 /// Something new to lend has the dead ends asked again, not all rooms: nearly all that was new opened nothing, and what did, mostly from there.
 fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) -> Result<Vec<Asked<Packed>>> {
-    let names = dreams::names(&world.dreams, |byte| world.tally.counts(byte));
+    let may_count = world.may_count();
+    let names = dreams::names(&world.dreams, &may_count, |byte| world.tally.counts(byte));
     let rooms: Vec<Point> = saves.keys().copied().collect();
     let beside = world.roads.beside();
     let is_hall = |room| world.rooms.get(&room).and_then(|its| beside.get(its)).is_some_and(|others| others.len() > 1);
     let more_to_lend_since = |room| if is_hall(room) { 0 } else { world.lent.since() };
-    let due = dreams::to_ask(&rooms, &world.dreams, |dream, end| world.is_way(end).then(|| world.door(dream, end)), more_to_lend_since, world.played());
+    let due = dreams::to_ask(&rooms, &world.dreams, |dream, end| world.is_way(end).then(|| world.door(dream, end)), &may_count, more_to_lend_since, world.played());
     let of_fronts = goals::fronts(world, &rooms).into_iter().flat_map(|room| repeat_n(room, dreams::as_often_again(room, &world.dreams, world.archive.played.get(&room).copied().unwrap_or(0))));
     due.into_iter().chain(of_fronts).map(|room| {
         let from = saves.get_mut(&room).expect("a room with saves");
@@ -581,8 +582,8 @@ fn dream(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &m
 mod tests {
     use super::*;
     use crate::archive::Entrance;
-    use crate::counts::Hoard;
-    use crate::dreams::{Dream, Move, Pushed};
+    use crate::counts::{Hoard, Tally};
+    use crate::dreams::{Dream, Found, Move, Pushed};
     use crate::fights::Costs;
     use crate::lend::Thing;
     use crate::roads::{Holding, Roads, Stand};
@@ -681,6 +682,23 @@ mod tests {
         assert_eq!(asked_now(&world), [start, shut_door], "though no dream ever took it");
         world.roads = Roads::default();
         assert_eq!(asked_now(&world), [start, hall, shut_door], "nobody has left any yet");
+    }
+
+    #[test]
+    fn a_number_that_can_be_no_fight_is_no_reason_to_dream_in_its_room_again_and_nobody_asks_for_it_by_name() {
+        let (clock, health) = (0, 2);
+        let asked = |byte| {
+            let mut world = world(&[[0, 0]]);
+            world.tally = Tally::new(vec![0; 4], &[clock]);
+            let found = Found { number: Move::down(byte), marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None };
+            world.dreams = [(1, vec![]), (100, vec![found])].map(|(asked_at, found)| Dream { room: [0, 0], asked_at, found, ..Dream::default() }).to_vec();
+            world.frames = 101;
+            let is_due = !asked_now(&world).is_empty();
+            world.frames = 1000;
+            let names = askings(&world, by_room(&world), &mut Dice::new(&[1])).unwrap().remove(0).names;
+            (is_due, names.into_keys().collect::<Vec<_>>())
+        };
+        assert_eq!([asked(clock), asked(health)], [(false, vec![]), (true, vec![Move::down(health)])]);
     }
 
     const TOLD: Point = [4, -3];
