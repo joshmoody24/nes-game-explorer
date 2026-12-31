@@ -38,9 +38,9 @@ pub struct Taken {
 pub type AllCosts = BTreeMap<(Point, Entry), Costs>;
 
 impl Costs {
-    /// Of what counts as a supply today
-    fn by_a_step(&self, hoard: &Hoard) -> BTreeMap<usize, f64> {
-        hoard.supplies().filter_map(|byte| Some((byte, self.supplies.get(&byte)?.by_a_step()))).collect()
+    /// Of what counts as a supply today, but for the number itself: who has moved it on isn't poorer.
+    fn by_a_step(&self, hoard: &Hoard, number: usize) -> BTreeMap<usize, f64> {
+        hoard.supplies().filter(|&byte| byte != number).filter_map(|byte| Some((byte, self.supplies.get(&byte)?.by_a_step()))).collect()
     }
 
     pub fn tried(&mut self, hoard: &Hoard, Tried { began, most, .. }: &Tried, step: &Fought) {
@@ -149,7 +149,7 @@ fn fight(world: &World, one: &Pushed, win: Win) -> Option<Fight> {
     let (number, end) = line(one)?;
     let k = world.archive.hoard.0.iter().position(|its| *its == number)?;
     let whole = most_often_at_least(first_there(world, one.room).map(|held| end.saturating_sub(held[k]))).unwrap_or(end);
-    let takes = world.costs.get(&(one.room, number)).map(|costs| costs.by_a_step(&world.archive.hoard)).unwrap_or_default();
+    let takes = world.costs.get(&(one.room, number)).map(|costs| costs.by_a_step(&world.archive.hoard, number.byte)).unwrap_or_default();
     // Some are back at the beginning by the time they win.
     Some(Fight { win, room: *world.rooms.get(&one.room)?, takes, number, end, whole: whole.max(1) })
 }
@@ -227,6 +227,17 @@ mod tests {
         assert_eq!([whole(&[]), whole(&[(9, 1000), (255, 1)]), whole(&[(0, 40), (3, 60), (8, 90), (255, 2)])], [None, Some(9), Some(8)]);
         let taken = |tries| Taken { gone: 20, steps: 10, tries }.by_a_step();
         assert_eq!([[[0, 0], [90, 9]], [[1000, 1], [90, 9]], [[1000, 50], [90, 9]], [[1000, 70], [90, 9]], [[9, 0], [90, 0]], [[3, 1], [90, 9]], [[3, 3], [90, 9]]].map(taken), [2.0, 2.0, 2.0, 0.0, 2.0, 2.0, 0.0]);
+    }
+
+    #[test]
+    fn a_step_takes_nothing_of_the_number_it_moves_on_though_that_counts_as_a_supply_too() {
+        let supply = |byte| Entry { byte, mask: 255, kind: Kind::Proven };
+        let number = Entry { kind: Kind::Down, ..supply(0) };
+        let hoard = Hoard(vec![number, supply(0), supply(1)]);
+        let mut costs = Costs::default();
+        let tried = Tried { began: vec![9, 9, 9], most: vec![9, 9, 9], ..Tried::default() };
+        costs.tried(&hoard, &tried, &Fought { number, has_won: false, to_go: 9, made: 1, landed: &[8, 8, 6] });
+        assert_eq!(costs.by_a_step(&hoard, 0), BTreeMap::from([(1, 3.0)]));
     }
 
     #[test]
