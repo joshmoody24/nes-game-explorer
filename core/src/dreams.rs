@@ -57,6 +57,11 @@ impl Move {
     fn left(self, value: u8) -> u8 {
         if self.rises { !value } else { value }
     }
+
+    /// How far on a step brought it. The one that wins may set it anew, for the time a door stands open: then it came one further than it was.
+    fn came_to(self, was: u8, now: u8) -> u8 {
+        if self.left(now) > self.left(was) { self.left(self.left(was).saturating_sub(1)) } else { now }
+    }
 }
 
 impl fmt::Display for Move {
@@ -512,7 +517,7 @@ impl<'a> Dreamer<'a> {
                 return Err(losses);
             }
         }
-        Ok(Found { number: way, marks: always.unwrap_or_default(), wins, tries: wins + losses, at: Some(then) })
+        Ok(Found { number: way, marks: always.unwrap_or_default(), wins, tries: wins + losses, at: Some(way.came_to(number, then)) })
     }
 
     /// Whether the byte goes from the same number to the same though nothing is pressed from where the try began on: then it is a clock.
@@ -881,6 +886,14 @@ mod tests {
         assert_eq!([of(&[None]), of(&[None, Some(8)]), of(&[Some(200), Some(8), Some(9)])], [None, Some(8), Some(9)]);
         let beside = Dream { room: BESIDE, ..at(Some(1)) };
         assert_eq!(pushed(&[at(Some(8)), beside.clone(), beside])[0].at, Some(8), "in another room it wins something else");
+    }
+
+    /// A door's hits fell from 5 to 1, and the last set the number to 80, for as long as it stands open. Taken for its end, that was behind who had hit nothing yet.
+    #[test]
+    fn a_win_that_sets_its_number_anew_came_one_step_further() {
+        let up = Move { rises: true, ..NUMBER };
+        assert_eq!([NUMBER.came_to(1, 80), NUMBER.came_to(5, 4), NUMBER.came_to(5, 5), NUMBER.came_to(0, 80)], [0, 4, 5, 0]);
+        assert_eq!([up.came_to(8, 0), up.came_to(8, 9), up.came_to(255, 0)], [9, 9, 255]);
     }
 
     #[test]
