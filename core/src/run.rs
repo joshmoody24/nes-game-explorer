@@ -416,6 +416,11 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
             break;
         }
         learn(&pool, whereabouts, &run, &mut dice)?;
+        {
+            let world = &mut run.write().expect("a thread died").world;
+            let things = goals::to_lend(world);
+            world.lent.see(&things, world.played()); // once a round: what its dreams make lendable is new after them, or who was asked before that would miss it
+        }
         while !is_done(&run.read().expect("a thread died"), limits) && dream(&pool, whereabouts, &run, &mut dice)? {}
         if let Some(Err(error)) = translated.as_mut().map(|translated| translate_on(&pool, game, translated)) {
             tell(stdout(), &format!("code that is played by now stays untranslated, the run goes on: {error:#}"));
@@ -533,10 +538,14 @@ fn origins(world: &World, saves: &[Id]) -> Result<Vec<Origin<Packed>>> {
 }
 
 /// The rooms whose turn it is, and the front as often as it may be. A room asked twice begins elsewhere the second time.
+/// Something new to lend has the dead ends asked again, not all rooms: nearly all that was new opened nothing, and what did, mostly from there.
 fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) -> Result<Vec<Asked<Packed>>> {
     let names = dreams::names(&world.dreams, |byte| world.tally.counts(byte));
     let rooms: Vec<Point> = saves.keys().copied().collect();
-    let due = dreams::to_ask(&rooms, &world.dreams, |dream, end| world.is_way(end).then(|| world.door(dream, end)), world.lent.since(&world.roads.things), world.played());
+    let beside = world.roads.beside();
+    let is_hall = |room| world.rooms.get(&room).and_then(|its| beside.get(its)).is_some_and(|others| others.len() > 1);
+    let more_to_lend_since = |room| if is_hall(room) { 0 } else { world.lent.since() };
+    let due = dreams::to_ask(&rooms, &world.dreams, |dream, end| world.is_way(end).then(|| world.door(dream, end)), more_to_lend_since, world.played());
     let of_front = goals::front(world, &rooms).map(|room| repeat_n(room, dreams::as_often_again(room, &world.dreams, world.archive.played.get(&room).copied().unwrap_or(0))));
     due.into_iter().chain(of_front.into_iter().flatten()).map(|room| {
         let from = saves.get_mut(&room).expect("a room with saves");
@@ -548,12 +557,10 @@ fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) 
 /// Asks them; false: there were none.
 fn dream(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<bool> {
     let (tasks, never_changed, lasting, things, stood_in) = {
-        let world = &mut run.write().expect("a thread died").world;
-        let things = goals::to_lend(world);
-        world.lent.see(&things, world.played());
+        let world = &run.read().expect("a thread died").world;
         let saves = by_room(world);
         let stood_in: FxHashSet<Point> = saves.keys().chain(world.rooms.keys()).copied().collect();
-        (askings(world, saves, dice)?, world.tally.never_changed(), world.tally.lasting(), things, stood_in)
+        (askings(world, saves, dice)?, world.tally.never_changed(), world.tally.lasting(), goals::to_lend(world), stood_in)
     };
     if tasks.is_empty() {
         return Ok(false);
@@ -578,6 +585,7 @@ mod tests {
     use crate::dreams::{Dream, Move, Pushed};
     use crate::fights::Costs;
     use crate::lend::Thing;
+    use crate::roads::{Holding, Roads, Stand};
     use std::collections::BTreeSet;
 
     #[test]
@@ -658,15 +666,21 @@ mod tests {
     }
 
     #[test]
-    fn something_new_to_lend_has_a_room_asked_again_once_a_dream_took_it() {
-        let (mut world, thing) = (world(&[[0, 0]]), Thing { byte: 1, bits: 1, least: 1 });
-        world.dreams = [1, 100].map(|asked_at| Dream { room: [0, 0], asked_at, ..Dream::default() }).to_vec();
-        world.lent.see(&[thing], 101);
+    fn the_moment_something_new_is_held_the_dead_ends_are_dreamt_in_again_and_all_other_rooms_wait() {
+        let [start, hall, shut_door] = [[0, 0], [1, 0], [2, 0]];
+        let mut world = world(&[start, hall, shut_door]);
+        world.rooms = [start, hall, shut_door].into_iter().zip(0..).collect();
+        for (room, before) in [(1, 0), (2, 1)] {
+            world.roads.ended(Stand { room, before: Some(before) }, &Holding::default(), &[]);
+        }
+        world.dreams = [1, 100].iter().flat_map(|&asked_at| [start, hall, shut_door].map(|room| Dream { room, asked_at, ..Dream::default() })).collect();
         (world.frames, world.dreamt) = (1102, 1000);
-        let is_asked = |world: &World| !askings(world, by_room(world), &mut Dice::new(&[1])).unwrap().is_empty();
-        assert!(!is_asked(&world));
-        world.roads.things.insert((1, 1));
-        assert!(is_asked(&world));
+        world.lent.see(&[], 101);
+        assert!(asked_now(&world).is_empty());
+        world.lent.see(&[Thing { byte: 1, bits: 1, least: 1 }], 101);
+        assert_eq!(asked_now(&world), [start, shut_door], "though no dream ever took it");
+        world.roads = Roads::default();
+        assert_eq!(asked_now(&world), [start, hall, shut_door], "nobody has left any yet");
     }
 
     const TOLD: Point = [4, -3];

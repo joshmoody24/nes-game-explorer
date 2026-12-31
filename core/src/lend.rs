@@ -2,7 +2,7 @@
 //! again with fewer and fewer of the things, all else cleared: the fewest that are enough are what it took. A line may also begin where a number that was moved on
 //! won something (dreams.rs): that too is what it took, unless the same buttons come there without. Only answers leave this module, never a state.
 #![forbid(unsafe_code)]
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use rustc_hash::FxHashSet;
@@ -49,9 +49,9 @@ impl Lent {
         }
     }
 
-    /// Since when there was ever as much of these.
-    pub fn since(&self, things: &BTreeSet<Win>) -> u64 {
-        things.iter().filter_map(|thing| self.0.get(thing)).map(|(_, since)| *since).max().unwrap_or(0)
+    /// Since when there was ever as much of all.
+    pub fn since(&self) -> u64 {
+        self.0.values().map(|(_, since)| *since).max().unwrap_or(0)
     }
 }
 
@@ -271,7 +271,7 @@ mod tests {
         let ([key, other], ammo) = ([1, 2].map(|bits| Thing { byte: 1, bits, least: bits }), |least| Thing { byte: 2, bits: 255, least });
         let mut lent = Lent::default();
         let seen = [vec![], vec![key], vec![key, ammo(5)], vec![ammo(7)], vec![key, ammo(7)], vec![ammo(8)], vec![ammo(15)], vec![key, other, ammo(6)], vec![ammo(16)], vec![ammo(255)]];
-        let since: Vec<u64> = (1..).zip(&seen).map(|(frames, things)| { lent.see(things, frames); lent.since(&[(1, 1), (2, 255)].into()) }).collect();
-        assert_eq!(since, [0, 2, 3, 3, 3, 6, 6, 6, 9, 10], "of the other key nobody asked");
+        let since: Vec<u64> = (1..).zip(&seen).map(|(frames, things)| { lent.see(things, frames); lent.since() }).collect();
+        assert_eq!(since, [0, 2, 3, 3, 3, 6, 6, 8, 9, 10]);
     }
 }
