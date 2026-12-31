@@ -16417,7 +16417,7 @@ A game of 10 billion frames and 2.2M saves, played on for 50M frames with a cloc
 - **Reckoned:** the 928K leave out a round of 19 s in which a new list was learned; with it that play made 685K. Main met no such round in its plays: there it would have been some 42 s.
 - **Making room for new saves** (65d2c6d2) had the same fault: before one goes who may hold something alone, up to 150,000 others are asked, and each was looked up. Everybody waits meanwhile. On stored games, unit, one thread, the first time and the one after it (job 9937): 1.38M saves 12.7 and 27.1 s, now 4.4 and 6.2; 2.2M saves 28.9 and 43.7 s, now 6.3 and 8.0. Who is left is the same each time. Not timed in play.
 - **Not all of it is less waiting:** of 95 thread-seconds saved, waits give 49, and 27 are in playing the console, which wasn't changed. Emptier memory or other cores may be why; two plays can't say. Without them tries go 1.2x as fast, not 1.3x.
-- **Same play:** one thread, both tiny games from switching on and gone on with, and 20M frames of a young game of Metroid (9,767 saves, 45,333 tries): the same files (jobs 9870, 9871). No game of millions of saves was compared that way.
+- **Same play:** one thread, both tiny games from switching on and gone on with, and 20M frames of a young game of Metroid (13,410 saves, 20,378 tries): the same play (jobs 9955, 9956, of the program that landed). No game of millions of saves was compared that way.
 - **Costs:** 24 bytes a saver, and copying the world for who goes takes 0.12 s in place of 0.07, once a round.
 - **Still open:** most of those 11 s goes, as reckoned, into asking for every item of every saver who first brought it to her room, though only new items can change the answer. And saying who plays at a place holds the lock 0.1 ms for each save kept.
 
@@ -16512,34 +16512,7 @@ Before, a goal took what *every* dream had taken that came there, from whatever 
 - **Out:** `lend::takes`, the rule in turns.rs of who goes on without an item, and the one that only who stood next door might try without: now it's the price, wherever she stands.
 - **Weak:** what fewer than three dreams took counts as junk, from whichever door; a door that two dreams came through with something of their own looks open to everybody till tries there fail, and since dreams-once that door may not be asked again until twice as much was played, for dreams.rs counts how sure an end is over all its doors. Amounts of energy or missiles are still told for all doors together. Of all things she lacks only those won in a fight are gone through in every order, for only they bar a door; of the others she reckons with one at a time, so who needs two together is told too low a price until vain tries raise it.
 - **One look at play** (jobs 9901, 9902; on from both bosses' deaths in seed 9702, both-22-1000M, one dice, 8 threads, 5 minutes; at fc3aa8c8, before true-supplies, saves-by-memory and dreams-once came in, so the program that landed wasn't looked at): 135,312 living savers beat both, 130,725 with main; 447 rooms in both, 131,364 places against 131,480. No harm seen in rooms or kills, and no gain. In the last 250 s it played 116M frames and 86,738 tries toward goals, main 153M and 141,740: a quarter and 39% fewer, one pair on a shared machine, not explained.
-- **Who goes takes longer to find** (jobs 9811, 9869; before the last mend, which adds at most a search per fight she runs short in): 52 s against 35 s in that game, 8 to 10 s against 2 s in a late one of Mother Brain (one-9801), for 56 things tell savers apart there where 6 did. The second is over the mark set before, twice as long. A thread of its own finds it, so with several threads nobody waits, but the prices in play are older. Leaving out what somebody came without helps nothing: 47 of the 56 stay.
-
-## Audit (Dec 31, 06:52)
-Read only, six hours and some twenty landings after the last one. Turns, savers and rooms from the logs, one command for both sides.
-
-1. **Nobody goes from next door:** in the natural game 0 of 1,053,418 goal turns toward the next room of the last area began in the room before it, where 791 saves stand at a closed red door; no new room from 12 to 15 billion frames. Being looked at.
-2. **Today's program was never played from switching on.** A pair to 1,000M frames beside Dec 30's (253 and 223 rooms) runs now; it can only show big harm.
-3. **Between two landings:** dreams count how sure an end is by room, the ways to it tell needs by door: a second door may stay unasked. Shown in a made-up world; to be mended.
-4. **"455 rooms" was misread for hours:** the show must say how far she is. Being built.
-5. **Reviews:** some 30 of 77 blocked something; they stay. Nearly all builders ran past 200K tokens.
-
-The hands missed two of their marks (travel 2.72 instead of 3; the form that plays keeps 0.66 to 0.80 of the trail's gain) and stay by what play shows: no harm in six pairs, the little game sooner in 8 of 8.
-
-## Who stands next door goes on from there (Dec 31, branch next-door)
-
-At 15 billion frames of the natural game three dreams had come to the last goal, [7,-7]. All began two rooms before it, in [5,-7], and went through [6,-7], where 914 savers stood. No goal turn began in either.
-
-- **The way was told from where a dream began,** not from where it made its last step. So who stood in [6,-7] was to walk back first. Now a dream says which rooms it was in, and the way begins in the last of them that somebody stood in. It is priced by all askings there and in the rooms those dreams began in, those in vain too. How sure an end is counts by that room as well, as the audit asked. Where dreams passed between two rooms on the way that nobody passed in play, that is a passage too, at the price of the last step.
-- **Who set out with more missiles than anybody ever had at the door** was priced as if nobody like her had failed there. The way uses missiles up: she would have arrived with no more than they had. Now, where somebody tried the door with all that a dream took of what is asked for, she counts as holding the most that anybody had there.
-- **Prices and draws there** (jobs 10013, before, and 10033, at 71bbce34; nothing played; tries to the end for the best of each room, then turns of 20,000 drawn):
-
-| | [6,-7] | [5,-7] | [0,-7] |
-|---|---|---|---|
-| before | 20,065 · 0 | 11,599 · 0 | 6,773 · 10,076 |
-| now, the old dreams told their rooms | 11,166 · 5,155 | 11,186 · 2,542 | 11,329 · 4,922 |
-
-- **A file from before doesn't say which rooms its dreams went through.** They lead from where they began, and a room isn't dreamt in again until something new can be lent or the run has doubled. With the second mend alone nobody goes from next door there either: the cheapest are those who fill up first, far off. So this one game got help by hand: a tool outside the program put in the room between for the 76 of its dreams that ended two rooms off in a straight line. That is likely, not known. A game begun with this program needs none of it.
-- **Weak:** it says who is sent, not that they get through: that is for play to show.
+- **Who goes takes longer to find** (jobs 9811, 9869; before the last mend, which adds at most a search per fight she runs short in): 52 s against 35 s in that game, 8 to 10 s against 2 s in a late one of Mother Brain (one-9801), for 56 things tell savers apart there where 6 did. The second is over the mark set before, twice as long. A thread of its own finds it, so with several threads nobody waits, but the prices in play are older. Leaving out what somebody came without helps nothing: 47 of the 56 stay. *Mended the same day: "Who goes is found in a third to a half of the time where many things tell savers apart".*
 
 ## Who walks out has hit nobody (Dec 31, branch walked-out)
 
@@ -16577,3 +16550,48 @@ An idea of Josh's, learned actions, in its smallest form. Of each number of a ro
 - **In the little game** (its whole test with ten times the tries, on the laptop; one list, one place, one dice): from before him, 202 of 4,000 tries by the list wounded him, 50 of 4,000 at random. In a stored save, not in a game begun at power on. An earlier count there (job 9979) mostly counted tries that walked out of his room, see "Who walks out has hit nobody" above; it is void.
 - **It is kept in the run's file, hands aren't:** 40 steps at these places take 600 to 2,200 tries, hands learn in two seconds of play.
 - **Weak:** the round drew all tries from the list, play draws half or a third. Nobody tried a list shorter than 40. Byte 79, that only tells where she is, gets a list too and takes its share of the turns. Ridley wasn't in the round. That she wins by it isn't shown: a hit on Mother Brain still takes 45 to 80 missiles over all tries.
+
+## Audit (Dec 31, 06:52)
+Read only, six hours and some twenty landings after the last one. Turns, savers and rooms from the logs, one command for both sides.
+
+1. **Nobody goes from next door:** in the natural game 0 of 1,053,418 goal turns toward the next room of the last area began in the room before it, where 791 saves stand at a closed red door; no new room from 12 to 15 billion frames. Being looked at.
+2. **Today's program was never played from switching on.** A pair to 1,000M frames beside Dec 30's (253 and 223 rooms) runs now; it can only show big harm.
+3. **Between two landings:** dreams count how sure an end is by room, the ways to it tell needs by door: a second door may stay unasked. Shown in a made-up world; to be mended.
+4. **"455 rooms" was misread for hours:** the show must say how far she is. Being built.
+5. **Reviews:** some 30 of 77 blocked something; they stay. Nearly all builders ran past 200K tokens.
+
+The hands missed two of their marks (travel 2.72 instead of 3; the form that plays keeps 0.66 to 0.80 of the trail's gain) and stay by what play shows: no harm in six pairs, the little game sooner in 8 of 8.
+
+## Who stands next door goes on from there (Dec 31, branch next-door)
+
+At 15 billion frames of the natural game three dreams had come to the last goal, [7,-7]. All began two rooms before it, in [5,-7], and went through [6,-7], where 914 savers stood. No goal turn began in either.
+
+- **The way was told from where a dream began,** not from where it made its last step. So who stood in [6,-7] was to walk back first. Now a dream says which rooms it was in, and the way begins in the last of them that somebody stood in. It is priced by all askings there and in the rooms those dreams began in, those in vain too. How sure an end is counts by that room as well, as the audit asked. Where dreams passed between two rooms on the way that nobody passed in play, that is a passage too, at the price of the last step.
+- **Who set out with more missiles than anybody ever had at the door** was priced as if nobody like her had failed there. The way uses missiles up: she would have arrived with no more than they had. Now, where somebody tried the door with all that a dream took of what is asked for, she counts as holding the most that anybody had there.
+- **Prices and draws there** (jobs 10013, before, and 10033, at 71bbce34; nothing played; tries to the end for the best of each room, then turns of 20,000 drawn):
+
+| | [6,-7] | [5,-7] | [0,-7] |
+|---|---|---|---|
+| before | 20,065 · 0 | 11,599 · 0 | 6,773 · 10,076 |
+| now, the old dreams told their rooms | 11,166 · 5,155 | 11,186 · 2,542 | 11,329 · 4,922 |
+
+- **A file from before doesn't say which rooms its dreams went through.** They lead from where they began, and a room isn't dreamt in again until something new can be lent or the run has doubled. With the second mend alone nobody goes from next door there either: the cheapest are those who fill up first, far off. So this one game got help by hand: a tool outside the program put in the room between for the 76 of its dreams that ended two rooms off in a straight line. That is likely, not known. A game begun with this program needs none of it.
+- **Weak:** it says who is sent, not that they get through: that is for play to show.
+
+## Who goes is found in a third to a half of the time where many things tell savers apart (Dec 31, branch ways-quicker)
+
+Since each way has what its own dreams took, finding who goes took over 6 times as long in a late game of Mother Brain (one-9801, 78,000 saves). The clock said why: to price a way, all who tried in its room are compared with each other, which holds no less than which. That was done once for each room and anew for each last step; with 56 things to tell savers apart instead of 6 there are many more holdings to compare.
+
+- **Now** they are compared once a room, and by whole columns of bits instead of pair by pair. The rule and the answers are the same.
+- **Times** (job 9988: one thread on a quiet core, by turns; each goal's teams, ways and stands equal by a digest):
+
+| stored game | before ways-side-by-side | after it | now |
+|---|---|---|---|
+| one-9801, 78,000 saves | 1.2 s | 7.9 s | 2.2 s |
+| both-22-1000M, 1.6M saves | 13.6 s | 22.5 s | 22.5 s |
+
+  The three columns are 3242439f, 22f2e9db and 3ccd9cc7. With next-door in, one-9801 took 5.2 s before this mend and 2.9 s after it (6cb0688c against 32158be4, two runs each on the laptop, not by turns), again with the same answers.
+
+- **The big game gains nothing.** Half of its time goes to turning each save into what she holds and looking up her team, once for each goal, and most of the rest to pricing twice as many teams as before (jobs 9952, 9982). The first is the next thing to mend, if it ever matters: a thread of its own finds who goes.
+- **It wasn't why the one look led fewer to goals** (jobs 9901, 9902): there play waited 2.2 s of 5 minutes for who goes before, and 2.3 s after. Half of all turns went to goals in both; the gap in frames is nearly all of the last minute. One pair can't say what it was.
+- **`tools/same-play` said "different" of any two commits** since a run's file names the programs that played it. It leaves that list out now.

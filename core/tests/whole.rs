@@ -784,7 +784,7 @@ fn presses_that_wounded_him_wound_him_oftener_and_only_random_ones_are_remembere
     let mut wounds = |by: &dyn Fn() -> By| (0..400).map(|_| tries(by())).filter(|segment| !segment.tried.landed.is_empty()).collect::<Vec<_>>();
     let (random, learned) = (wounds(&|| By::Random), wounds(&|| By::Known(known.clone())));
     println!("of 400 tries at random {} wounded him, by {known:?} {}", random.len(), learned.len());
-    assert!(2 * learned.len() > 3 * random.len());
+    assert!(!random.is_empty() && 2 * learned.len() > 3 * random.len());
     assert!(learned.iter().all(|segment| segment.tried.landed_by.is_empty()));
     for segment in &random {
         console.load(&before_him).unwrap();

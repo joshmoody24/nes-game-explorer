@@ -256,6 +256,11 @@ mod tests {
         assert_eq!(std::hash::Hasher::finish(&sum) as u32, 264543207, "what a diary holds changed, and it is read by position, whatever a field's default: raise FORMAT, and then put this number here");
     }
 
+    #[test]
+    fn how_a_try_went_reads_as_whether_hands_played_it_did() {
+        assert_eq!(postcard::to_stdvec(&[How::Random, How::Hands]).unwrap(), postcard::to_stdvec(&[false, true]).unwrap());
+    }
+
     /// A block that tells of the frame before this many.
     fn end_block(diary: &mut Diary, frames: u64) -> Result<()> {
         diary.note(Entry::Dreamt(vec![Dream { frames: 1, ..Dream::default() }])).unwrap();
