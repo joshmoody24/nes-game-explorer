@@ -16407,15 +16407,17 @@ Three of the five "supplies" of a 7,014M-frame game of Metroid, and of the 10B g
 | 1002 | 0 of 44; 0 of 48 | 0 |
 | 1018 | 0 of 36; 0 of 43 | 0 |
 
-**The mend:** a press spends a byte only if, with one more held, one more is left after it. A file from before asks about all of them at its first look.
+**The mend:** a switch spends a byte only if, with one more held, one more is left after it. That no press without the switch lowers it goes on being asked of any fall: a first form asked that, too, only of falls that leave more, and so took in byte 85, which every press lowers. A file from before asks about all of them at its first look, and tells no byte a room number by that look alone: it doesn't say how long ago the last one was.
 
 | | before | mended |
 |---|---|---|
 | both big files, asked anew, two dice each | 263, 986, 1002, 1018, 4217 | 263, 4217 |
-| three fresh games of Metroid, 40M frames: energy, missiles, junk | 3, 1, four bytes in one game | 3, 3, one byte |
-| 24 fresh little games (tiny, hungry, forgetful), 10M frames: shots, energy, junk | 24, 12, one byte | 24, 11, none |
+| 14 fresh games of Metroid, 40M frames: energy, missiles, games with junk | 14, 13, 9 (16 bytes) | 14, 11, 8 (8 bytes) |
+| 48 fresh little games (tiny, hungry, forgetful), 10M frames: shots, energy, junk | 48, 26, two bytes | 48, 30, none |
 
-Little games miss energy half the time either way; why wasn't looked into. In nine more little games against an older main it was 5 against 8, together 16 of 33 against 20: luck can explain it, a small loss too.
+Where missiles are missing nobody had yet been seen to lose one, or it wasn't asked yet: asked at the end, two of the four such games said yes at once (23 of 24 and 15 of 19 moments), and two had no moment to ask about. The junk left is mostly byte 812, by "less of it is worse".
+
+Little games miss energy nearly half the time either way; why wasn't looked into.
 
 **Not taken:**
 - "What is lent stays, and play goes otherwise" as the only question. It would replace all nine, but in young games it calls 976 a supply (27 of 27 moments) and in one an enemy's health.
@@ -16423,3 +16425,14 @@ Little games miss energy half the time either way; why wasn't looked into. In ni
 
 **Missiles at Kraid are needless, and that is true:** the same 391 savers with the same buttons, 3,128 tries of 50 steps each way: his health fell in 686 with their missiles, in 690 with one, in 689 with none. Her other shots hurt him as often.
 **Still open:** a single step doesn't show what energy is for. Who has little hits Kraid as often as who has much (362 of 1,116 tries against 11,003 of 41,176), so nobody fetches energy for him by that rule.
+
+## Goals that lost what they take (Dec 31)
+
+One natural game (9702), its stored files at 3.4, 6 and 10 billion frames; read, and one look played.
+
+- **Seen:** at 10B all four goals were rooms nobody ever stood in, and each "takes nothing" or only energy. Everybody went straight to them: 645M frames since 3B, and from 8.5B on 396 of 401M goal frames.
+- **Cause:** the dreams had come there by moving a number on, which left bits that no save ever had. Later dreams came to doubt that number. Then the list of what is worth holding dropped the bits, and with them went the need, not the goal.
+- **Mend:** a room nobody stood in is no goal while no dream shows a way that somebody could go: all it took was held by somebody once, or a number where it began is known to win any of it. One such dream is enough, so one odd dream ends no goal. It is reckoned anew each time, so a goal comes back by itself.
+- **On the files:** the four go at 10B and [12,-12] becomes the goal; at 6B one of two false ones goes. Every room that was sure and later stood in stays sure. At 3.4B nothing changes.
+- **Played (one look, 100M frames on from 10B, job 9702):** 105,193 of 105,194 goal turns went to [12,-12], 1 to an old goal; free play had 41M frames, goals 28M. No new room. This was an earlier form, which left out each dream nobody can follow, so one odd dream among three ended a goal; on the three files both forms name the same goals. The form that landed wasn't played.
+- **Not mended:** before that, 452M frames went to "win 97&4 first". There the dreams were sure of byte 79, which seems only to say where she is: moved on in play 120,930 times, it never won that bit. The test for bytes that say where she is asks about supplies only, so it never saw this one.
