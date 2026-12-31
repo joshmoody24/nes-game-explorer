@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** of thousands who may go for a goal, a few groups by how much they have used up take equal turns, the nearest first ("Few groups, the nearest first"). Before that: a long game no longer keeps gigabytes that it has freed, which killed two ("A long game died of memory nobody used"). Before that: a byte that says where she is, like a game's own room number, is no supply and is lent to nobody ("Where she is, not what she has"). Before that: while a game shows no picture, nobody is sure where she is, and rooms nobody stood in are no longer counted for it ("Where she is while nothing is shown"). Before that: who first wins or fetches something goes on toward a goal at once, not only when who goes is next found anew ("Who is the first to have something"). Before that: late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** her hands learn from random presses how to come somewhere, and half of the free tries go to random points that way ("Hands that follow an intent"). Before that: of thousands who may go for a goal, a few groups by how much they have used up take equal turns, the nearest first ("Few groups, the nearest first"). Before that: a long game no longer keeps gigabytes that it has freed, which killed two ("A long game died of memory nobody used"). Before that: a byte that says where she is, like a game's own room number, is no supply and is lent to nobody ("Where she is, not what she has"). Before that: while a game shows no picture, nobody is sure where she is, and rooms nobody stood in are no longer counted for it ("Where she is while nothing is shown"). Before that: who first wins or fetches something goes on toward a goal at once, not only when who goes is next found anew ("Who is the first to have something"). Before that: late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -16311,9 +16311,20 @@ Same start, same dice, both arms from late files of the big game:
 
 **What was wrong** (counted in a stored file of a natural game with both bosses dead, 7,014M frames). A goal's dreams all took "the first boss is dead". Using that in play, for the way it opens, clears the bit. So whoever had made that step lacked it again: in the first 14M frames after, those who had made both such steps had 29 turns, none toward a goal; who had made only the other, which keeps its bit, had 172 of 186. Three goals behind the way cost the first twice as many tries, and she would have been sent 41 rooms back to a dead boss.
 
-**Now** a save's line remembers what it gave and where: a bit of an item that went while something else that stays came. Who gave a thing in a room from which dreams that took it came to a goal isn't sent for it again, and goes on. Swapping one item for another anywhere else (the ice beam for the wave beam: 61 cases in one old game) changes nothing. Which save stays, what tries tell of the roads and what the way on costs her go by what is really held, as before.
+**Now** a save's line remembers what it gave and where: a bit of an item that went while something else that stays came. For a goal whose dreams began in that room, and of which any used the thing, it counts as still held: she isn't sent for it again, and her way on costs what it costs who is about to give it. Swapping one item for another anywhere else (the ice beam for the wave beam: 61 cases in one old game) changes nothing. Which save stays and what tries tell of the roads go by what is really held, as before.
 
-**Weak.** Her way on is priced like that of who never had it, until some like her come through: some twice as dear as that of who still has it. The room is the one where the try began: who comes from next door and uses it up in the same try isn't known to have. Saves in files from before don't know what they gave; who makes the step from now on does. The file's format stays the same.
+**The first form did nothing in play** (f372ec18, on main for some half an hour). It only no longer sent her back. Played on 5 minutes from the same file: 378 savers had raised the statue, 28 turns, none toward a goal, while four goals right behind it had 104,000. A count of whom the draw takes said why: her road was still priced by what she held, 17,055 tries against 1,315 for who stood beside her and hadn't raised it yet (30,051 against 14,310 for the next goal), and the nearest go first. Now both cost 1,315 (and 14,310).
+
+Played on from the same file, one run each, with other dice, so luck isn't ruled out; rooms by the diary, no picture looked at:
+
+| | first form (f372ec18) | now (6e5217d6) |
+|---|---|---|
+| frames played | 174M | 172M |
+| living saves whose line raised the statue | 378 | 6,631 |
+| their turns: free, toward a goal | 28, 0 | 8,113, 662 |
+| the four goals' rooms behind it | none entered | all four, 78 to 79M frames in |
+
+**Weak.** Her tries are still noted as those of who lacks the thing, so her failures don't make her road dearer. Where no holder tries, her room stays the nearest however vain, and can keep half of that goal's turns. If the game shows that, a try should also note what she had given. The room is the one where the try began: who comes from next door and uses the thing up in the same try isn't known to have. Saves in files from before don't know what they gave, and hold their places against newcomers who do and are no better. A swap in a room that the goal's own dreams began in is final for that goal: nobody sends her for the old item again, however often she fails. The file's format stays the same.
 
 ## 2026-12-31: A new room elsewhere ended everybody's fight
 
@@ -16349,6 +16360,16 @@ Counted on the thinkpad, 4 cores, other jobs beside it; building and clippy (som
 - **After:** some 135 s. "Killed anywhere" plays 4M frames instead of 5M (at 3M it is killed at two places only). One dream test (15 s) stays, so that no landing breaks dreaming unseen.
 - **Once a day, by `tools/test daily`:** the other five dream tests, supplies, both films, the map, and a new one: somebody gets home from switching on. Four of the first four seeds did, after 29M to 46M frames.
 - **New before a landing:** `bytes`, `diary`, `show` and `verdict` are run as commands; a goal leads somebody to a room nobody stood in (it did in 8 of 12 games within 6M frames, in 5 within 2.1M).
+
+## Hands that follow an intent (Dec 31, branch hands)
+
+An idea of Josh's: how to move is learned once and used in every room. A list of tries by random presses says what each few presses did to where she was, by how she moved before them. To come somewhere, the hands look up 128 moments when she moved as she does now, do again what ended nearest to there, and look again when that is done.
+
+- **They come to points nobody taught them.** Points that a save had gone to within one try, in rooms the hands had not learned from: 69.9 in 100 tries of 50 steps, random presses 12.8 (Metroid, 625 points of 214 saves). In the tiny game 99.8 against 2.9 (30 points). They learn from 65,536 steps (job 9668).
+- **Going to one random point near her after the other** finds 1.5 times the squares of random presses from the same saves, 1.4 times a second (tiny: 2.1 and 2.0).
+- **The numbers in `hands.rs`** were tuned on other rooms of Metroid (job 9661). None is sharp: a quarter or 4 times the steps, half as long phrases, half or 4 times the draws change arrivals by 3 to 8 in 100. A run could find the length of a phrase and how long a wish lasts by itself; it doesn't yet.
+- **In play:** half of the free tries, a coin toss each; the run's status line says how many saves either made, its diary which try was which.
+- **Weak:** the squares are those of single tries. Nobody has yet seen a whole game get further by it. Hands know no walls and no enemies, and hold few buttons for a purpose: a shot matters to them only by how it moves her.
 
 ## Four faults that other games would show (Dec 31, branch other-games-console)
 
