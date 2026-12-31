@@ -1027,7 +1027,10 @@ mod tests {
         world.pushed.push(other(vec![(0, 1, 1)]));
         assert_eq!(takes(&world), won, "his came with it");
         world.pushed[3].leaves.push((3, 4, 4));
-        assert!(to_tell(&world, &Hoard::default()).is_empty(), "either may have left it");
+        let told = |world: &World| to_tell(world, &Hoard::default()).iter().map(|entry| entry.byte).collect::<Vec<_>>();
+        assert_eq!(told(&world), [4, 5], "either may have left it, and the list tells who holds it");
+        world.archive.rehoard(Hoard::default(), Vec::new());
+        assert!(told(&world).is_empty(), "nobody sees who holds it");
     }
 
     #[test]
