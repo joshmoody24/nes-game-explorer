@@ -245,29 +245,28 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
     })
 }
 
-/// Where two worlds part, for whoever looks for why.
-fn first_difference(one: &World, other: &World) -> String {
-    let [one, other] = [one, other].map(|world| format!("{world:#?}"));
-    let is_field = |line: &&str| line.starts_with("    ") && !line.starts_with("     ") && line.contains(':');
-    let differs = one.lines().zip(other.lines()).position(|(one, other)| one != other);
-    differs.map_or("one ends sooner".into(), |at| {
-        let field = one.lines().take(at + 1).filter(is_field).last().unwrap_or_default();
-        format!("in {}, line {at}: {} / {}", field.trim(), one.lines().nth(at).unwrap().trim(), other.lines().nth(at).unwrap().trim())
-    })
+/// For whoever looks for why two worlds aren't the same.
+fn what_differs(one: &World, other: &World) -> Vec<&'static str> {
+    let differs = [
+        ("archive", one.archive != other.archive), ("lines", one.lines != other.lines), ("tally", one.tally != other.tally), ("evidence", one.evidence != other.evidence),
+        ("dreams", one.dreams != other.dreams), ("roads", one.roads != other.roads), ("costs", one.costs != other.costs), ("rooms", one.rooms != other.rooms),
+        ("tries", (one.tries, one.tries_for_goals, one.made) != (other.tries, other.tries_for_goals, other.made)), ("frames", (one.frames, one.dreamt) != (other.frames, other.dreamt)),
+    ];
+    differs.into_iter().filter(|(_, differs)| *differs).map(|(what, _)| what).collect()
 }
 
 #[test]
 fn a_run_killed_anywhere_goes_on_as_if_it_never_was() {
     let (path, begun) = new_run_with_an_end("killed");
     let at_first = std::fs::read(&path).unwrap();
-    // Dreams between two writes took 2M frames once: no number of frames is sure to hold a write, so on till one was made.
-    let (limits, never_killed, files) = [4, 8, 16].into_iter().find_map(|millions| {
+    // The first write comes after dreams alone, so on till there is one after tries too: dreams between two took 2M frames once, and no number of frames is sure to hold both.
+    let (limits, never_killed, files) = (4..=12).step_by(2).find_map(|millions| {
         std::fs::write(&path, &at_first).unwrap();
         let limits = Limits { chunk: 1, ..limits(millions * 1_000_000, 1) };
         let (played, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
         println!("to {millions}M frames: {} files, the first and the last among them", files.len());
-        (files.len() > 2).then_some((limits, played, files))
-    }).expect("the file is written while the run plays");
+        (files.len() > 3).then_some((limits, played, files))
+    }).expect("the file is written twice while the run plays");
     assert!(never_killed.tries_for_goals > begun.tries_for_goals);
     for left in &files[..files.len() - 1] {
         std::fs::write(&path, left).unwrap();
@@ -275,7 +274,7 @@ fn a_run_killed_anywhere_goes_on_as_if_it_never_was() {
         let before = Stored::read(&path).unwrap().world;
         assert!(before.frames < never_killed.frames);
         let world = go_on(&path, &game(), &limits).unwrap();
-        assert!(world == never_killed, "killed at {} frames it parts {}", before.frames, first_difference(&world, &never_killed));
+        assert!(world == never_killed, "killed at {} frames, and other than one never killed in {:?}", before.frames, what_differs(&world, &never_killed));
         is_told_in_full(&path, &world);
     }
     std::fs::remove_file(path).unwrap();
