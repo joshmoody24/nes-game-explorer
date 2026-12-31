@@ -12,7 +12,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
    is full every place gives up saves in turn: first whom another in the room covers, the foremost too; then the oldest, then the foremost;
    last of all whom nobody in any room covers.
 4. Of each place one save is the foremost, and the next to play is drawn from those. All the others wait there until a goal sends them.
-5. A **try** presses random buttons from it and offers what it finds.
+5. A **try** presses random buttons from it, or, half of those for no goal, lets her **hands** go to one random point near her after the other, and offers what it finds. Her hands know only what random presses lately did to how she moves.
 6. An item is what rose for good, by a step of play or by moving a number on to its end: a pickup, a door opened, or junk. That, and what counts as a supply or as worth moving on, is learned from play.
 7. What the run knows is written into one file, and reading it again gives the same run. A state isn't in it: it follows from the buttons.
    A save that they no longer lead to goes, and the run plays on without it; if most go, it is another game or program, and the file is refused.
@@ -24,6 +24,7 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | file | what it decides | must not know |
 |---|---|---|
 | `play.rs` | how one try is played | which save is next, what stays |
+| `hands.rs` | what to press to come to a point near her, learned from tries | rooms, places, goals, whose turn it is |
 | `listening.rs` | whether the game listens, ended, waits for START; whether a refill lasts | how rooms are told apart (it only remembers in which ones a wait ends), saves |
 | `place.rs` | where the camera is, and what a place is called | who stays or is chosen |
 | `game.rs` | how a new run gets into play; the numbers every game's run goes by | which game |
@@ -34,7 +35,7 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | `counts.rs`, `supplies.rs` | which bytes are items; which are supplies, by trying it; which say only where she is | choice |
 | `dreams.rs` | which numbers win something when they go on as they went; which rooms are dreamt in | the run; only answers leave it, never a state |
 | `lend.rs` | which new rooms lent things lead to, and the fewest that are enough | the run; only answers leave it, never a state |
-| `goals.rs` | what an end is: the step into a new room, or while none is known one that moves a number on in the last end reached; what they take, and the ways there | how a thing is lent and played on with (`lend.rs` says what came of it) |
+| `goals.rs` | what an end is: the step into a new room, or while none is known one that moves a number on in the last end reached; what they take, and the ways there | how a thing is lent and played on with (`lend.rs` says what came of it); who goes there (`turns.rs`) |
 | `fights.rs` | which number is to be moved on, step by step, and whether her supplies last | what a room or a monster is; how dear a step is (`roads.rs`) |
 | `turns.rs` | who goes toward an end and with what, and who of them is next: the nearest, by turns of those who hold much and little | how a price is reckoned (`goals.rs`, `roads.rs`) |
 | `walk.rs` | where a try to fill up for fights starts, and when it goes back or begins anew | which turns fill up (`choice.rs`) |

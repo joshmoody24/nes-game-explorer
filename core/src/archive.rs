@@ -46,6 +46,14 @@ pub struct Save {
     pub state: Packed,
 }
 
+#[cfg(test)]
+impl Save {
+    /// Whom nobody tried yet
+    pub fn there(place: Place, held: Vec<u8>) -> Self {
+        Save { place, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0), before: None, came_in: None, gave: BTreeSet::new(), state: Packed::default() }
+    }
+}
+
 /// How a save's line came into its room.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Entrance {

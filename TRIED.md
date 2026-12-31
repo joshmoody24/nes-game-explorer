@@ -100,6 +100,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **never fairly tested** · Give a share of the free turns to the strongest savers. By "most things, then fullest" the strongest are the spent ones (3 energy) (paper; Dec 30, "Why goals fall silent at the last boss").
 - **never fairly tested** · Only the nearest of a team goes. 7 of 8 games against 6 of 8 (late; Dec 31, "Branches cleared out"). *Overtaken by the next row.*
 - **yes, not landed yet** · A few golden savers: the foremost of the fullest, then of half, a quarter ... (`few-golden`). Living savers with both bosses dead: 2,579 and 71,599 against 0 and 0 (late, 2 dice of one game; Dec 31, "Audit (Dec 31, 00:50)"). *Walls it was made on; price mend not raced apart.*
+- **no** · Free turns to rooms by when they last brought a place, not by newness. Rooms 60, 72, 60 against 77, 83, 77 (whole, 100M; Dec 31, "Free turns to rooms by when they last brought a place"). *Newness without the dry rooms: never tried.*
 
 ## How to press
 - **no** · Leave a button out of play. Without SELECT no missile could ever be fired (whole; Nov 24, "Bug: SELECT was left out of the button set").
@@ -127,6 +128,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **unclear** · Hold every button for each length (1, 2, 4 ... steps) equally often. 2.6 times the refills, yet barrier 3 in 0 of 4 against 2 of 4 (late; Dec 30, "How long to hold a button"). *Later called too high a bar; the little game took 1.09.*
 - **unclear** · A quarter of the tries presses anew every step. 3 times the refills, barrier 2 in 0 of 3 games; little game 1.20 (late, toy; Dec 30, "How long to hold a button").
 - **never fairly tested** · Never repeat a press this save already held to the end. 4.2 to 4.4% of tries are exact repeats (paper; Dec 31, "Branches cleared out").
+- **yes, in play for half the free tries** · Hands: look up which presses brought her nearest to a wished point when she moved as now, learned from random presses anywhere. New rooms: 70 in 100 arrive against 13; random points as intent: 1.4 times the squares a second (late, toy; Dec 31, "Hands that follow an intent"). *Shown for single tries; a whole game's gain is open.*
 
 ## How long a try lasts
 - **no** · End a try after 20 steps without news. 5 rooms against 16 (whole, short; Nov 24, "speed levers, round 1").

@@ -19,6 +19,7 @@ use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, names, Asked, Pushed, Dream, Learned, Leaves, Mark, Move, Origin};
 use explorer_core::file::{self, Stored};
 use explorer_core::game::{buttons as buttons_of, enter, PRESSES};
+use explorer_core::hands::{Hands, Lesson};
 use explorer_core::lend::{End, Thing};
 use explorer_core::lines::{Id, Leg, Lines};
 use explorer_core::listening::{beaten_at_end, listens, start_leads_on, WaitsEnd};
@@ -510,7 +511,7 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
     let listed = Listed { hoard, pushed: world.pushed.clone() };
     let (mut other_rooms, mut came_from_another, mut wins, mut nowhere) = (0, 0, 0, 0);
     for (_, save) in world.archive.saves() {
-        let from = From { place: save.place, position: save.position, before: save.before, length: save.visit.length, state: packer.unpack(&save.state).unwrap() };
+        let from = From { place: save.place, position: save.position, before: save.before, length: save.visit.length, state: packer.unpack(&save.state).unwrap(), hands: None };
         let segment = explore(&mut console, &began.whereabouts, &mut waits_end, &listed, &from, &mut dice).unwrap();
         assert!(segment.finds.iter().filter_map(|(place, _)| place.room()).all(|room| segment.tried.came.contains(&room)));
         assert_eq!(segment.tried.came.first().copied(), save.place.room());
@@ -582,7 +583,7 @@ fn a_try_that_goes_over_a_game_over_tells_what_that_undid() {
     let bags = |rom: &str| -> BTreeSet<u8> {
         let mut console = game_of(rom).console().unwrap();
         let [dying, ..] = great_moments(&mut console).map(|state| poked(&console, &state, &[(ENERGY, 0)]));
-        let start = From { place: Place::Scroll { room: [2, 2], cell: [0, 0], pushed: None }, position: [512, 480], before: None, length: 0, state: dying };
+        let start = From { place: Place::Scroll { room: [2, 2], cell: [0, 0], pushed: None }, position: [512, 480], before: None, length: 0, state: dying, hands: None };
         let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
         let tries = (0..200).map(|_| explore(&mut console, &whereabouts(), &mut waits_end, &Default::default(), &start, &mut dice).unwrap());
         let told = tries.filter_map(|segment| segment.tried.memories).filter(|memories| memories.after[ENERGY] > 0);
@@ -636,12 +637,46 @@ fn start_leads_on_from_a_game_over_and_not_from_play() {
     assert!(asked(&mut console, &over));
 }
 
+/// She learns in all rooms but one what presses do, and then plays there. Two rooms after each other, so that no one room's shape makes it.
+#[test]
+fn in_a_room_that_never_taught_her_hands_come_to_more_places_than_random_presses() {
+    let path = new_run("hands");
+    go_on(&path, &game(), &limits(1_500_000, 4)).unwrap();
+    let (began, world) = read(&path, &game()).unwrap();
+    std::fs::remove_file(path).unwrap();
+    let (mut console, mut packer, mut waits_end, mut dice) = (game().console().unwrap(), Packer::new(&began.first).unwrap(), WaitsEnd::default(), Dice::new(&[1]));
+    let mut goes = |save: &Save, hands: Option<Arc<Hands>>| {
+        let from = From { place: save.place, position: save.position, before: save.before, length: save.visit.length, state: packer.unpack(&save.state).unwrap(), hands };
+        explore(&mut console, &began.whereabouts, &mut waits_end, &Default::default(), &from, &mut dice).unwrap()
+    };
+    let mut rooms: BTreeMap<Point, Vec<&Save>> = BTreeMap::new();
+    world.archive.saves().for_each(|(_, save)| rooms.entry(save.place.room().unwrap()).or_default().push(save));
+    let mut most: Vec<Point> = rooms.keys().copied().collect();
+    most.sort_by_key(|room| std::cmp::Reverse(rooms[room].len()));
+    for new in &most[..2] {
+        let teachers: Vec<&Save> = rooms.iter().filter(|(room, _)| *room != new).flat_map(|(_, saves)| saves).copied().collect();
+        let mut lesson = Lesson::default();
+        let learned = teachers.iter().cycle().find_map(|save| {
+            let tried = goes(save, None);
+            if tried.tried.came.contains(new) { None } else { lesson.add(&tried.presses, &tried.moves) }
+        });
+        let hands = Arc::new(Hands::of(learned.unwrap()).unwrap());
+        let mut places = |hands: Option<Arc<Hands>>| -> usize {
+            let finds = rooms[new].iter().cycle().take(200).map(|save| goes(save, hands.clone()).finds);
+            finds.map(|finds| finds.iter().filter(|(place, _)| place.room() == Some(*new)).count()).sum()
+        };
+        let [by_hands, at_random] = [Some(hands), None].map(&mut places);
+        println!("{} rooms, in {new:?} from {} savers: {by_hands} places by hands, {at_random} at random", rooms.len(), rooms[new].len());
+        assert!(4 * by_hands > 5 * at_random);
+    }
+}
+
 #[test]
 fn half_the_tries_hold_one_button_and_the_others_change_theirs() {
     let mut console = game().console().unwrap();
     let state = enter(&mut console).unwrap();
     let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
-    let start = From { place: Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None }, position: [0, 0], before: None, length: 0, state };
+    let start = From { place: Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None }, position: [0, 0], before: None, length: 0, state, hands: None };
     let start_button = PRESSES.len() - 1;
     let drawn: Vec<usize> = (0..60).map(|_| {
         let tried = explore(&mut console, &whereabouts(), &mut waits_end, &Default::default(), &start, &mut dice).unwrap();
@@ -662,7 +697,7 @@ fn a_false_number_named_first_does_not_hide_the_true_one() {
     }).unwrap();
     let named = |number, sign| Pushed { room: HIS_ROOM, number, leaves: vec![sign], signs: vec![sign], at: None };
     let listed = Listed { pushed: vec![named(Move::down(X), (BOOTS, 128, 128)), named(Move::down(HEALTH), (778, 1, 1))], ..Default::default() };
-    let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: Some((Move::down(X), 1)) }, position: [256, 0], before: None, length: 0, state: before_him };
+    let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: Some((Move::down(X), 1)) }, position: [256, 0], before: None, length: 0, state: before_him, hands: None };
     let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
     let shown: Vec<BTreeSet<usize>> = (0..60).map(|_| {
         let segment = explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice).unwrap();
@@ -872,15 +907,30 @@ fn a_saves_presses_from_the_start_give_its_state() {
 }
 
 #[test]
-fn one_thread_and_one_seed_play_the_same() {
-    let runs: Vec<Vec<u8>> = ["same-a", "same-b"].into_iter().map(|name| {
-        let path = new_run(name);
-        go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
-        let bytes = std::fs::read(&path).unwrap();
-        std::fs::remove_file(path).unwrap();
-        bytes
-    }).collect();
-    assert!(runs[0] == runs[1]);
+fn one_thread_and_one_seed_play_the_same_also_after_a_restart_with_hands_learned_before_and_after() {
+    let (path, limits) = (new_run("same"), limits(3_000_000, 1));
+    let (played, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
+    let by_hands: Vec<u64> = diary::read(&path).unwrap().map(Result::unwrap).filter(|(_, entry)| matches!(entry, Entry::Tried { by_hands: true, .. })).map(|(frames, _)| frames).collect();
+    let is_between = |file: &&Vec<u8>| {
+        std::fs::write(&path, file).unwrap();
+        let written = Stored::read(&path).unwrap().world.frames;
+        by_hands.iter().any(|&frames| frames < written) && by_hands.iter().any(|&frames| frames > written)
+    };
+    files.iter().find(is_between).expect("the file is written between two tries by hands");
+    assert!(go_on(&path, &game(), &limits).unwrap() == played);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn half_of_the_free_tries_go_by_hands_once_they_have_learned_and_none_for_a_goal() {
+    let path = new_run("by-hands");
+    go_on(&path, &game(), &limits(2_500_000, 4)).unwrap();
+    let tries: Vec<(bool, bool)> = diary::read(&path).unwrap().filter_map(|told| if let Entry::Tried { aim, by_hands, .. } = told.unwrap().1 { Some((aim.is_some(), by_hands)) } else { None }).collect();
+    let since: Vec<&(bool, bool)> = tries.iter().skip_while(|(_, by_hands)| !by_hands).collect();
+    let by_hands = |for_a_goal: bool| { let those = since.iter().filter(|one| one.0 == for_a_goal); (those.clone().filter(|one| one.1).count(), those.count()) };
+    let ((free, all_free), (for_goals, _)) = (by_hands(false), by_hands(true));
+    assert!(free * 10 > all_free * 3 && free * 10 < all_free * 6 && for_goals == 0, "{free} of {all_free} free ones, {for_goals} for goals");
+    std::fs::remove_file(path).unwrap();
 }
 
 #[test]
