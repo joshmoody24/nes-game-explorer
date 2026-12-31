@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Do two commits play the same? Each plays the same game with one thread and one seed, and their run files and diaries have to be equal, byte for byte. If they
 # aren't: the first try or dream that differs. Beside it the speed of both, which play at the same time.
-# Usage: tools/same-play <old> <new>                          tiny's hungry game in three legs, each from the file that <old> ended the last one with
+# Usage: tools/same-play <old> <new>                          tiny's hungry game, whose goal stays a room nobody stood in, and tiny's own, whose goal comes to be
+#                                                       the number of the last room reached; each new, and from the file that <old> then has
 #        tools/same-play <old> <new> <rom> <run> <frames>     from a copy of a stored run to so many frames of it in all
 # Read what it says of goals: where no tries went toward them, it says nothing about goals.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[ $# = 2 ] || [ $# = 5 ] || { sed -n 2,7p "$0"; exit 2; }
-LEGS="10 30 60" # millions of frames
+[ $# = 2 ] || [ $# = 5 ] || { sed -n 2,8p "$0"; exit 2; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -46,11 +46,13 @@ if [ $# = 5 ]; then
   for side in old new; do cp "$4" "$work/$side.run"; chmod u+w "$work/$side.run"; done
   compare "$3" "$5"
 else
-  rom=$(tools/dev printenv TINY_HUNGRY_ROM)
-  for leg in $LEGS; do
-    compare "$rom" "${leg}000000"
+  for game in TINY_HUNGRY_ROM TINY_ROM; do
+    rom=$(tools/dev printenv "$game")
+    rm -f "$work"/*.run*
+    compare "$rom" 10000000
     cp "$work/old.run" "$work/new.run"
     cp "$work/old.run.diary" "$work/new.run.diary"
+    compare "$rom" 30000000
   done
 fi
 exit "$differs"
