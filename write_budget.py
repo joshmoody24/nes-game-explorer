@@ -40,14 +40,15 @@ from pathlib import Path
 HOME = Path(os.environ.get("EXPLORER_HOME") or Path.home() / "explorer")
 
 GB = 10**9
-DAILY_GB = {"unit": 50, "joshm-thinkpad": 15, "joshm-framework": 0.5}
-SPACE_GB = {"unit": 60, "joshm-thinkpad": 20, "joshm-framework": 5}
-MEMORY_GB = {"unit": 40, "joshm-thinkpad": 20, "joshm-framework": 8}  # tools/capped's limits together, in its G (2**30)
+DAILY_GB = {"unit": 60, "joshm-thinkpad": 25, "joshm-framework": 0.5, "cloud": 1000}  # Josh, Dec 28: "okay bumping them a bit"
+SPACE_GB = {"unit": 60, "joshm-thinkpad": 20, "joshm-framework": 5, "cloud": 60}
+MEMORY_GB = {"unit": 40, "joshm-thinkpad": 20, "joshm-framework": 8, "cloud": 230}  # tools/capped's limits together, in its G (2**30)
 MEMORY_FOR_TESTS = "EXPLORER_MEMORY_GB"  # set, it takes their place
 KEEP_DAYS = 3
 REPLACEABLE = {"roms", "cache", "__pycache__", ".pytest_cache", "long-runs.log"}  # what a finished worktree may hold besides commits
-JOB_GB = 1
-MIN_FREE_GB = 100
+DISK_IS_SPARED = {"unit": True, "joshm-thinkpad": True, "joshm-framework": True, "cloud": False}.get(socket.gethostname(), True)  # by jobs of the queue: $JOB_OUT is in memory
+JOB_GB = 0.2 if DISK_IS_SPARED else 20
+MIN_FREE_GB = 10 if socket.gethostname() == "cloud" else 100
 LOCK_SECONDS = 20  # the ledger is held for milliseconds: one that holds it longer is stopped or stuck
 MEMORY_WAIT_SECONDS = 5  # between looks for room in memory
 INSIDE_SECONDS = 20  # that a job waits for others in the same outer job to end: one that just did still counts for a moment
@@ -78,7 +79,9 @@ def _of_this_machine(limits):
 
 
 def daily_bytes():
-    return _of_this_machine(DAILY_GB)
+    """One day can have a limit of its own: 70 in a file limit-2026-12-30 beside the ledger."""
+    today = FOLDER / f"limit-{date.today()}"
+    return float(today.read_text()) * GB if today.exists() else _of_this_machine(DAILY_GB)
 
 
 def space():
@@ -215,6 +218,12 @@ def _add_to_ledger(day, count, name):
         ledger.write(f"{day}\t{int(count)}\t{' '.join(name.split())}\n")
 
 
+def note(name, count):
+    """Counts what was written outside any Job."""
+    with _locked():
+        _add_to_ledger(date.today(), count, name)
+
+
 def _written_today():
     """[(bytes, name)] of today's ended jobs, and of running ones up to today's start."""
     ledger = FOLDER / "ledger.tsv"
@@ -317,9 +326,11 @@ def left_inside(scopes=None):
     return scopes[outer][0] - sum(limit for limit, its_outer in scopes.values() if its_outer == outer) if outer in scopes else None
 
 
-def _memory_limit():
+def memory_limit():
     asked = os.environ.get(MEMORY_FOR_TESTS)
-    return float(asked or MEMORY_GB.get(socket.gethostname(), min(MEMORY_GB.values()))) * 2**30
+    ours = MEMORY_GB.get(socket.gethostname(), min(MEMORY_GB.values()))
+    there_is = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")  # the rented machine isn't always of one size
+    return float(asked) * 2**30 if asked else min(ours * 2**30, 0.93 * there_is)
 
 
 def _no_room(limit, ahead):
@@ -330,9 +341,9 @@ def _no_room(limit, ahead):
         return None if limit <= left else (f"no room for {limit / 2**30:.1f} GB of memory in the {max(left, 0) / 2**30:.1f} left of the limit of the "
                                            f"tools/capped job it was started in: give that one more"), INSIDE_SECONDS
     held = _memory_held(running)
-    gigabytes = f"{limit / 2**30:.1f} GB of memory beside the {held / 2**30:.1f} of running jobs, of {_memory_limit() / 2**30:g}"
-    if held + limit > _memory_limit():
-        return f"no room for {gigabytes}", math.inf if limit <= _memory_limit() else 0
+    gigabytes = f"{limit / 2**30:.1f} GB of memory beside the {held / 2**30:.1f} of running jobs, of {memory_limit() / 2**30:g}"
+    if held + limit > memory_limit():
+        return f"no room for {gigabytes}", math.inf if limit <= memory_limit() else 0
     return f"{len(ahead)} already waiting for memory ({gigabytes})" if ahead else None, math.inf
 
 
@@ -413,7 +424,7 @@ def summary():
     return "\n".join([f"{socket.gethostname()}: {total / GB:.2f} GB written today of {daily_bytes() / GB:g}, {held / GB:.2f} more held by "
                       f"{len(running)} running jobs, {(daily_bytes() - total - held) / GB:.2f} left; disk {shutil.disk_usage(Path.home()).free / GB:.0f} GB free",
                       *(f"  {line}" for line in _biggest(written, 10)),
-                      f"memory limits of running jobs: {_memory_held(_scopes()) / 2**30:.1f} GB of {_memory_limit() / 2**30:g}",
+                      f"memory limits of running jobs: {_memory_held(_scopes()) / 2**30:.1f} GB of {memory_limit() / 2**30:g}",
                       f"{HOME}: {held_space / GB:.1f} GB of {_of_this_machine(SPACE_GB) / GB:g}", *(f"  {line}" for line in _biggest(folders))])
 
 

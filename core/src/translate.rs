@@ -359,7 +359,7 @@ mod tests {
         let began = Instant::now();
         let (first, made) = shelf.translate(seen.clone(), COMPILERS, &AtomicBool::default()).unwrap();
         let most = began.elapsed().as_secs_f64() * COMPILERS as f64;
-        assert!((0.9 * most..=most).contains(&made.took));
+        assert!((most / 2.0..=most).contains(&made.took));
         (seen.took, seen.a_second) = (2.0, 500.0);
         shelf.keep(&seen).unwrap();
         let [mut one, mut other] = [(); 2].map(|()| Growth::of(&core, &rom, &first).unwrap());

@@ -82,6 +82,11 @@ fn wait(console: &mut Console, state: &[u8]) -> Result<(Wait, u64)> {
     Ok((if moves { Wait::Ends } else { Wait::Passes }, frames + u64::from(BEATEN_STEPS) * step))
 }
 
+/// Whether the game is beaten at state.
+pub fn game_ends(console: &mut Console, state: &[u8]) -> Result<bool> {
+    Ok(wait(console, state)?.0 == Wait::Ends)
+}
+
 /// Whether the game goes on alone: another picture, and more of its memory changed than a hung game's clocks change.
 fn moves_by_itself(console: &mut Console, state: &[u8], frames: u32) -> Result<bool> {
     console.load(state)?;

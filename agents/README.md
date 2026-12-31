@@ -15,4 +15,3 @@ The briefs:
 
 - `auditor.md`: every ~6 h. Experiments and workflow: method problems, faster tests, better hypotheses, rework.
 - `code-review.md`: every ~12 h. Bugs and quality in code changed since the last review.
-- `research.md`: on demand, when a question comes up that the literature may answer.

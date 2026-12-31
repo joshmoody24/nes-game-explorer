@@ -12,7 +12,8 @@ use explorer_core::lines::Id;
 use explorer_core::packed::Packer;
 use explorer_core::run::{self, Limits, Replayed};
 use explorer_core::show::{self, Names};
-use explorer_core::{clip, player, pool, tell, translate, verdict};
+use explorer_core::clip::{self, Way};
+use explorer_core::{player, pool, tell, translate, verdict};
 use serde_json::json;
 
 const SAVES: usize = 3_000_000; // some 8 GB with 12 threads
@@ -55,7 +56,8 @@ enum Does {
         #[arg(long)]
         names: Option<PathBuf>,
     },
-    /// A video of the way to a save, with sound; after the one that beat the game it goes on with nothing held, to show the ending.
+    /// A video of the way to a save, with sound; after the one that beat the game it goes on with nothing held, to show the ending. In place of the run, the .buttons
+    /// file that play puts beside the film will do: it is refused if the game doesn't end there.
     Clip {
         #[command(flatten)]
         stored: Stored,
@@ -111,8 +113,13 @@ struct Known {
 }
 
 impl Known {
+    /// Without translated code.
+    fn plain(&self) -> pool::Game {
+        pool::Game { core: self.core.clone(), rom: self.rom.clone(), pieces: None }
+    }
+
     fn console(&self) -> Result<Console> {
-        Console::open(&self.core, &self.rom, None)
+        self.plain().console()
     }
 
     /// Where play begins.
@@ -127,7 +134,7 @@ impl Known {
 
     /// The game as a run's threads open it; its translated code is made if it isn't here.
     fn made(&self, first: &[u8]) -> Result<pool::Game> {
-        Ok(pool::Game { core: self.core.clone(), rom: self.rom.clone(), pieces: Some(translate::made(&self.core, &self.rom, first)?) })
+        Ok(pool::Game { pieces: Some(translate::made(&self.core, &self.rom, first)?), ..self.plain() })
     }
 }
 
@@ -153,11 +160,13 @@ fn main() -> Result<()> {
             let (beaten, frames) = { let world = run::go_on(&run, &made, &limits)?; (world.beaten, world.frames) };
             if let Some(save) = beaten {
                 tell(stdout(), &format!("beaten by save {} at {:.2}M frames", save.0, frames as f64 / 1e6));
-                let video = file::beside(&run, "mp4");
-                match file::Stored::read(&run).and_then(|stored| clip::film(stored, &made, save, f64::INFINITY, &video)) {
-                    Ok(()) => tell(stdout(), &format!("the film of it: {}", video.display())),
-                    Err(error) => tell(stdout(), &format!("no film of it, `explorer clip` makes one: {error:#}")),
+                let way = Way::to(save, &file::Stored::read(&run)?, &made)?;
+                let [video, buttons] = ["mp4", "buttons"].map(|what| file::beside(&run, what));
+                if way.write(&buttons)? {
+                    tell(stdout(), &format!("what was pressed: {}", buttons.display()));
                 }
+                clip::film(&way, &known.plain(), f64::INFINITY, &video).context("no film of it")?;
+                tell(stdout(), &format!("the film of it: {}", video.display()));
             }
         }
         Does::Show { stored: Stored { known, run }, names } => {
@@ -166,11 +175,18 @@ fn main() -> Result<()> {
             show::write(&mut stdout().lock(), &began.first, &world, &known.console()?, &names)?;
         }
         Does::Clip { stored: Stored { known, run }, save, last, to } => {
-            let mut stored = file::Stored::read(&run)?;
-            diary::recall(&run, &mut stored.world.lines)?;
-            let world = &stored.world;
-            let save = save.map(Id).or(world.beaten).or_else(|| world.archive.saves().last().map(|(id, _)| id)).context("the run holds no save")?;
-            clip::film(stored, &known.played()?, save, last, &to)?;
+            if run.extension().is_some_and(|kind| kind == "buttons") {
+                return clip::film(&Way::read(&run)?, &known.plain(), last, &to);
+            }
+            let game = known.played()?;
+            let way = {
+                let mut stored = file::Stored::read(&run)?;
+                diary::recall(&run, &mut stored.world.lines)?;
+                let world = &stored.world;
+                let save = save.map(Id).or(world.beaten).or_else(|| world.archive.saves().last().map(|(id, _)| id)).context("the run holds no save")?;
+                Way::to(save, &stored, &game)?
+            };
+            clip::film(&way, &game, last, &to)?;
         }
         Does::Diary { run, start, room, after, until } => {
             let mut out = BufWriter::new(stdout().lock());

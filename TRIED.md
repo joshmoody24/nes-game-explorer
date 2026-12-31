@@ -321,6 +321,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **yes, cause found** · Why Mario sticks in 7-4. A hidden count: past the maze 3 of 3 with its bytes, 0 of 3 without (other game, by hand; Dec 24, "Mario as the check on").
 - **yes, as a test** · Our own little game, on two consoles. 5 of 5 on a made-up console (toy; Dec 24, "The tiny game on a console that isn't an NES"). *Hardly uses goals, so it can't judge them (Dec 29).*
 - **yes** · Told nothing: no start, no health, no "game over" look. 17 squares against 18; Mario further than before (4-1) (whole, 3 games; Dec 26, "Told nothing: a run gets a ROM and no word").
+- **yes, parts only** · Four faults of the console and the camera that Metroid doesn't show: half-screen menus, a save that forgets the sound chip's interrupt, a bar at the bottom, leaked heap. Each fails before its mend (toy; Dec 31, "Four faults that other games would show"). *No whole game that needs them was played.*
 
 ## How we test
 - **no, misleads** · Few seeds a wall. The same program 0 of 5, then 4 of 4 (late; Nov 27, "The bench is a coin flip per wall").
