@@ -173,7 +173,7 @@ fn the_stack_holds_the_places_in_the_code_to_go_back_to() {
 }
 
 /// What so many seeds dream of a room of tiny/, all rooms but one stood in, from the states that the written win passes there until done, with these bytes set in them.
-fn asked_there(rom: &str, room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[Thing], seeds: i64) -> Vec<Dream> {
+fn asked_there(rom: &str, [room, new]: [u8; 2], done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[Thing], names: Leaves, seeds: i64) -> Vec<Dream> {
     const ROOM: usize = 770;
     let at = |room: u8| [i64::from(room % 4), i64::from(room / 4)];
     let rooms = (0..12).filter(|room| *room != new).map(at).collect();
@@ -196,7 +196,7 @@ fn asked_there(rom: &str, room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: 
     }
     states.truncate(20); // later ones may have shot at the door
     let position = [256 * at(room)[0], 240 * at(room)[1]];
-    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names: Leaves::new(), at: 0, seed: 0 };
+    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names, at: 0, seed: 0 };
     let never_changed = &never_changed(&seen);
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..seeds).map(|seed| {
@@ -210,7 +210,7 @@ fn asked_there(rom: &str, room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: 
 #[test]
 fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
     let (kill, ammo) = (Thing { byte: DEAD, bits: 1, least: 1 }, Thing { byte: 775, bits: 255, least: 12 });
-    let dreams = asked_there("TINY_ROM", 5, 1, |memory| memory[DOOR_OPEN] != 0, &[(775, 0)], &[ammo, kill], 4);
+    let dreams = asked_there("TINY_ROM", [5, 1], |memory| memory[DOOR_OPEN] != 0, &[(775, 0)], &[ammo, kill], Leaves::new(), 4);
     let behind: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).collect();
     let walks = |end: &End| end.through.first() == Some(&[1, 1]) && [&end.through[..], &[end.room]].concat().windows(2).all(|two| (0..2).map(|k| (two[0][k] - two[1][k]).abs()).sum::<i64>() == 1);
     assert!(behind.iter().all(|end| walks(end)), "from room to room beside it: {behind:?}");
