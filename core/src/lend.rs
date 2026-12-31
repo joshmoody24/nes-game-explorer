@@ -125,10 +125,10 @@ impl<'a> Lender<'a> {
         (line.room == Some(room)).then_some(line)
     }
 
-    /// Begun anew where the line won something with these buttons, all things lent again: what the win itself takes is asked of the win, not of what lies behind it.
+    /// Begun anew where the line won something with the last of these buttons, all things lent again: what the win itself takes is asked of the win, not of what lies behind it.
     pub fn after(&self, line: &Line, buttons: &[u16], won: &Won, room: Point) -> Line {
         let start = Rc::new(Origin { state: won.now.clone(), position: won.now_at, way_in: Vec::new() });
-        let unmoved = Line { presses: [&line.presses, &buttons[..=won.step]].concat(), ..line.clone() };
+        let unmoved = Line { presses: [&line.presses, buttons].concat(), ..line.clone() };
         let (now, now_at, held) = (self.lent(&start, &line.held), won.now_at, line.held.clone());
         Line { start, won: [&line.won[..], &won.things].concat(), unmoved: Some(Rc::new(unmoved)), held, presses: Vec::new(), now, now_at, room: Some(room) }
     }
