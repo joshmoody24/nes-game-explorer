@@ -554,7 +554,7 @@ mod tests {
     use super::*;
     use crate::archive::Entrance;
     use crate::dreams::Dream;
-    use crate::lend::{End, Thing};
+    use crate::lend::Thing;
     use std::collections::BTreeSet;
 
     #[test]
@@ -620,14 +620,17 @@ mod tests {
     const FRONT: Point = [3, -3];
     const BEHIND: Point = [2, -3];
 
+    fn came(from: Point, to: Point) -> Dream {
+        Dream { room: from, asked_at: 129, frames: 10, ends: vec![crate::lend::End { room: to, took: Vec::new(), at: 1, through: vec![from] }], ..Dream::default() }
+    }
+
     /// Dec 31, 2026: dreams had told of a room, saves came there, and walked on into the next, of which no dream had. That was asked seven times in vain and not due again for
     /// 1.5 billion frames, while one asking in fifteen shows the way on.
     fn at_the_wall() -> World {
         let mut world = world(&[[7, -3], TOLD, FRONT]);
         world.rooms = [[7, -3], TOLD, FRONT].into_iter().zip(0..).collect();
-        let told = Dream { room: [7, -3], asked_at: 129, frames: 10, ends: vec![End { room: TOLD, took: Vec::new(), at: 1, through: vec![[7, -3]] }], ..Dream::default() };
         let in_vain = [TOLD, FRONT].iter().flat_map(|&room| (1..=7).map(move |k| Dream { room, asked_at: 1 << k, frames: 10, ..Dream::default() }));
-        world.dreams = repeat_n(told, 5).chain(in_vain).collect();
+        world.dreams = repeat_n(came([7, -3], TOLD), 5).chain(in_vain).collect();
         (world.frames, world.archive.played) = (129, [([7, -3], 9999), (TOLD, 9999), (FRONT, 300)].into_iter().collect());
         world
     }
@@ -651,10 +654,9 @@ mod tests {
     #[test]
     fn once_a_new_room_is_a_goal_the_last_one_reached_waits_like_any_other() {
         let mut world = at_the_wall();
-        let came = Dream { room: FRONT, asked_at: 129, frames: 10, ends: vec![End { room: BEHIND, took: Vec::new(), at: 1, through: vec![FRONT] }], ..Dream::default() };
-        world.dreams.extend(vec![came; 2]);
+        world.dreams.extend(vec![came(FRONT, BEHIND); 2]);
         assert!(asked_now(&world).len() > 1, "two may be luck");
-        world.dreams.push(world.dreams.last().unwrap().clone());
+        world.dreams.push(came(FRONT, BEHIND));
         assert!(asked_now(&world).is_empty());
         world.rooms.insert(BEHIND, 3);
         assert!(asked_now(&world).contains(&FRONT), "somebody was there and nobody lives there");
