@@ -136,7 +136,7 @@ impl Diary {
             let aside = beside(run).with_extension(format!("diary-from-{frames}"));
             file.seek(SeekFrom::Start(whole))?;
             std::io::copy(&mut file, &mut File::create(&aside)?)?;
-            println!("the diary can't be read from byte {whole} of {size} on by this program: that part is set aside in {}", aside.display());
+            crate::tell(std::io::stdout(), &format!("the diary can't be read from byte {whole} of {size} on by this program: that part is set aside in {}", aside.display()));
         }
         if whole < size {
             file.set_len(whole)?;

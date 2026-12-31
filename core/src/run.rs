@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{BufRead, BufReader};
+use std::io::{stderr, stdout, BufRead, BufReader};
 use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -30,6 +30,7 @@ use crate::play::{explore, Find, Learned, Segment, Start, Tried, FRAMES_PER_STEP
 use crate::player::Whereabouts;
 use crate::pool::{Game, Player, Pool};
 use crate::supplies;
+use crate::tell;
 use crate::translate::Growth;
 use crate::world::World;
 
@@ -57,7 +58,7 @@ pub fn read(path: &Path, game: &Game) -> Result<(Began, World)> {
     let pool = Pool::new(game, std::thread::available_parallelism()?.get(), &began.first)?;
     let (world, gone) = stored.played(&pool)?;
     if !gone.is_empty() {
-        eprintln!("{} saves came out different and are left out", gone.len());
+        tell(stderr(), &format!("{} saves came out different and are left out", gone.len()));
     }
     Ok((began, world))
 }
@@ -89,7 +90,7 @@ pub fn replayed(path: &Path, game: &Game, only_living: bool) -> Result<(Began, B
     stored.world.lines = Arc::into_inner(lines).expect("what the threads were given is free once they told");
     let elsewhere = stored.led_elsewhere(&states)?;
     if !elsewhere.is_empty() {
-        eprintln!("{} living saves came out different and are left out", elsewhere.len());
+        tell(stderr(), &format!("{} living saves came out different and are left out", elsewhere.len()));
         states.retain(|id, _| !elsewhere.contains(id));
     }
     Ok((stored.began, made.into_iter().filter_map(|(id, (at, place))| Some((id, Replayed { at, place, state: states.remove(&id)? }))).collect()))
@@ -294,7 +295,7 @@ impl Round {
         run.diary.note(Entry::Tried { start: id, aim, frames, came, presses: presses[..steps].to_vec(), saves })?;
         if run.said.elapsed() > Duration::from_secs(60) {
             run.said = Instant::now();
-            println!("{}", run.line());
+            tell(stdout(), &run.line());
         }
         Ok(())
     }
@@ -319,11 +320,11 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let whereabouts = stored.began.whereabouts;
     let pool = Pool::new(game, limits.threads, &stored.began.first)?;
     let (world, gone) = stored.played(&pool)?;
-    println!("{} live saves played again in {:.1} s, {} came out different and went", world.archive.len() + gone.len(), resumed.elapsed().as_secs_f64(), gone.len());
+    tell(stdout(), &format!("{} live saves played again in {:.1} s, {} came out different and went", world.archive.len() + gone.len(), resumed.elapsed().as_secs_f64(), gone.len()));
     let at_first = world.frames;
     if !gone.is_empty() {
         let some: Vec<u64> = gone.iter().take(10).map(|id| id.0).collect();
-        println!("among them {some:?}; the file with them: {:?}", file.set_aside(at_first));
+        tell(stdout(), &format!("among them {some:?}; the file with them: {:?}", file.set_aside(at_first)));
     }
     let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), size: file.size, began: Moment::now(at_first), threads: limits.threads, said: Instant::now() }));
     let mut dice = begin_anew(&pool, limits.seed, at_first)?;
@@ -343,18 +344,22 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
         learn(&pool, whereabouts, &run, &mut dice)?;
         dream(&pool, whereabouts, &run, &mut dice)?;
         if let Some(Err(error)) = translated.as_mut().map(|translated| translate_on(&pool, game, translated)) {
-            println!("code that is played by now stays untranslated, the run goes on: {error:#}");
+            tell(stdout(), &format!("code that is played by now stays untranslated, the run goes on: {error:#}"));
             translated = None;
         }
         let frames = run.read().expect("a thread died").world.frames;
         if frames - written >= limits.chunk {
-            write(&mut file, &run)?;
-            written = frames;
-            dice = begin_anew(&pool, limits.seed, frames)?;
+            match write(&mut file, &run) {
+                Ok(()) => {
+                    written = frames;
+                    dice = begin_anew(&pool, limits.seed, frames)?;
+                }
+                Err(error) => tell(stdout(), &format!("the run goes on, and its file is tried again after the next round: {error:#}")),
+            }
         }
     }
     write(&mut file, &run)?;
-    println!("{}", run.read().expect("a thread died").line());
+    tell(stdout(), &run.read().expect("a thread died").line());
     let run = Arc::into_inner(run).expect("what the threads were given is free once they told").into_inner();
     Ok(run.expect("a thread died").world)
 }
@@ -382,7 +387,7 @@ fn write(file: &mut file::Held, run: &RwLock<Run>) -> Result<()> {
     let mut run = run.write().expect("a thread died");
     let frames = run.world.frames;
     if let Err(error) = run.diary.end_block(frames) {
-        println!("the diary can't be written and won't tell of this stretch, the run goes on: {error:#}");
+        tell(stdout(), &format!("the diary can't be written and won't tell of this stretch, the run goes on: {error:#}"));
     }
     run.world.forget_the_dead();
     file.write(&run.world)?;
@@ -406,7 +411,7 @@ fn learn(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &m
     let left = old.0.iter().enumerate().filter(|(_, entry)| SURE.contains(&entry.kind) && hoard.0.iter().all(|its| its.byte != entry.byte));
     for (k, entry) in left {
         let holders = run.read().expect("a thread died").world.archive.saves().filter(|(_, save)| save.visit.held[k] > 0).count();
-        println!("{}&{} is no longer worth holding: {holders} saves held it", entry.byte, entry.mask);
+        tell(stdout(), &format!("{}&{} is no longer worth holding: {holders} saves held it", entry.byte, entry.mask));
     }
     let anew = (hoard != old).then(|| held_anew(pool, run, &old, &hoard).map(|held| (hoard, held))).transpose()?;
     run.write().expect("a thread died").world.judged(evidence, anew);
