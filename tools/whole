@@ -29,6 +29,7 @@ begin() { # rom, name
   cat > "$folder/game.txt" <<END
 commit=$commit
 program=$(realpath "$folder/program")
+sums="$(sha256sum "$folder/program/bin/.explorer-wrapped" "$(grep -o "/nix/store/[^']*_libretro.so" "$folder/program/bin/explorer")" | cut -d' ' -f1 | xargs)" # what game.run calls the program that plays it
 rom=$rom
 seed=$((16#$chance))  # of "<commit> <name>": nobody chose it
 memory=$memory
