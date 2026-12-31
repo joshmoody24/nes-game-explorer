@@ -471,7 +471,8 @@ mod tests {
         let asked = |room, sure: &[usize], once: &[usize]| Dream { room, found: sure.iter().chain(once).map(|&byte| found(byte)).collect(), again: sure.iter().map(|&byte| Again { number: Move::down(byte), held: 2, failed: 0 }).collect(), ..Dream::default() };
         let mut world = World::new(vec![0; 4], &[CLOCK], 1000);
         world.rooms.insert(HERE, 0);
-        world.dreamt(vec![asked(HERE, &[2], &[3])]);
+        world.dreamt(vec![asked(HERE, &[2], &[3, CLOCK])]);
+        assert_eq!(world.pushed.iter().map(|one| one.number.byte).collect::<Vec<_>>(), [2, 3]);
         for (id, left) in [(1, 90), (2, 50)] {
             find(&mut world, id, Id(id - 1), Place::Scroll { room: HERE, cell: [0, 0], pushed: Some((Move::down(3), left)) }, vec![0, 0, 0, left]);
         }
