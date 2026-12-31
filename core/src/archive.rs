@@ -9,13 +9,14 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{de::Error, Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::counts::{Held, Hoard, Kind, SURE};
-use crate::dreams::{outdated, Pushed, Win};
+use crate::dreams::{outdated, Pushed};
 use crate::game::CELL;
 use crate::keep::{foremost, shared, Visit};
 use crate::lines::Id;
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point, SCREEN};
 use crate::play::Find;
+use crate::roads::Gave;
 
 const SLACK: usize = 16; // the archive may pass its budget by a 16th, so that many new saves pay for a sort of all
 
@@ -42,7 +43,7 @@ pub struct Save {
     pub came_in: Option<Entrance>,
     /// What its line held and gave for something that stays, as a key for an open door, by the room where the try began
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub gave: BTreeSet<(Win, Point)>,
+    pub gave: Gave,
     #[serde(skip)]
     pub state: Packed,
 }

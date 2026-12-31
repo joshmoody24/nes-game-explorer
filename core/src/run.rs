@@ -317,7 +317,7 @@ impl Round {
         let supplies = choice.supplies();
         let goes_on = fills_up(&aim) && choice.walk.goes_on(world, &supplies, id, &from, end.as_ref());
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
-        let won = world.tried(Tried { start: id, held: from.visit.held.to_vec(), for_a_goal: aim.is_some(), frames, ..tried });
+        let won = world.tried(Tried { start: id, held: from.visit.held.to_vec(), gave: from.gave.clone(), for_a_goal: aim.is_some(), frames, ..tried });
         let mut saves = Vec::new();
         for (save, now) in packed {
             let (place, steps) = (save.place, (save.visit.length - start.length) as usize);
@@ -586,7 +586,7 @@ mod tests {
     use crate::dreams::{Dream, Found, Move, Pushed};
     use crate::fights::Costs;
     use crate::lend::Thing;
-    use crate::roads::{Holding, Roads, Stand};
+    use crate::roads::{Gave, Holding, Roads, Stand};
     use std::collections::BTreeSet;
 
     #[test]
@@ -672,7 +672,7 @@ mod tests {
         let mut world = world(&[start, hall, shut_door]);
         world.rooms = [start, hall, shut_door].into_iter().zip(0..).collect();
         for (room, before) in [(1, 0), (2, 1)] {
-            world.roads.ended(Stand { room, before: Some(before) }, &Holding::default(), &[]);
+            world.roads.ended(Stand { room, before: Some(before) }, &Holding::default(), &Gave::new(), &[]);
         }
         world.dreams = [1, 100].iter().flat_map(|&asked_at| [start, hall, shut_door].map(|room| Dream { room, asked_at, ..Dream::default() })).collect();
         (world.frames, world.dreamt) = (1102, 1000);

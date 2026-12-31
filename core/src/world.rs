@@ -106,7 +106,7 @@ impl World {
             all_won.extend(dreamt_of.map(|(byte, bits)| Goal::from(Thing { byte, bits, least: bits })));
             all_won.extend(fought.iter().filter_map(|one| Some(Goal::Hold { what: one.number, least: one.moved_to()?, only_in: Some(tried.came[0]) })));
             let stand = Stand { room: from, before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
-            self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won.iter().copied()).chain(steps).collect::<Vec<_>>());
+            self.roads.ended(stand, &held, &tried.gave, &others.iter().map(|&room| To::Room(room)).chain(won.iter().copied()).chain(steps).collect::<Vec<_>>());
         }
         self.archive.tried(tried.start, tried.came.first().copied(), tried.frames);
         self.archive.trim(tried.start);
@@ -314,7 +314,7 @@ mod tests {
     use crate::counts::{Entry, Held, Kind};
     use crate::dreams::Again;
     use crate::keep::Visit;
-    use crate::roads::{Holding, LastStep};
+    use crate::roads::{Gave, Holding, LastStep};
 
     fn find(world: &mut World, length: u64, parent: Id, place: Place, now: Vec<u8>) {
         let save = Save {
@@ -483,7 +483,7 @@ mod tests {
         tried(&mut world, vec![5]);
         let mut roads = Roads::default().as_if_asked_for(BTreeSet::from([(0, 255), (1, 255)]));
         for (held, times) in noted.iter().zip([1, 2, 1, 1]).chain([(&noted[1], 1)]) {
-            (0..times).for_each(|_| roads.ended(Stand { room: 0, before: None }, held, &[To::Room(1)]));
+            (0..times).for_each(|_| roads.ended(Stand { room: 0, before: None }, held, &Gave::new(), &[To::Room(1)]));
         }
         assert_eq!(world.roads, roads);
         assert_eq!(world.roads.holdings(), 4);
