@@ -16805,10 +16805,10 @@ Status: counted on the diaries of four fresh games of 500M frames; then one look
 
 | why asked | before (8 waves) | with (7 waves) |
 |---|---|---|
-| twice as much played | 125 | 235 |
+| twice as much played | 123 | 235 |
 | never asked | 21 | 45 |
 | may be luck | 3 | 0 |
-| more to lend, dead end | 12 | 42 |
+| more to lend, dead end | 10 | 42 |
 | none of these: before, the wave over all rooms | 460 | 36 |
 
   The last 36 weren't settled: the front, or rooms the program counts as dead ends and this count doesn't.
