@@ -386,7 +386,7 @@ impl Search {
     }
 
     pub fn price(&self, far: &Far, world: &World, save: &Save) -> Option<u64> {
-        self.asks.price(far, world.room_of(&save.place)?, &world.archive.hoard, &self.asks.goes_with(&world.archive.hoard, &save.visit.held, &save.gave))
+        self.asks.price(far, world.room_of(&save.place)?, &world.archive.hoard, &save.visit.held)
     }
 
     /// Without an item it is worth a try from where the last step is, but for one that is fought for, wherever: whoever tries that, fights.
