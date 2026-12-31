@@ -163,7 +163,7 @@ impl Choice {
         while is_for_a_goal && !toward.is_empty() {
             let turn = dice.below(toward.len() as u64) as usize;
             let end = toward[turn].end;
-            let fills_up = toward[turn].search.fills_up() && dice.chance(FILL_UP);
+            let fills_up = toward[turn].search.fills_up().next().is_some() && dice.chance(FILL_UP);
             if let Some(id) = fills_up.then(|| self.walk.starts(world, &supplies)).flatten() {
                 self.turns[1] += 1;
                 return (id, Some(Aim { end, fills_up: true, ..Aim::default() }));
@@ -187,9 +187,9 @@ impl Choice {
         }
     }
 
-    /// All that the fights on the way to any end use up
+    /// With what she fills up, whatever the end
     pub fn supplies(&self) -> BTreeSet<usize> {
-        self.toward.iter().flat_map(|toward| toward.search.asks.use_up()).collect()
+        self.toward.iter().flat_map(|toward| toward.search.fills_up()).collect()
     }
 
     /// Who was made joins those who go before the next is picked, not here: whoever writes a try keeps everybody waiting.
@@ -349,8 +349,8 @@ mod tests {
         let world = world(true);
         let first = Step { rest: 50, last: LastStep { upto: 10, ..LastStep::to(0, Some(To::Won(2, 255))) }, to: Some(To::Won(2, 255)), ..Step::from(1) };
         let leads = |to_go_on: u64| {
-            let ways = [(0, to_go_on.into()), (0, first)].map(|way| Arc::new(Far::from_iter([way])));
-            let mut toward = Toward::by(ways);
+            let [on, win] = [(0, to_go_on.into()), (0, first)].map(|way| Arc::new(Far::from_iter([way])));
+            let mut toward = Toward::by([on, win, Arc::default()]);
             [(3, 4), (4, 4), (5, 5), (6, 6), (7, 5), (8, 7), (9, 7)].map(|(id, supply)| {
                 let save = Save { place: Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None }, ..next_door(&world, id, [0, 0, supply]) };
                 toward.send(&world, [(Id(id), &save)].into_iter());

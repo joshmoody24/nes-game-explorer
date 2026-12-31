@@ -41,8 +41,8 @@ impl Team {
     }
 }
 
-/// From every room: on to the end, and to win first what they lack, or more of an amount
-pub type Ways = [Arc<Far>; 2];
+/// From every room: on to the end, to win something first, and to fetch what gives out (goals.rs)
+pub type Ways = [Arc<Far>; 3];
 
 /// How many tries it is from there to the end, what they win first, and the room
 pub type Stand = (u64, Option<Win>, Point);
@@ -109,21 +109,21 @@ impl Toward {
         }
     }
 
-    /// By the cheaper of her ways. Whether she has one.
+    /// By the cheapest of her ways. Whether she has one.
     fn goes(&mut self, world: &World, id: Id, save: &Save, means: &Means) -> bool {
-        let first = self.teams.get(means).and_then(|team| team.ways[1].get(&world.room_of(&save.place)?)?.last.wins);
-        let cheaper = self.prices(world, means, save).into_iter().zip([None, first]).filter_map(|(tries, first)| Some((tries?, first))).min();
-        let Some(((tries, first), room)) = cheaper.zip(save.place.room()) else { return false };
+        let first = |way: usize| self.teams.get(means)?.ways[way].get(&world.room_of(&save.place)?)?.last.wins;
+        let cheapest = self.prices(world, means, save).into_iter().zip([None, first(1), first(2)]).filter_map(|(tries, first)| Some((tries?, first))).min();
+        let Some(((tries, first), room)) = cheapest.zip(save.place.room()) else { return false };
         let team = self.teams.get_mut(means).expect("they have a way");
         team.rooms.entry((tries, first, room)).or_default().entry(save.place.plain()).or_default().push(id);
         true
     }
 
-    /// How many tries to go on to the end, and to win something first
-    pub fn prices(&self, world: &World, means: &Means, save: &Save) -> [Option<u64>; 2] {
-        let Some(Team { ways: [on, first], .. }) = self.teams.get(means) else { return [None; 2] };
+    /// How many tries each of her ways is
+    pub fn prices(&self, world: &World, means: &Means, save: &Save) -> [Option<u64>; 3] {
+        let Some(Team { ways: [on, win, fetch], .. }) = self.teams.get(means) else { return [None; 3] };
         let price = |far, goes: bool| goes.then(|| self.search.price(far, world, save)).flatten();
-        [price(on, self.search.goes_on(world, means, save)), price(first, true)]
+        [price(on, self.search.goes_on(world, means, save)), price(win, true), price(fetch, true)]
     }
 
     /// Each by the halvings that it allows. One that lets nobody nearer in is none.
