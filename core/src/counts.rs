@@ -502,9 +502,9 @@ mod tests {
 
     #[test]
     fn what_she_began_with_was_held_as_what_a_save_had() {
-        let mut tally = Tally::new(vec![1, 0], &[]);
-        tally.see(&[0, 4]);
-        assert_eq!([(0, 1), (0, 2), (1, 4), (1, 1)].map(|win| tally.was_held(win)), [true, false, true, false]);
+        let mut tally = Tally::new(vec![1, 0, 1], &[]);
+        tally.see(&[0, 4, 1]);
+        assert_eq!([(0, 1), (0, 2), (1, 4), (1, 1), (2, 1)].map(|win| tally.was_held(win)), [true, false, true, false, true]);
     }
 
     #[test]
