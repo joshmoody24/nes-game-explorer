@@ -16307,12 +16307,29 @@ Same start, same dice, both arms from late files of the big game:
 - **More of a supply:** one with none and one with 1 stand before the same fight. The weaker made a step in one try, the stronger failed twice. Those two failures count against the stronger alone, so she is priced dearer.
 - **A further step:** who holds something else and won counts for who holds nothing, but not for who holds one thing, for these two don't compare. So who is further on with both fights is priced dearer than herself six steps earlier.
 
+## 2026-12-31: A new room elsewhere ended everybody's fight
+
+Read from stored files, nothing played yet.
+
+**What was wrong.** While no unreached room is known, the goal is the last one reached. The program took the newest room for that. So whoever walked into any unseen room, anywhere, ended the goal of those in the midst of a fight. At the next dream the fight's unsure numbers were forgotten too: its savers became one place again and competed there without their hits. That can't be undone.
+
+| a late game's file | rooms seen after the last boss's | savers in his room | goals |
+|---|---|---|---|
+| one-9801 (47.8 billion frames) | 0 | 11,883 | his room |
+| one-9804, played on (47.9 billion) | 6 | 35,210 | none |
+
+**Now** the last reached goal is the newest room that dreams surely came to, or where a number surely wins something. A number that won once doesn't make one: among the 25 newest rooms of four files, 49 of 100 have such a number, mostly the same three bytes.
+
+Seeking and forgetting are two questions. Which goal is sought may change with each dream. Whose places are merged asks less: the last room where a number was sure even once keeps all its numbers, though dreams doubt them later. All other doubted numbers' places are merged as before, so at most two rooms keep doubtful ones.
+
+**Still open.** If a number in a newer room was sure for a moment by luck, and those of the fight's room are doubted too, the fight's places are merged. One odd reading at a number's end finishes the fight for everybody; so does a saver who came in with the number there. A number that wins by wrapping round has its end at its beginning. Who finished a fight should be noted when it happens, not worked out from the savers that are left: in one old file only 14,329 of 38,998 lines still have their first saver.
+
 ## 2026-12-31: Five small faults that reviews found by reading
 
 Each is true by the code, with a test. How often each strikes wasn't counted, and nothing was played.
 - The last step of a number counted as a failed try where nobody knows what a win leaves.
-- Junk that one dream took, and of which one saver holds a lot, put everybody else into one basket.
-- Who won a thing on the way counted as having come without it. Still open: many who won it on the way hide a few who truly came without it, as only sums are compared.
+- Junk that one dream took, and of which one saver holds a lot, put everybody else into one basket. In a room that somebody stood in already, supplies now make baskets only once it is known what a step there costs.
+- Who won a thing on the way counted as having come without it. Still open: many who won it, whether they came or not, hide a few who truly came without it, as only sums are compared.
 - One lucky step without missiles among a few tries said that nobody needs missiles.
 - If the file with saves that came out different couldn't be set aside, the run went on and its next write replaced the only file that held them. Now it stops there. A disk without hard links can't go on then.
 
