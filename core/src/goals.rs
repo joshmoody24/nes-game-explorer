@@ -494,7 +494,9 @@ fn doors(world: &World, end: Point, dreamt: &Dreamt, items: &BTreeSet<Goal>) -> 
         let room = *world.rooms.get(&door)?;
         let took = || dreamt.from.values().flatten().filter(is_through).map(|came| &came.took);
         let much = |thing: &Thing| ((thing.byte, thing.bits), if thing.is_amount() { level(thing.least) } else { thing.least });
-        let was_tried = took().any(|took| world.roads.was_tried_with(room, &Holding::new(took.iter().map(much))));
+        // What fewer dreams took than it takes to be asked for is junk that nobody may hold.
+        let counts = |thing: &&Thing| thing.is_amount() || items.contains(&Goal::from(**thing));
+        let was_tried = took().any(|took| world.roads.was_tried_with(room, &Holding::new(took.iter().filter(counts).map(much))));
         let last = LastStep { in_dreams: (came > 0).then(|| InDreams { tries: tries.div_ceil(came), was_tried }), ..LastStep::to(room, None) };
         Some(Way { took: these_of(took(), items), ..last.into() })
     }).collect()
@@ -619,13 +621,14 @@ pub struct Aim {
 /// What dreams showed goes on being known once somebody has come there another way. Between two rooms on a dream's way where nobody passed in play, it cost what the last step did.
 fn passages(world: &World) -> Passages {
     let mut all = Passages::new();
-    for (end, dreamt) in ends_of(world).into_iter().filter(|(_, dreamt)| dreamt.is_sure()) {
-        for (door, price) in doors(world, end, &dreamt, &BTreeSet::new()).iter().filter_map(|door| Some((door.last.room, door.last.in_dreams?))) {
-            all.extend(world.rooms.get(&end).map(|&end| ((door, end), price)));
+    for (end, dreamt) in ends(world).filter(|(_, dreamt)| dreamt.is_sure()) {
+        for (door, price) in doors(world, end, &dreamt, &dreamt.items()).iter().filter_map(|door| Some((door.last.room, door.last.in_dreams?))) {
+            let mut passed = |two, price: InDreams| { all.entry(two).and_modify(|cheapest: &mut InDreams| *cheapest = price.min(*cheapest)).or_insert(price); };
+            if let Some(&end) = world.rooms.get(&end) { passed((door, end), price) }
             for came in dreamt.from.values().flatten().filter(|came| world.rooms.get(&came.door) == Some(&door)) {
                 let through: Vec<u32> = came.through.iter().filter_map(|room| world.rooms.get(room).copied()).collect();
                 let unwalked = through.windows(2).map(|two| (two[0], two[1])).filter(|&(from, to)| !world.roads.is_walked(from, to));
-                unwalked.for_each(|two| { all.entry(two).or_insert(InDreams { was_tried: false, ..price }); });
+                unwalked.for_each(|two| passed(two, InDreams { was_tried: false, ..price }));
             }
         }
     }
@@ -1981,6 +1984,10 @@ mod tests {
         (0..500).for_each(|_| world.roads.tried(1, &nothing().with((0, 1), 1).with((2, 255), level(7))));
         let [on, _] = goers(&world);
         assert!(on[&1] > 500 && on[&1] <= on[&2], "{on:?}");
+        let other = Thing { byte: 0, bits: 128, least: 128 };
+        world.roads.things.insert((other.byte, other.bits));
+        world.dreams.iter_mut().skip(3).zip([HERS, HERS, other]).for_each(|(dream, junk)| dream.ends[0].took.push(junk));
+        assert_eq!(goers(&world)[0], on, "each took junk as well that nobody there had");
     }
 
     /// As a dream that came past the statues in some odd way: one in twenty did without his.
