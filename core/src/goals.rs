@@ -540,7 +540,7 @@ mod tests {
     #[test]
     fn a_room_dreamt_of_is_no_goal_while_nobody_can_win_what_the_dreams_won_on_the_way() {
         let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 0)]);
-        let goals = |world: &World| sure_ends(world).map(|(end, dreamt)| (end, dreamt.took.len())).collect::<Vec<_>>();
+        let goals = |world: &World| ends_wanted(world).map(|(end, dreamt)| (end, dreamt.took.len())).collect::<Vec<_>>();
         assert_eq!(goals(&world), [(BEHIND, 3)], "nobody has won it, but the number is known to win it");
         let won = world.pushed.pop().unwrap();
         assert_eq!((goals(&world), unsure(&world).len()), (vec![], 0), "that was luck");
