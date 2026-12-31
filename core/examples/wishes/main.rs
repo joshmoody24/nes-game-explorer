@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use explorer_core::file::Stored;
 use explorer_core::goals::feed::{fed, Fed, UNIT};
-use explorer_core::wishes::{is_enough, Much, Wish, Wishes};
+use explorer_core::wishes::{is_enough, rounded, Much, Wish, Wishes};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 const UNTIL_NEXT: u64 = 9_000; // MARKS.md
@@ -42,7 +42,8 @@ fn main() -> anyhow::Result<()> {
         let began = Instant::now();
         let mut in_looking = 0.0; // who meets a wish is asked beside the search
         let mut wishes = Wishes::about(digits, one.first.iter().cloned(), &one.into, &one.most);
-        while let Some((tries, room, need)) = wishes.next() {
+        while let Some((sum, room, need)) = wishes.next() {
+            let tries = rounded(sum, digits);
             let secs = began.elapsed().as_secs_f64() - in_looking;
             if let Some(first) = first_met {
                 for (what, at) in [("a. at the first", first), ("b. at twice her price", 2 * first), ("c. and until the next search", first + UNTIL_NEXT)] {
@@ -96,7 +97,7 @@ fn compare(one: &Fed, savers: &FxHashMap<u32, FxHashSet<Much>>, limit: usize, di
         println!("{digits} digits: {} wishes{}", all.len(), if all.len() == limit { ", CUT OFF" } else { "" });
         let mut by_room: FxHashMap<u32, Vec<&Wish>> = FxHashMap::default();
         all.iter().for_each(|wish| by_room.entry(wish.1).or_default().push(wish));
-        savers.iter().flat_map(|(room, those)| those.iter().map(|held| by_room.get(room)?.iter().find(|wish| is_enough(held, &wish.2)).map(|wish| wish.0)).collect::<Vec<_>>()).collect::<Vec<_>>()
+        savers.iter().flat_map(|(room, those)| those.iter().map(|held| by_room.get(room)?.iter().filter(|wish| is_enough(held, &wish.2)).map(|wish| wish.0).min()).collect::<Vec<_>>()).collect::<Vec<_>>()
     };
     let [exact, about] = [prices(u64::BITS), prices(digits)];
     let mut off: Vec<u64> = exact.iter().zip(&about).filter_map(|(exact, about)| Some((*about)? * 1000 / (*exact)?.max(1))).collect();

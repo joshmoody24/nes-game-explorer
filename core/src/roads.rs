@@ -777,6 +777,12 @@ impl Ways {
 }
 
 impl Roads {
+    /// As if nobody had come to these rooms.
+    pub fn unsee(&mut self, rooms: &[u32]) {
+        rooms.iter().for_each(|room| { self.rooms.remove(room); });
+        self.rooms.values_mut().for_each(|exits| Arc::make_mut(exits).came.retain(|to, _| !matches!(to, To::Room(room) if rooms.contains(room))));
+    }
+
     /// The tries from there of whoever held no less than this
     pub fn tries_with(&self, room: u32, least: &Holding) -> u64 {
         self.rooms.get(&room).map_or(0, |exits| exits.tries.0.iter().filter(|(its, _)| least.is_within(&self.holdings[**its])).map(|(_, tries)| tries).sum())
