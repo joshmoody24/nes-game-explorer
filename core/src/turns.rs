@@ -14,11 +14,10 @@ use crate::counts::{fullness, least, level, Hoard};
 use crate::dice::Dice;
 use crate::dreams::{Pushed, Win};
 use crate::fights::gives_out;
-use crate::goals::{holding, searches, supplies, Aim, Asks, Search};
+use crate::goals::{holding, searches, supplies, Aim, Asks, Goal, Search};
 use crate::lines::Id;
 use crate::place::{Place, Point};
-use crate::lend::Thing;
-use crate::roads::{Far, Holding};
+use crate::roads::{Far, Holding, To};
 use crate::world::World;
 
 /// Who goes toward each end, and how.
@@ -36,11 +35,11 @@ pub fn who_goes(world: &World) -> Vec<Toward> {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Means {
     /// The items she hasn't, of those that every dream took: of an amount too little only makes it less likely
-    pub lacks: BTreeSet<Thing>,
+    pub lacks: BTreeSet<Goal>,
     /// Of what tells passages apart
     pub holding: Holding,
     /// The supply that gives out before she has won what she has to fight for, and how much of it would do
-    pub short: Option<Thing>,
+    pub short: Option<Goal>,
     /// How often the most that anybody holds of each amount is to be halved, until she holds as much: of all that the end asks for or the way uses up
     pub halvings: u8,
 }
@@ -48,9 +47,10 @@ pub struct Means {
 impl Means {
     pub fn of(asks: &Asks, hoard: &Hoard, save: &Save) -> Self {
         let held = &asks.goes_with(hoard, save);
-        let lacks: BTreeSet<Thing> = asks.items.iter().filter(|item| !item.is_in(hoard.of_byte(held, item.byte))).copied().collect();
-        let steps = |thing: &Thing| asks.fights_for((thing.byte, thing.bits)).map(|fight| (fight, fight.to_go(hoard, save)));
-        let before_her: Vec<_> = lacks.iter().filter_map(|thing| steps(thing).min_by_key(|(fight, steps)| (!fight.is_there(save), *steps))).collect();
+        let holds = |(byte, bits): Win| hoard.of_byte(held, byte) & bits == bits;
+        let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| !item.wins().is_some_and(holds)).copied().collect();
+        let steps = |item| asks.ways_to(item).iter().map(|way| (way, way.to_go(hoard, save)));
+        let before_her: Vec<_> = lacks.iter().filter_map(|item| steps(item).min_by_key(|(way, steps)| (!way.is_fought_where(save), *steps))).collect();
         let amounts = asks.amounts.iter().copied().chain(asks.use_up());
         let halvings = |byte| level(asks.most.get(&byte).copied().unwrap_or(0)).saturating_sub(level(hoard.of_byte(held, byte)));
         Means { short: gives_out(&before_her, hoard, held, &asks.most), holding: holding(&asks.things, hoard, held), halvings: amounts.map(halvings).max().unwrap_or(0), lacks }
@@ -119,6 +119,15 @@ pub type Stand = (u64, Option<Win>, Point);
 
 /// Some gone since
 type Spots = BTreeMap<Place, Vec<Id>>;
+
+/// None: what comes next on this way, she does in this room.
+fn next_room(world: &World, far: &Far, room: Point, end: Point) -> Option<Point> {
+    match far.get(world.rooms.get(&room)?)?.to {
+        Some(To::Room(next)) => world.rooms.iter().find(|(_, room)| **room == next).map(|(next, _)| *next),
+        Some(_) => None,
+        None => Some(end),
+    }
+}
 
 /// Any spot, and on it more often who was rarely tried. None: all are gone.
 fn any_of(spots: &mut Spots, archive: &Archive, dice: &mut Dice) -> Option<Id> {
@@ -197,7 +206,7 @@ impl Toward {
         let mut by_held = FxHashMap::<_, Vec<_>>::default(); // saves are many, what they hold is mostly the same
         for (id, save) in savers {
             if let Some(room) = world.room_of(&save.place).filter(|room| self.search.is_last(*room) || self.fuller.as_ref().is_none_or(|fuller| fuller.room != *room)) {
-                let fights_there = asks.fights.iter().any(|fight| fight.is_there(save));
+                let fights_there = asks.fights.iter().any(|way| way.is_fought_where(save));
                 by_held.entry((&save.visit.held, &save.gave, fights_there.then_some(room))).or_default().push((id, save));
             }
         }
@@ -216,7 +225,7 @@ impl Toward {
     /// Without an item it is worth a try from where the last step is, but for one that is fought for, wherever: whoever tries that, fights.
     fn goes_on(&self, world: &World, means: &Means, save: &Save) -> bool {
         let is_there = || world.room_of(&save.place).is_some_and(|room| self.search.is_last(room));
-        means.lacks.is_empty() || is_there() && !world.pushed.iter().flat_map(Pushed::wins).any(|won| means.lacks.contains(&won))
+        means.lacks.is_empty() || is_there() && !world.pushed.iter().flat_map(Pushed::wins).any(|won| means.lacks.contains(&won.into()))
     }
 
     /// Not for an end that somebody stood in: who goes there is the fuller already.
@@ -235,21 +244,22 @@ impl Toward {
     }
 
     /// None: all are gone.
-    pub fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<(Id, Aim)> {
+    pub fn pick(&mut self, world: &World, dice: &mut Dice) -> Option<(Id, Aim)> {
         loop {
             let baskets = self.baskets();
             if baskets.is_empty() { return None; }
             let halvings = baskets[dice.below(baskets.len() as u64) as usize];
             let nearer = std::iter::repeat_with(|| dice.chance(0.5)).take_while(|passes| *passes).count();
-            let mut theirs: Vec<_> = self.teams.iter_mut().filter(|(means, _)| means.halvings <= halvings).map(|(_, team)| &mut team.rooms).collect();
-            let foremost: BTreeSet<Stand> = theirs.iter().flat_map(|rooms| rooms.keys().take(nearer + 1)).copied().collect();
+            let mut theirs: Vec<_> = self.teams.iter_mut().filter(|(means, _)| means.halvings <= halvings).map(|(_, team)| (&team.ways, &mut team.rooms)).collect();
+            let foremost: BTreeSet<Stand> = theirs.iter().flat_map(|(_, rooms)| rooms.keys().take(nearer + 1)).copied().collect();
             let stand = *foremost.iter().take(nearer + 1).next_back()?;
-            theirs.retain(|rooms| rooms.contains_key(&stand));
+            theirs.retain(|(_, rooms)| rooms.contains_key(&stand));
             let at = dice.below(theirs.len() as u64) as usize;
-            let rooms = &mut theirs[at];
-            if let Some(id) = any_of(rooms.get_mut(&stand)?, archive, dice) {
-                let (price, first, _) = stand;
-                return Some((id, Aim { end: self.end, first, price, halvings: halvings.into(), fills_up: false }));
+            let (ways, rooms) = &mut theirs[at];
+            if let Some(id) = any_of(rooms.get_mut(&stand)?, &world.archive, dice) {
+                let (price, first, room) = stand;
+                let next = next_room(world, &ways[usize::from(first.is_some())], room, self.end);
+                return Some((id, Aim { end: self.end, next, first, price, halvings: halvings.into(), fills_up: false }));
             }
             rooms.remove(&stand);
         }
@@ -300,12 +310,13 @@ mod tests {
         Save { ground: Id(cell as u64), ..Save::there(Place::Scroll { room: [0, 0], cell: [cell, 0], pushed: None }, held.into()) }
     }
 
-    fn archive(saves: &[(u64, Save)]) -> Archive {
-        let mut archive = Archive::new(9);
+    fn world(saves: &[(u64, Save)]) -> World {
+        let mut world = World::new(Vec::new(), &[], 0);
+        world.archive = Archive::new(9);
         let item = |byte| Entry { byte, mask: 1, kind: Kind::Item };
-        archive.rehoard(Hoard(vec![item(0), item(1)]), Vec::new());
-        saves.iter().for_each(|(id, save)| assert!(archive.offer(Id(*id), save.clone())));
-        archive
+        world.archive.rehoard(Hoard(vec![item(0), item(1)]), Vec::new());
+        saves.iter().for_each(|(id, save)| assert!(world.archive.offer(Id(*id), save.clone())));
+        world
     }
 
     fn means(team: u8) -> Means {
@@ -323,9 +334,9 @@ mod tests {
     }
 
     /// Each one's part of so many turns
-    fn parts(toward: &mut Toward, archive: &Archive, turns: usize) -> BTreeMap<u64, f64> {
+    fn parts(toward: &mut Toward, world: &World, turns: usize) -> BTreeMap<u64, f64> {
         let (mut dice, mut parts) = (Dice::new(&[1]), BTreeMap::new());
-        (0..turns).for_each(|_| *parts.entry(toward.pick(archive, &mut dice).unwrap().0.0).or_default() += 1.0 / turns as f64);
+        (0..turns).for_each(|_| *parts.entry(toward.pick(world, &mut dice).unwrap().0.0).or_default() += 1.0 / turns as f64);
         parts
     }
 
@@ -340,7 +351,7 @@ mod tests {
     #[test]
     fn half_of_the_turns_are_the_nearest_ones_and_half_of_the_others_the_next_ones() {
         let saves = four();
-        let parts = parts(&mut toward(saves.iter().map(|save| (save, 0, save.0 as i64, 100 * save.0))), &archive(&saves), 4000);
+        let parts = parts(&mut toward(saves.iter().map(|save| (save, 0, save.0 as i64, 100 * save.0))), &world(&saves), 4000);
         assert!((1..=4).zip([0.5, 0.25, 0.125, 0.125]).all(|(id, part)| is_near(parts[&id], part)), "{parts:?}");
     }
 
@@ -350,7 +361,7 @@ mod tests {
         let saves = four();
         let baskets = |tries: [u64; 4]| {
             let mut toward = toward(saves.iter().zip(tries).map(|(save, tries)| (save, save.0 as u8 - 1, 0, tries)));
-            (toward.baskets(), parts(&mut toward, &archive(&saves), 4000))
+            (toward.baskets(), parts(&mut toward, &world(&saves), 4000))
         };
         let (each, parts) = baskets([400, 300, 200, 100]);
         assert_eq!(each, [0, 1, 2, 3]);
@@ -362,26 +373,26 @@ mod tests {
     fn however_many_poor_ones_are_in_front_the_full_ones_keep_their_part() {
         let saves: Vec<(u64, Save)> = (1..100).map(|cell| (cell as u64, save(cell, [0, 0]))).collect();
         let mut toward = toward(saves.iter().map(|save| (save, if save.0 == 99 { 0 } else { 5 }, save.0 as i64, save.0)));
-        let part = parts(&mut toward, &archive(&saves), 4000)[&99];
+        let part = parts(&mut toward, &world(&saves), 4000)[&99];
         assert!(is_near(part, 0.5), "{part}");
     }
 
     #[test]
     fn an_aim_tells_the_price_and_how_little_was_enough() {
         let saves = four();
-        let (archive, mut toward) = (archive(&saves), toward(saves.iter().map(|save| (save, 5 - save.0 as u8, save.0 as i64, 10 * save.0))));
+        let (world, mut toward) = (world(&saves), toward(saves.iter().map(|save| (save, 5 - save.0 as u8, save.0 as i64, 10 * save.0))));
         let mut dice = Dice::new(&[1]);
-        assert!((0..99).filter_map(|_| toward.pick(&archive, &mut dice)).all(|(id, aim)| aim.price == 10 * id.0 && aim.halvings >= 5 - id.0));
+        assert!((0..99).filter_map(|_| toward.pick(&world, &mut dice)).all(|(id, aim)| aim.price == 10 * id.0 && aim.halvings >= 5 - id.0));
     }
 
     #[test]
     fn every_spot_has_as_many_turns_and_on_it_who_brought_something_since_it_was_tried_more() {
         let saves = [(1, save(1, [1, 0])), (2, save(1, [0, 1])), (3, save(2, [0, 0]))];
         let after = |tries| {
-            let mut archive = archive(&saves[..1]);
-            (0..tries).for_each(|_| archive.tried(Id(1), None, 1));
-            saves[1..].iter().for_each(|(id, save)| { archive.offer(Id(*id), save.clone()); });
-            parts(&mut toward(saves.iter().map(|save| (save, 0, 0, 5))), &archive, 4000)
+            let mut world = world(&saves[..1]);
+            (0..tries).for_each(|_| world.archive.tried(Id(1), None, 1));
+            saves[1..].iter().for_each(|(id, save)| { world.archive.offer(Id(*id), save.clone()); });
+            parts(&mut toward(saves.iter().map(|save| (save, 0, 0, 5))), &world, 4000)
         };
         let (untried, tried) = (after(0), after(99));
         assert!(is_near(untried[&3], 0.5) && is_near(untried[&1], untried[&2]), "{untried:?}");
@@ -392,8 +403,8 @@ mod tests {
     fn once_all_are_gone_nobody_goes() {
         let saves = four();
         let mut toward = toward(saves.iter().map(|save| (save, 0, save.0 as i64, 10 * save.0)));
-        assert_eq!(parts(&mut toward, &archive(&saves[3..]), 9).into_keys().collect::<Vec<_>>(), [4]);
-        assert!(toward.pick(&archive(&[]), &mut Dice::new(&[1])).is_none());
+        assert_eq!(parts(&mut toward, &world(&saves[3..]), 9).into_keys().collect::<Vec<_>>(), [4]);
+        assert!(toward.pick(&world(&[]), &mut Dice::new(&[1])).is_none());
         assert!(toward.is_empty());
     }
 

@@ -11,7 +11,7 @@ use anyhow::{ensure, Context, Result};
 use rustc_hash::FxHashSet;
 use sha2::{Digest, Sha256};
 
-use crate::archive::Save;
+use crate::archive::{Entrance, Save};
 use crate::choice::Choice;
 use crate::console::Console;
 use crate::counts::{candidates, Held, Hoard, Kind, SURE};
@@ -20,14 +20,14 @@ use crate::dice::Dice;
 use crate::dreams::{self, Asked, Origin};
 use crate::drift;
 use crate::goals::{self, Aim};
-use crate::hands::{Hands, Lesson};
+use crate::hands::{way_by, Hands, Lesson};
 use crate::keep::shared;
 use crate::file::{self, Began, Stored};
-use crate::game::{enter, SETTLE_STEPS};
+use crate::game::{enter, CELL, SETTLE_STEPS};
 use crate::lines::Id;
 use crate::listening::{listens, settled, WaitsEnd, PROBE_FRAMES};
 use crate::packed::{Packed, Packer};
-use crate::place::{sprite_look, Place, Point};
+use crate::place::{middle, sprite_look, Place, Point, SCREEN};
 use crate::play::{explore, Find, Learned, Segment, Start, Tried, FRAMES_PER_STEP};
 use crate::player::Whereabouts;
 use crate::pool::{Game, Player, Pool};
@@ -37,7 +37,7 @@ use crate::translate::Growth;
 use crate::world::World;
 
 const CLOCK_FRAMES: u32 = 1_000; // left alone longer, some games kill her: her lives would be a clock's
-const BY_HANDS: f64 = 0.5; // of the free tries: whether these or random presses find more, nobody knows, and the run tells (Run::free). They count in the prices of ways (roads.rs) though who goes for a goal presses at random
+const BY_HANDS: f64 = 0.5; // of the tries: whether these or random presses come further, nobody knows, and the run tells (Run::free, Run::on)
 
 /// How far to go on this time.
 #[derive(Clone)]
@@ -147,6 +147,8 @@ struct Run {
     lesson: Lesson,
     /// Free tries since it went on, by random presses and by hands, and the saves they made: of the time when she had hands, for early on nearly every place is new
     free: [[u64; 2]; 2],
+    /// As that, of tries toward a goal in another room, and how many of them came to the next room on their way
+    on: [[u64; 2]; 2],
     /// Of its file, in bytes
     size: u64,
     began: Moment,
@@ -188,8 +190,9 @@ impl Run {
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);
         let [[random_tries, random_saves], [tries_by_hands, saves_by_hands]] = self.free;
+        let [[random_on, random_came], [on_by_hands, came_by_hands]] = self.on;
         format!(
-            "{:.0} s, {:.2}M frames ({}), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live saves (room for {}, {} gone for want of it), {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, won {:?}, goals {goals:?}, {} of {} turns toward them since it went on, by {}, {random_tries} free tries at random made {random_saves} saves and {tries_by_hands} by hands {saves_by_hands}, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
+            "{:.0} s, {:.2}M frames ({}), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live saves (room for {}, {} gone for want of it), {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, won {:?}, goals {goals:?}, {} of {} turns toward them since it went on, by {}, {random_tries} free tries at random made {random_saves} saves and {tries_by_hands} by hands {saves_by_hands}, {random_came} of {random_on} at random came to the next room on their way and {came_by_hands} of {on_by_hands} by hands, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
             self.began.clock.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             Moment::now(*frames).speed_since(&self.began, self.threads),
@@ -241,11 +244,25 @@ impl Round {
         let (id, aim) = choice.pick(&run.world, &mut player.dice);
         let save = if fills_up(&aim) { choice.walk.stands().expect("it starts there") } else { run.world.save(id)? }.clone();
         drop(choice);
-        let hands = run.hands.clone().filter(|_| aim.is_none() && player.dice.chance(BY_HANDS));
+        let next = aim.as_ref().and_then(|aim| aim.next);
+        let hands = run.hands.clone().filter(|_| (aim.is_none() || next.is_some()) && player.dice.chance(BY_HANDS));
+        let next = next.filter(|_| hands.is_some());
+        let known = next.and_then(|next| run.world.way_into(next, save.place.room()?, &mut player.dice)).map(|(entrance, cell)| (entrance.clone(), cell));
         drop(run);
+        let way = next.map(|next| self.way(player, &save, next, known)).transpose()?.unwrap_or_default();
         let state = player.packer.unpack(&save.state)?;
-        let start = Start { place: save.place, position: save.position, before: save.before, length: save.visit.length, state, hands };
+        let start = Start { place: save.place, position: save.position, before: save.before, length: save.visit.length, state, hands, way };
         Ok(Some((Chosen { id, save, aim }, start)))
+    }
+
+    /// To the next room as somebody came there, who stands in that cell now: first to where the try began that led in, unless she is nearer already. Where nobody
+    /// did, to the room's middle.
+    fn way(&self, player: &mut Player, her: &Save, next: Point, known: Option<(Entrance, Point)>) -> Result<Vec<Point>> {
+        let (Some((entrance, cell)), Place::Scroll { cell: hers, .. }) = (known, her.place) else { return Ok(vec![middle(next, SCREEN)]) };
+        let state = player.packer.unpack(&entrance.state)?;
+        let began = self.whereabouts.stands(entrance.position, player.console.scroll(&state), &player.console.whole_memory(&state));
+        let [here, there] = [hers, cell].map(|cell| middle(cell, [CELL; 2]));
+        Ok(way_by(began, here, there))
     }
 
     fn play(&self, player: &mut Player) -> Result<()> {
@@ -303,9 +320,13 @@ impl Round {
             saves.push(Made { id, place: end.place, steps: presses.len() });
             choice.walk.moves(world, &from, id, end);
         }
-        if aim.is_none() && run.hands.is_some() {
-            let [tries, made] = &mut run.free[usize::from(by_hands)];
-            (*tries, *made) = (*tries + 1, *made + saves.len() as u64);
+        if run.hands.is_some() {
+            let tell = |told: &mut [[u64; 2]; 2], came| told[usize::from(by_hands)].iter_mut().zip([1, came]).for_each(|(sum, more)| *sum += more);
+            match &aim {
+                None => tell(&mut run.free, saves.len() as u64),
+                Some(Aim { next: Some(next), .. }) => tell(&mut run.on, came.contains(next).into()),
+                Some(_) => {}
+            }
         }
         let lesson = if by_hands { None } else { run.lesson.add(&presses, &moves) };
         let steps = saves.iter().map(|save| save.steps).max().unwrap_or(0);
@@ -347,7 +368,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
         let some: Vec<u64> = gone.iter().take(10).map(|id| id.0).collect();
         tell(stdout(), &format!("among them {some:?}; the file with them: {}", file.set_aside(at_first)?.display()));
     }
-    let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), hands: None, lesson: Lesson::default(), free: Default::default(), size: file.size, began: Moment::now(at_first), threads: limits.threads, said: Instant::now() }));
+    let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), hands: None, lesson: Lesson::default(), free: Default::default(), on: Default::default(), size: file.size, began: Moment::now(at_first), threads: limits.threads, said: Instant::now() }));
     let mut dice = begin_anew(&pool, &run, limits.seed, at_first)?;
     let mut written = at_first;
     let mut translated = game.pieces.as_ref().map(|file| Growth::of(&game.core, &game.rom, file)).transpose()?;

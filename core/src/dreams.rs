@@ -180,7 +180,7 @@ pub fn to_ask(rooms: &[Point], before: &[Dream], is_way: impl Fn(&End) -> bool, 
             *times += 1;
             (is_news, is_unsure) = (is_news || *times <= NO_LUCK, is_unsure || *times < NO_LUCK);
         }
-        let since = askings.get(&dream.room).filter(|(.., last)| !is_news && last.asked_at > 0).map_or(dream.asked_at, |(since, ..)| *since);
+        let since = askings.get(&dream.room).filter(|(.., last)| !is_news && last.asked_at > 0 && dream.asked_at > 0).map_or(dream.asked_at, |(since, ..)| *since);
         askings.insert(dream.room, (since, is_unsure, dream));
     }
     let is_due = |(since, is_unsure, last): &(u64, bool, &Dream)| *is_unsure || last.asked_at < more_to_lend_since || played - since > 2 * (last.asked_at - since);
@@ -839,6 +839,7 @@ mod tests {
         let undated = [asked(HERE, 0, &[], &[]), asked(HERE, 0, &[], &[])];
         let then = |asked_at: &[u64], frames| to_ask(&[HERE], &undated.iter().cloned().chain(asked_at.iter().map(|&at| asked(HERE, at, &[], &[]))).collect::<Vec<_>>(), |_| true, 0, frames);
         assert_eq!([then(&[], 900), then(&[900], 901), then(&[900, 901], 902), then(&[900, 901], 903)], [vec![HERE], vec![HERE], vec![], vec![HERE]]);
+        assert_eq!(then(&[900, 0], 901), [HERE], "a program from before played on");
     }
 
     #[test]

@@ -16368,8 +16368,12 @@ An idea of Josh's: how to move is learned once and used in every room. A list of
 - **They come to points nobody taught them.** Points that a save had gone to within one try, in rooms the hands had not learned from: 69.9 in 100 tries of 50 steps, random presses 12.8 (Metroid, 625 points of 214 saves). In the tiny game 99.8 against 2.9 (30 points). They learn from 65,536 steps (job 9668).
 - **Going to one random point near her after the other** finds 1.5 times the squares of random presses from the same saves, 1.4 times a second (tiny: 2.1 and 2.0).
 - **The numbers in `hands.rs`** were tuned on other rooms of Metroid (job 9661). None is sharp: a quarter or 4 times the steps, half as long phrases, half or 4 times the draws change arrivals by 3 to 8 in 100. A run could find the length of a phrase and how long a wish lasts by itself; it doesn't yet.
-- **In play:** half of the free tries, a coin toss each; the run's status line says how many saves either made, its diary which try was which.
-- **Weak:** the squares are those of single tries. Nobody has yet seen a whole game get further by it. Hands know no walls and no enemies, and hold few buttons for a purpose: a shot matters to them only by how it moves her.
+- **In play:** half of the free tries and of those on their way to another room, a coin toss each; the run's status line says how many saves either made and how often either came to the next room on the way, its diary which try was which.
+- **For a goal** she goes as somebody did who came to the next room from hers: first to where the try began that led in, unless she is nearer already, then to where that line stands now. 242 saves on somebody else's way, at least 12 rooms still ahead, tries of 50 steps, 3,000 steps in all (jobs 9719, 9744, 9751). Rooms further: random presses 493; these two points 1,169; a whole line played again, a point of it 2 to 10 squares ahead, 1,343; only where that line stands now 1,055; the next room's middle 926; by a coin toss either random or where it stands now 889; where it stands now and a random point by turns, 30 steps each, 1,000. So nothing is played again. **Weak:** the form was chosen on the same 242 saves.
+- **In whole games, sooner in the tiny one** (jobs 9732 to 9736, 9791 to 9795). M frames till the tiny game is beaten, four dice each: free tries by hands 24.7, 19.1, 20.8, 29.2 against 29.0, 45.9, 30.9, 40.0; then goal tries too: 32.8, 16.8, 23.6, 28.6 against 37.8, 27.3, 44.0, 42.9 (on a later main). Rooms of a fresh Metroid after 300M frames, two dice each: 105, 106 against 100, 111; then 111, 172 against 165, 105: that says nothing but no clear harm. Frames a second as before.
+- **To the next room on her way** came 18.9 and 22.2 in 100 tries by hands, 6.9 and 9.4 at random, in the same two games; 13.4 and 5.4 in a game gone on from 6 billion frames (job 9856). There who arrives has 6 energy less than who set out, by hands as at random.
+- **To let go for a step** where a phrase begins with a fresh press of a button that is still down: 1.01 times the rooms, so no (job 9841). It is so in 1 phrase of 69.
+- **Weak:** two moves don't tell standing from the top of a jump. Hands know no walls and no enemies, and hold few buttons for a purpose: a shot matters to them only by how it moves her.
 
 ## Four faults that other games would show (Dec 31, branch other-games-console)
 
@@ -16404,6 +16408,18 @@ One natural game (9702), its stored files at 3.4, 6 and 10 billion frames; read,
 - **Played (one look, 100M frames on from 10B, job 9702):** 105,193 of 105,194 goal turns went to [12,-12], 1 to an old goal; free play had 41M frames, goals 28M. No new room. This was an earlier form, which left out each dream nobody can follow, so one odd dream among three ended a goal; on the three files both forms name the same goals. The form that landed wasn't played.
 - **Not mended:** before that, 452M frames went to "win 97&4 first". There the dreams were sure of byte 79, which seems only to say where she is: moved on in play 120,930 times, it never won that bit. The test for bytes that say where she is asks about supplies only, so it never saw this one.
 
+## Who goes for want of room, and where a filling walk begins (Dec 31)
+
+Timed on stored games on the unit, one thread; in play everybody waits meanwhile. Speed only: no change of play was measured.
+
+- **Making room** (3c3bdb02; jobs 9589, 9590): who alone holds something goes last now. 1.51M saves, 88,792 go: 29 to 30 s, before that 9 s. 2.83M saves, 166,725 go: 14.5 s, before that 17 to 21 s. The first is reckoned at some 5% of the time of a game that is always full. A run has room for 3M saves instead of 1M, and its minute line says how many went.
+- **A walk's start, before:** 0.13 to 0.2 s at 1.4M to 1.5M saves, for all of them were read each time (jobs 9713, 9768).
+- **How often:** in the diary of game 9702 up to 10B frames, 1,662 walks began, all between 5.46B and 5.94B, 1,086 of them after 5.8B. Reckoned, not timed in play: over a third of the time from 5.8B to 5.94B, 1 to 2% of the whole game.
+- **Now** (4c41e78f): the first start of a round still reads them all, each later one takes about 0.1 ms. The same 20 starts in a row in both files.
+- **What didn't help:** remembering who stands where something was won, and looking at each of them again: 0.12 to 0.15 s, for nearly all saves stand in such rooms. They have to be kept in order.
+- **Can differ:** if somebody who alone held the most goes within a round, that most counts till the round ends. In made-up worlds 6 of 70,271 starts differed with room for 16 saves, none with room for 40 or 200.
+- **Not checked:** the deliberate breaks of walk.rs. Of the 16 in making room 8 were caught, the other half was never judged.
+
 ## A room is dreamt in again when its answer could be another (Dec 31, branch dreams-once)
 
 A third of all frames went to dreams whether or not there was anything to ask: in 7.0 billion frames of game 9702 (from switching on) 43,960 askings, 2,336M frames. Counted on its diary, before building: which askings would each rule have made, and what did those tell? "Sure" is a room that three dreams named before anybody stood there, which is what makes it a goal.
@@ -16424,5 +16440,5 @@ A third of all frames went to dreams whether or not there was anything to ask: i
 - **Look here first if she is stuck and holds something new:** it counts as more to lend only once some dream took it. A room asked for the first time at 1,000M and last at 5,000M would wait until 9,000M. The same if she lost a thing, the room was asked meanwhile, and she has it again.
 - **The wait between rounds counts play alone now:** after many dreams the next round of play would have had no try.
 - **The table is a floor:** the rule could only choose among askings that were made. It counts a thing as new to lend when a dream first took it.
-- **A file from before** says no time of its dreams: every room begins anew when the run goes on: asked at once, a round later, two later, .. Its diary is set aside, for a dream there has a field more (format 9).
+- **A file from before** says no time of its dreams: every room begins anew when the run goes on: asked at once, a round later, two later, .. Its diary is set aside, for a dream there has a field more (format 10).
 - Script: ~/metroid-work/dreams-once/s/ask.rs (job 9622).
