@@ -1,7 +1,7 @@
 //! The program's commands, as people and scripts give them.
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Stdio};
 
 use explorer_core::file::Stored;
 use explorer_core::lines::Id;
@@ -10,16 +10,25 @@ fn env(name: &str) -> PathBuf {
     PathBuf::from(std::env::var_os(name).expect("run in the flake's shell"))
 }
 
-fn explorer(folder: &Path, told: &str, stdin: Stdio) -> Output {
+/// The program, told this, in a folder where it keeps all it makes.
+fn explorer(folder: &Path, told: &str) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_explorer"));
-    let told = told.split_whitespace().map(|word| if word == "ROM" { env("TINY_ROM") } else { word.into() });
-    command.current_dir(folder).env("EXPLORER_HOME", folder).args(told).stdin(stdin).output().unwrap()
+    command.current_dir(folder).env("EXPLORER_HOME", folder).args(told.split_whitespace().map(|word| if word == "ROM" { env("TINY_ROM") } else { word.into() }));
+    command
 }
 
 /// None: it played. Else what it said was wrong.
 fn play(folder: &Path, run: &str, options: &str) -> Option<String> {
-    let done = explorer(folder, &format!("play ROM {run} --frames 1 {options}"), Stdio::null());
+    let done = explorer(folder, &format!("play ROM {run} --frames 1 {options}")).output().unwrap();
     (!done.status.success()).then(|| String::from_utf8(done.stderr).unwrap())
+}
+
+#[test]
+fn a_run_plays_though_its_log_is_on_a_full_disk() {
+    let folder = tempfile::tempdir().unwrap();
+    let full = || std::fs::File::options().write(true).open("/dev/full").unwrap();
+    assert!(explorer(folder.path(), "play ROM run --frames 1").stdout(full()).stderr(full()).status().unwrap().success());
+    assert!(Stored::read(&folder.path().join("run")).unwrap().world.frames > 0);
 }
 
 #[test]
@@ -54,7 +63,7 @@ fn a_run_that_goes_on_can_be_given_room_for_more_saves_for_good() {
 fn what_a_run_did_is_told_to_whoever_asks() {
     let folder = tempfile::tempdir().unwrap();
     let told = |does: &str, stdin: Stdio| {
-        let done = explorer(folder.path(), does, stdin);
+        let done = explorer(folder.path(), does).stdin(stdin).output().unwrap();
         assert!(done.status.success(), "{does}: {}", String::from_utf8_lossy(&done.stderr));
         String::from_utf8(done.stdout).unwrap()
     };

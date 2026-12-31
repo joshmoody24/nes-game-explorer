@@ -3,7 +3,7 @@
 A program that plays NES games by itself, knowing nothing about them. It keeps save states: a run picks one, presses random buttons, keeps what is worth
 keeping, writes down what happened, and repeats. It learns from the console's memory alone what an item or a supply is, and which numbers are worth moving on.
 
-`MILESTONES.md` says how far it got and how that is known, `FINDINGS.md` what every experiment showed, `ARCHITECTURE.md` how the code is put together.
+`MILESTONES.md` says how far it got and how that is known, `FINDINGS.md` what every experiment showed (`TRIED.md` is its index: did we try this, and what came out?), `ARCHITECTURE.md` how the code is put together.
 What stands in them until Dec 26 was done by the Python this program replaced; git keeps that.
 
 ## Using it

@@ -33,7 +33,7 @@ pub fn film(stored: Stored, game: &Game, save: Id, seconds: f64, video: &Path) -
     let filmed = until_the_save.take_while(|&frames| f64::from(frames) <= seconds * FRAMES_A_SECOND).count();
     let (before, last) = way.split_at(way.len() - filmed);
     if before.is_empty() && !switched_on {
-        println!("nobody knows the buttons from switching on to where the film begins");
+        crate::tell(std::io::stdout(), "nobody knows the buttons from switching on to where the film begins");
     }
     console.load(&begin)?;
     before.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));

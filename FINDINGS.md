@@ -16233,6 +16233,31 @@ Goal as a state against goal as a place: further in 23 of 24 late-start pairs. O
 
 **Recommended, and all to be done before landing:** (1) the price mend apart from the rule: on Dec 29 the same price took strong saves through 3 barriers against 8; (2) the branch against main, fresh pairs and little games; (3) the other natural game (job 9289) needs a partner, and a count of both defeats at its later stops; (4) the rule from switching on, two new dice beside main; (5) records mended (16+, not 20+).
 
+## Branches cleared out: what they were, where no other entry says it (Dec 31; tag: from the notes and asking pages, nothing played anew; every hash is in review-dec31/branches-dec31.bundle)
+- **One list of ways, priced finer** (cliff 702b4eba, one-table 50c9ab33, all-the-way eb2e2558, a-win-at-once 86ad87c2, one-list-without 485f0079; reckoned on stored files, asking/cliff-and-forgetting.md): out. At the newest wall finding who goes took 143 s (cliff) and 248 s (one-table) against main's 14.5; the turns spent in the last hall 73% and 45% against 77%. Offering everybody to fetch opens the door to numbers that make no difference: 23.7% of cliff's goal turns there went to byte 986.
+- **Who has enough to try is offered the way to more too** (fetch-for-all ac9d58f3, on paper no-forgetting-paper 7a2c5520, -2 fa5a8fee, -3 4038d2a7, -4 e6e88aaf): on leg 11 the pairs priced wrongly fell from 347,059 to 4,550, but the turns hardly changed (1.4 to 2.4% to fetch). Never played; overtaken.
+- **Who holds more is priced dearer: counts** (random-worlds-count f777d2e6, never-dearer 4503f6ed): taking all tries between two holdings leaves the same worlds wrong. The cause: vain tries count for whoever compares with who made them, and the stronger one compares with more (asking/price-dearer-for-more.md).
+- **The reached end stays one, first forms** (open-goal 27d6e732, one-program-open 8434b93d): the first came further from two silent starts, but missed its mark: 63,214 goal turns in half a game and nobody new came through. The second was held back before its main marks. Overtaken by one-program-kept.
+- **Of a team only the nearest go** (nearest-goes ca441c09; 28 lines in, 33 out in turns.rs): start A 7 of 8 games against 6 of 8, as good; the other marks were never played. Overtaken by who goes by baskets (few-golden).
+- **Is less of a byte worse, asked with one left, not none** (less-is-one c160ea01, less-is-one-look b926952d): out. In Metroid missiles go from 0 to 255 in 24 of 24 moments, so "none" misleads there; but "the worse of both" is the worse of two coin tosses and proves junk: 9 askings against 2.
+- **Learning late what counts** (look-back-test 108fce27): ten million frames late costs the little game some 4.5M; looking back for savers lost meanwhile isn't worth building (7 of 12 dice).
+- **Never hold a button again that this save held to the end** (no-repeats 2a6303ae): not played. 4.2 to 4.4% of all tries are exact repeats. It waited for another way to choose how long to hold; that went out, so the question is open again.
+- **Which use of the proven supplies makes the little game fast** (why-slow f8eede68, -keep e4fa57b8, -learn 8e350a4d): switches to compare, never to land; the question closed with "pressing buttons to see what is spent stays".
+- **A save holds plain bytes, each once** (save-holds-bytes e7dddbbf): half built, 109 lines in, 146 out, tests not moved over, nothing played. The idea is step 2 of the rules-and-machinery plan.
+- **Filling in the hungry game** (walk-on a7203ed3, walk-doors f4b8a8d4): shots won 0.014 per 1,000 turns for more (asked 0.1); long tries and the rule about doors: 0 of 18 games won.
+- **As many turns for more of each supply as for going on** (one-program-thirds 37144ca6): filled a saver in 11 of 12 games, no better than half of the turns; the simpler half was taken.
+- **Tools and bases:** to-37 a921e705 turns a file of format 36 into 37 (the built program is kept); fewer-ideas-look cb812aea and fewer-ideas-wip 032fbac1 were steps to "Fewer ideas"; fair-hungry 48d38cac, hall-with 3a8ebed0 and open-goal-base c5f7f3ed are on main as other commits.
+
+## Code review (Dec 31, 01:13; the whole program on few-golden, not only what changed)
+In place of the usual look at the last twelve hours: six readers took the whole program (complexity, the review constitution, an outside AI, one for the new rules of who goes, one for threads, memory and files, one for what is fitted to one game). By reading; each claim is shown by a failing test before it is mended. Said to be blocking:
+- **"Newest room" stands in for "last goal reached"** (four readers): a step into any unseen screen elsewhere ends the goal of who is in mid-fight, and their progress is forgotten.
+- **Counted items (tanks, room for missiles) are never lent in a dream** (two readers).
+- **Only fights next door to a goal are listed** (two readers): how hurt a boss farther off is counts for nothing, and nobody is sent for more on his account.
+- **A full disk ends the game; a failed set-aside is only printed** (one reader each).
+- **An item must never have fallen in the whole run:** holds in Metroid, whose game over keeps the gear, not in games that empty the bag.
+
+No race, no overflow at 10 billion frames, no loss by a kill while writing was found. Each is being mended on its own and lands on its own.
+
 ## Four changes of who goes for a goal land together (Dec 31; branch few-golden)
 
 Josh: into main sooner, "so we don't have to juggle so many branches". Main's program grows by 244 lines, tests not counted. What came in:
@@ -16243,7 +16268,13 @@ Josh: into main sooner, "so we don't have to juggle so many branches". Main's pr
 4. **Few groups, the nearest first,** and two mends of the price: the next entry.
 
 - **Shown for the whole:** both beat the little game, one die, after 46.7M frames against main's 34.3M (job 9295). That says nothing sure about speed.
-- **Not shown when it landed:** a game of Metroid from switching on beside main's. Two dice of 400M frames play as this is written (job 9299): what main holds with both dice and this with neither takes it back.
+- **From switching on, beside main** (two dice, 400M frames each, 3 threads a game; job 9299, a look for harm and no proof of gain): main held nothing that this lacked. The first tank came later with both dice.
+
+| dice | rooms, this | main | first held at M frames, this | main |
+|---|---|---|---|---|
+| 9901 | 142 | 104 | long beam 153, tank 167, bombs 244 | tank 71 |
+| 9902 | 163 | 103 | tank 80, long beam 224, bombs 262 | tank 41, bombs 359 |
+
 - 1 to 3 are in both arms of the next entry, so its games show nothing about them.
 
 ## Few groups, the nearest first (Dec 31, branch few-golden, 5f9bc2ef against its base df780e3d)
@@ -16264,7 +16295,7 @@ Same start, same dice, both arms from late files of the big game:
 
 - **Marks:** the first, both bosses in 500M frames: can't say (none in either arm, but the rule's stood in Kraid's room). The second, 1,000M: yes. Mother Brain: neither won nor lost.
 - **Which group won against Kraid first** (jobs 9291, 9292): dice 21 the one halved four times, with 0 to 40 energy left; dice 22 two free tries, then the one halved once, with 280 to 380 left.
-- **Weak:** both walls are those the rule was thought out on; no fresh game was played. In Kraid's room the price doesn't see his health, so who has hit him most isn't in front.
+- **Weak:** both walls are those the rule was thought out on. In Kraid's room the price doesn't see his health, so who has hit him most isn't in front.
 - In a game begun from a file nobody goes for a goal before the first round, some 31M frames at this size, in both arms.
 - "Strong" and "fit" in these games' notes mean 100+ energy and 16+ missiles. The marks said 20+; both arms were counted by 16+.
 - The diary's format goes from 6 to 7 with this. The fourth number of an aim is these halvings; in diaries of format 7 that branches wrote on Dec 30 before 835d8bc9 it is how many tries more than the nearest's.

@@ -347,6 +347,19 @@ fn a_run_whose_diary_cannot_be_written_is_written_all_the_same() {
 }
 
 #[test]
+fn a_run_goes_on_after_a_write_that_failed_and_writes_all_of_it_later() {
+    let path = new_run("full-for-a-while");
+    let next = path.with_extension("run.next");
+    std::os::unix::fs::symlink("/dev/full", &next).unwrap(); // whoever failed to write there takes it away
+    let (world, files) = files_during(&path, || go_on(&path, &game(), &Limits { chunk: 1, ..limits(6_000_000, 4) }).unwrap());
+    assert!(!next.is_symlink());
+    assert!(files.len() > 2, "the first there was, one that was written while it played, and the last: {}", files.len());
+    assert!(read(&path, &game()).unwrap().1 == world);
+    is_told_in_full(&path, &world);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn two_programs_cannot_play_one_run() {
     let path = new_run("held");
     let (_held, _) = file::Held::open(&path).unwrap();

@@ -1,4 +1,5 @@
 //! The explorer: it plays a game from power-on by itself (run.rs) and keeps what it knows in one file (file.rs).
+#![cfg_attr(not(test), deny(clippy::print_stdout, clippy::print_stderr))] // on a full disk they end the program: tell
 pub mod archive;
 pub mod choice;
 pub mod clip;
@@ -30,3 +31,8 @@ pub mod turns;
 pub mod verdict;
 pub mod walk;
 pub mod world;
+
+/// A line for people. Whoever plays goes on though nobody can be told.
+pub fn tell(mut to: impl std::io::Write, line: &str) {
+    let _ = writeln!(to, "{line}");
+}
