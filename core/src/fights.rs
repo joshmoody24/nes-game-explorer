@@ -77,8 +77,8 @@ pub struct Fought<'a> {
 pub fn fought<'a>(pushed: &[Pushed], hoard: &Hoard, room: Point, won: &[To], began: &[u8], landed: &'a BTreeMap<usize, Held>) -> Vec<Fought<'a>> {
     numbers(pushed, hoard, room).map(|(k, one, end)| {
         let has_won = one.wins().any(|thing| won.contains(&To::Won(thing.byte, thing.bits)));
-        // Who comes to the end wins: if not, the byte told of something else.
-        let landed = landed.get(&k).filter(|held| has_won || held[k] < end).map_or(&[][..], |held| held);
+        // Who comes to the end wins: if not, the byte told of something else. Where nobody knows what a win leaves, coming there is all there is to see.
+        let landed = landed.get(&k).filter(|held| one.leaves.is_empty() || has_won || held[k] < end).map_or(&[][..], |held| held);
         let to_go = end.saturating_sub(began[k]).max(u8::from(has_won));
         let made = if landed.is_empty() { 0 } else { to_go - to_go.min(end.saturating_sub(landed[k])) };
         Fought { number: hoard.0[k], has_won, to_go, made, landed }
@@ -210,6 +210,9 @@ mod tests {
         assert_eq!([of(&[], [0, 9], &[(0, [0, 6])]), of(&won, [0, 3], &[(0, [0, 0])]), of(&[], [0, 3], &[(0, [0, 0])])], [[3, 0], [1, 0], [0, 0]]);
         assert_eq!(of(&won, [0, 9], &[(1, [2, 9]), (0, [0, 2])]), [7, 2], "the one was back at its beginning when the other fell");
         assert!(fought(&pushed, &hoard, [1, 0], &[], &[0, 0], &BTreeMap::new()).is_empty(), "in another room it tells of something else");
+        let unsure = [Pushed { leaves: Vec::new(), ..pushed[0].clone() }];
+        let landed = BTreeMap::from([(0, hoard.held(&[0, 1]).into())]);
+        assert_eq!([&pushed[..1], &unsure].map(|pushed| fought(pushed, &hoard, [0, 0], &[], &hoard.held(&[0, 3]), &landed)[0].made), [0, 1], "nobody knows what tells who won");
     }
 
     #[test]
