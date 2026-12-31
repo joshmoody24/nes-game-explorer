@@ -16153,3 +16153,22 @@ A free turn went to a rarely tried saver with a rare look on young ground, where
 - **Young ground** may be needless now, for the newest rooms are mostly the youngest ground. Not tried: Mario needed it (18 pairs, 1.28), and Mario wasn't played with this.
 - **Played with** 93588dbd; since then the coin between the two halves is thrown once a turn, which matters only when a drawn saver is gone. Not played: from start A, strong savers through the second barrier.
 Counted: the programs' own minute lines, bosses by the game's own bytes; jobs 8777-8783, 8825, 8827-8829; ~/metroid-work/rooms-by-rank (MARKS.md, s/pairs.py).
+
+## A run's file says less twice: the big game's text 3.21 -> 0.99 GB, read in 4.7 s, before 8.5 (Dec 30; tag: marks first, all met on what landed; FORMAT 37; ~/metroid-work/file-append)
+Asked was a file that grows by what is new instead of being written whole. Looked at first: why it is so big. **Every save carried her own copy of what she holds** (826 bytes in the big game, though in memory each different list is there once), and two maps were written in hash order, which packs badly. Now each different list is in the file once and beside each save which it is; every map is written in order, so the same world is always the same bytes.
+
+| big game, 2.83M saves, 8 threads, a minute from its file, by turns, twice | main 3c17d790 | now |
+|---|---|---|
+| text; file | 3,207 MB; 151.6 MB | 988 MB; 130.7 MB |
+| reading the file | 8.3 to 8.7 s | 4.7 to 4.8 s |
+| writing it | 13.9, 13.5 s | 8.7, 9.1 s |
+| most memory | 7.28, 7.33 GB | 7.15, 7.07 GB |
+
+- **Play is the same:** two fresh Metroid games of 30M frames and one little game, one thread: main's end file turned over to the new format is the branch's to the byte, and the diaries are the same.
+- **Memory hardly falls:** the peak is reached before the writing, and the text never lay in memory, it is packed as it comes.
+- **Found on the way:** the reviewer flipped bits in files: 21 of 6,289 made an earlier form of this panic where it should say "damaged". The number now stands beside the save, and one that names no list is refused.
+- **Growing by what is new was NOT built, on purpose.** Reckoned from the big game's own size lines: written whole every 800M frames, the default, a whole game of 45.9 billion frames writes 57 files, 6.7 GB in format 36, some 5.8 now (every 200M: 229 files, 26.5 GB). That isn't worth a second way of writing.
+- **What it would bring, for whoever asks again** (late game one-9246, 30.3 MB, 5M frames between two writings, probes only, one difference each): new or changed entries 5.2 MB, and 21.4 when a new item is learnt; text cut at places its own bytes name, about 1 KB apart, 4.9 and 11.7; zstd against the whole old text 1.5 and 3.5, but that needs the old text in memory. What it brings at 800M frames between writings was never measured.
+- **Weak:** a file of format 36 has to be turned over once (metroid-work/file-append/s/convert, not in the program). Times are of one machine that others used at the same time: main read the same file in 13.7 to 14.7 s an hour earlier.
+- **Lines:** in the program 39 in, 32 out; in its tests 35 in, 1 out.
+Counted: s/pair.sh, s/reads.rs, s/same.sh and s/whole-game.py; jobs 9024, 9031 (probes), 9097-9099 (what landed), 9074-9076 (the form before).
