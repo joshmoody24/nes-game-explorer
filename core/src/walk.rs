@@ -24,7 +24,8 @@ fn stands_in(world: &World, rooms: &BTreeSet<u32>, save: &Save) -> bool {
 /// The higher the sooner: how full she is, by the sum of the parts that she holds of the most anybody does; of as full ones the least tried, then the oldest.
 type Rank = (u64, Reverse<u64>, Reverse<Id>);
 
-/// Who stands where wins began. Reading all saves takes long while everybody waits, so later only those made since are read.
+/// Who stands where wins began. Reading all saves takes long while everybody waits, so later only those made since are read. Good for one round: after it saves may
+/// hold something else (Choice::new_round).
 #[derive(Default)]
 struct Candidates {
     rooms: BTreeSet<u32>,
@@ -247,5 +248,9 @@ mod tests {
         assert_eq!(begins(&world), Some(4), "from there somebody won too by now");
         assert!(world.archive.offer(Id(5), save(1, 2, [6, 200])) && world.archive.find(Id(4)).is_none());
         assert_eq!(begins(&world), Some(5));
+        assert!(world.archive.offer(Id(6), save(1, 3, [6, 200])));
+        assert_eq!(begins(&world), Some(5), "of equals the older");
+        world.archive.tried(Id(5), None, 0);
+        assert_eq!(begins(&world), Some(6), "tried less by now");
     }
 }
