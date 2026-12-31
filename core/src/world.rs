@@ -120,6 +120,7 @@ impl World {
         if let Some((hoard, held)) = anew {
             self.archive.rehoard(hoard, held);
         }
+        self.roads.things.extend(self.archive.hoard.supplies().map(|byte| (byte, 255))); // a fight may use up what no dream took
     }
 
     pub fn dreamt(&mut self, dreams: Vec<Dream>) {

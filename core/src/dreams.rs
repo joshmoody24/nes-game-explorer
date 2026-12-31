@@ -173,7 +173,7 @@ enum Told {
     Wins(Move),
 }
 
-/// The rooms whose answer could be another by now: nobody asked yet, or there was less to lend of what dreams took; or what the last asking told may be luck, so that comes again
+/// The rooms whose answer could be another by now: nobody asked yet, or there was less to lend of what dreams took or of a supply; or what the last asking told may be luck, so that comes again
 /// at once, in the same round; or more than twice as much was played as by the last asking, counted from when the room last told something that wasn't sure before, or was first asked.
 /// So a no is asked ever more seldom, but always once more. door: from where a dream made its last step to an end, for each takes something else; None: she can't walk there.
 pub fn to_ask(rooms: &[Point], before: &[Dream], door: impl Fn(&Dream, &End) -> Option<Point>, more_to_lend_since: u64, played: u64) -> Vec<Point> {
@@ -195,6 +195,13 @@ pub fn to_ask(rooms: &[Point], before: &[Dream], door: impl Fn(&Dream, &End) -> 
     let mut due: Vec<Point> = rooms.iter().copied().filter(|room| askings.get(room).is_none_or(is_due)).collect();
     due.sort_by_key(|room| Reverse(askings.get(room).map_or(u64::MAX, |(.., last)| last.frames))); // or all threads would wait for a long one that came last
     due
+}
+
+/// How often to ask a room at once that doesn't wait: as often as it ever was, as far as its dreams take no more frames than the tries begun there did.
+pub fn as_often_again(room: Point, before: &[Dream], played_there: u64) -> usize {
+    let (times, dreamt) = before.iter().filter(|dream| dream.room == room).fold((0, 0), |(times, dreamt), dream| (times + 1, dreamt + dream.frames));
+    let may_take = dreamt.min(played_there.saturating_sub(dreamt));
+    (times * may_take).checked_div(dreamt).unwrap_or(0) as usize
 }
 
 /// One room asked once, on one console.
