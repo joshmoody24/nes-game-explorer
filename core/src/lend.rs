@@ -9,8 +9,9 @@ use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
+use crate::counts::level;
 use crate::dice::Dice;
-use crate::dreams::{Dreamer, Mark, Origin, Won, LOOK};
+use crate::dreams::{Dreamer, Mark, Origin, Win, Won, LOOK};
 use crate::game::buttons;
 use crate::place::{Camera, Point};
 
@@ -31,6 +32,26 @@ impl Thing {
 
     pub fn is_amount(&self) -> bool {
         self.bits == 255
+    }
+}
+
+/// Of each thing how much there was to lend, as a `level`, and the frames played since when.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Lent(BTreeMap<Win, (u8, u64)>);
+
+impl Lent {
+    pub fn see(&mut self, things: &[Thing], played: u64) {
+        for thing in things {
+            let (most, since) = self.0.entry((thing.byte, thing.bits)).or_default();
+            if level(thing.least) > *most {
+                (*most, *since) = (level(thing.least), played);
+            }
+        }
+    }
+
+    /// Since when there was ever as much of these.
+    pub fn since(&self, things: &BTreeSet<Win>) -> u64 {
+        things.iter().filter_map(|thing| self.0.get(thing)).map(|(_, since)| *since).max().unwrap_or(0)
     }
 }
 
@@ -238,4 +259,18 @@ fn holding(things: &[Thing], memory: &[u8], held: &[Thing]) -> BTreeMap<usize, u
     }
     held.iter().for_each(|thing| { values.entry(thing.byte).and_modify(|value| *value = if thing.is_amount() { thing.least } else { *value | thing.bits }); });
     values
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn there_is_more_to_lend_with_a_new_thing_or_a_higher_level_of_one_and_not_when_a_lost_one_is_back() {
+        let ([key, other], ammo) = ([1, 2].map(|bits| Thing { byte: 1, bits, least: bits }), |least| Thing { byte: 2, bits: 255, least });
+        let mut lent = Lent::default();
+        let seen = [vec![], vec![key], vec![key, ammo(5)], vec![ammo(7)], vec![key, ammo(7)], vec![ammo(8)], vec![ammo(15)], vec![key, other, ammo(6)], vec![ammo(16)], vec![ammo(255)]];
+        let since: Vec<u64> = (1..).zip(&seen).map(|(frames, things)| { lent.see(things, frames); lent.since(&[(1, 1), (2, 255)].into()) }).collect();
+        assert_eq!(since, [0, 2, 3, 3, 3, 6, 6, 6, 9, 10], "of the other key nobody asked");
+    }
 }

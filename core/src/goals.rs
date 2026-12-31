@@ -267,11 +267,6 @@ fn wanted(world: &World, room: Point) -> Vec<Goal> {
     if open.is_empty() { vec![Goal::Stand(room)] } else { open }
 }
 
-/// Where to dream soon: from there dreams came to an end that isn't sure yet.
-pub fn unsure(world: &World) -> BTreeSet<Point> {
-    unsure_ends(world).flat_map(|(_, dreamt)| dreamt.from).collect()
-}
-
 /// Each end as the run tells of it. lost: of the sure ones, how many knew no way when that was last found.
 pub fn told(world: &World, lost: &BTreeMap<Point, usize>) -> Vec<String> {
     let thing = |thing: &Thing| if thing.is_amount() { format!("{} from {}", thing.byte, thing.least) } else { format!("{}&{}", thing.byte, thing.bits) };
@@ -403,7 +398,7 @@ fn worked_backward(world: &World, takes: impl IntoIterator<Item = Win>) -> BTree
 /// The rooms where dreams came to an end from, each with how many tries of play one passage cost all dreams there, whatever they took, without what was asked of what
 /// happened in them; None: none is told of any more.
 fn doors(world: &World, end: Point, dreamt: &Dreamt) -> Vec<Way> {
-    let a_try = (world.frames - world.dreamt).div_ceil(world.tries.max(1)).max(1);
+    let a_try = world.played().div_ceil(world.tries.max(1)).max(1);
     dreamt.from.iter().filter_map(|from| {
         let askings = world.asked_for(end, *from);
         // Where what is fought for wasn't won, nobody could come: the hardest of it tells which those are.
@@ -1723,19 +1718,6 @@ mod tests {
         dream(&mut world, &[HERS, Thing { byte: 2, bits: 255, least: 5 }], 1);
         assert_eq!(behind(&world).takes(), [HERS, Thing { byte: 2, bits: 255, least: 4 }], "one did without his");
         assert_eq!(ids(goers(&world)), [vec![], vec![1, 2]]);
-    }
-
-    #[test]
-    fn a_room_is_dreamt_in_soon_while_an_end_next_door_is_unsure() {
-        let mut world = world(&[]);
-        assert!(unsure(&world).is_empty());
-        dream(&mut world, &[HIS], 1);
-        assert_eq!(unsure(&world), BTreeSet::from([STATUES]));
-        dream(&mut world, &[HIS], 2);
-        assert!(unsure(&world).is_empty(), "now it is sure");
-        world.dreams.truncate(1);
-        world.rooms.insert(BEHIND, 4);
-        assert!(unsure(&world).is_empty(), "somebody stood there");
     }
 
     #[test]

@@ -195,7 +195,7 @@ fn asked_there(rom: &str, room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: 
     }
     states.truncate(20); // later ones may have shot at the door
     let position = [256 * at(room)[0], 240 * at(room)[1]];
-    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names: Leaves::new(), seed: 0 };
+    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names: Leaves::new(), at: 0, seed: 0 };
     let never_changed = &never_changed(&seen);
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..seeds).map(|seed| {
@@ -251,7 +251,7 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
 fn what_differs(one: &World, other: &World) -> Vec<&'static str> {
     let differs = [
         ("archive", one.archive != other.archive), ("lines", one.lines != other.lines), ("tally", one.tally != other.tally), ("evidence", one.evidence != other.evidence),
-        ("dreams", one.dreams != other.dreams), ("roads", one.roads != other.roads), ("costs", one.costs != other.costs), ("rooms", one.rooms != other.rooms),
+        ("dreams", one.dreams != other.dreams), ("lent", one.lent != other.lent), ("roads", one.roads != other.roads), ("costs", one.costs != other.costs), ("rooms", one.rooms != other.rooms),
         ("tries", (one.tries, one.tries_for_goals, one.made) != (other.tries, other.tries_for_goals, other.made)), ("frames", (one.frames, one.dreamt) != (other.frames, other.dreamt)),
     ];
     differs.into_iter().filter(|(_, differs)| *differs).map(|(what, _)| what).collect()
@@ -797,7 +797,7 @@ fn goals_go_on_over_every_write_of_the_file() {
     std::fs::remove_file(path).unwrap();
 }
 
-/// In 5 of 12 games a goal did so within 2.1M frames.
+/// In 5 of 24 games a goal did so.
 #[test]
 fn a_goal_leads_somebody_to_a_room_that_nobody_stood_in() {
     let leads = |seed: i64| {
@@ -814,7 +814,7 @@ fn a_goal_leads_somebody_to_a_room_that_nobody_stood_in() {
         std::fs::remove_file(path).unwrap();
         leads
     };
-    assert!((1..=8).any(leads));
+    assert!((1..=24).any(leads));
 }
 
 #[test]

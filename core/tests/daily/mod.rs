@@ -239,7 +239,7 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, names: Leaves) 
     let rooms = &FxHashSet::from_iter([[1, 0]]);
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..4).map(|seed| {
-            let asked = Asked { room: [1, 0], origins: origins(), names: names.clone(), seed };
+            let asked = Asked { room: [1, 0], origins: origins(), names: names.clone(), at: 0, seed };
             scope.spawn(move || asked_often(&mut game().console().unwrap(), Learned { never_changed, lasting, things, rooms }, asked))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
