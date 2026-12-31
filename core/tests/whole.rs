@@ -359,6 +359,22 @@ fn a_run_goes_on_after_a_write_that_failed_and_writes_all_of_it_later() {
 }
 
 #[test]
+fn a_run_says_how_many_programs_played_it() {
+    let folder = tempfile::tempdir().unwrap();
+    for (name, before, told) in [("new", vec![], "1"), ("another's", vec![(0, "another".to_string())], "2"), ("old", vec![(7, "another".to_string())], "2, after whoever began it")] {
+        let path = folder.path().join(name);
+        begin(&path, whereabouts(), &game()).unwrap();
+        let Stored { began, mut world, .. } = Stored::read(&path).unwrap();
+        world.programs = before;
+        std::fs::remove_file(&path).unwrap();
+        file::begin(&path, &began, &world).unwrap();
+        for frames in [1, 2] {
+            assert!(show::programs(&go_on(&path, &game(), &limits(frames, 1)).unwrap()).ends_with(&format!(": {told}")));
+        }
+    }
+}
+
+#[test]
 fn two_programs_cannot_play_one_run() {
     let path = new_run("held");
     let (_held, _) = file::Held::open(&path).unwrap();

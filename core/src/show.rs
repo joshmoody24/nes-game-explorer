@@ -54,6 +54,11 @@ impl Most {
     }
 }
 
+pub fn programs(world: &World) -> String {
+    let who_began = if world.programs.first().is_some_and(|(since, _)| *since == 0) { "" } else { ", after whoever began it" };
+    format!("programs that played it: {}{who_began}", world.programs.len())
+}
+
 /// Lines of "what: number", some with a save's number behind it for clip.
 /// first: the run's first state (Packer).
 pub fn write(out: &mut impl Write, first: &[u8], world: &World, console: &Console, names: &Names) -> Result<()> {
@@ -75,6 +80,7 @@ pub fn write(out: &mut impl Write, first: &[u8], world: &World, console: &Consol
     writeln!(out, "places: {}", world.archive.places())?;
     writeln!(out, "dreams: {}", world.dreams.len())?;
     writeln!(out, "beaten: {}{}", u8::from(world.beaten.is_some()), world.beaten.map_or(String::new(), |id| format!("  (save {})", id.0)))?;
+    writeln!(out, "{}", programs(world))?;
     for (name, has) in names.has.keys().zip(&has) {
         writeln!(out, "saves with {name}: {}{}", has.with, has.save())?;
     }

@@ -317,6 +317,10 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let (mut file, mut stored) = file::Held::open(path)?;
     stored.world.archive.budget = limits.saves;
     ensure!(stored.began.rom == digest(&game.rom)?, "{} is a run of another ROM", path.display());
+    let program = format!("{} {}", digest(Path::new("/proc/self/exe"))?, digest(&game.core)?);
+    if stored.world.programs.last().is_none_or(|(_, last)| *last != program) {
+        stored.world.programs.push((stored.world.frames, program));
+    }
     let whereabouts = stored.began.whereabouts;
     let pool = Pool::new(game, limits.threads, &stored.began.first)?;
     let (world, gone) = stored.played(&pool)?;

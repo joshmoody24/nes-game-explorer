@@ -93,7 +93,7 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
         world.beaten.is_some().then_some((said, world))
     }).expect("one of eight gets home");
     let beaten = world.beaten.unwrap();
-    let news = format!("beaten by save {} at {:.2}M frames", beaten.0, world.frames as f64 / 1e6);
+    let news = format!("beaten by save {} at {:.2}M frames, programs that played it: 1", beaten.0, world.frames as f64 / 1e6);
     assert!(said.lines().rev().take(3).any(|line| line == news), "{news}");
 
     let video = folder.path().join("m.run.mp4");

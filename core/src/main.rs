@@ -153,9 +153,9 @@ fn main() -> Result<()> {
                 run::begin_at(&run, whereabouts, &made, first)?;
             }
             let limits = Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed, saves: usize::MAX, chunk };
-            let (beaten, frames) = { let world = run::go_on(&run, &made, &limits)?; (world.beaten, world.frames) };
+            let (beaten, frames, programs) = { let world = run::go_on(&run, &made, &limits)?; (world.beaten, world.frames, show::programs(&world)) };
             if let Some(save) = beaten {
-                tell(stdout(), &format!("beaten by save {} at {:.2}M frames", save.0, frames as f64 / 1e6));
+                tell(stdout(), &format!("beaten by save {} at {:.2}M frames, {programs}", save.0, frames as f64 / 1e6));
                 let way = Way::to(save, &file::Stored::read(&run)?, &made)?;
                 let [video, buttons] = ["mp4", "buttons"].map(|what| file::beside(&run, what));
                 if way.write(&buttons)? {
