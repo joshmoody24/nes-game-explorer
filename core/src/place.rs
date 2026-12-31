@@ -49,11 +49,6 @@ impl Place {
     }
 }
 
-/// Its column and row of the world's screens
-pub fn screen_of(at: Point) -> Point {
-    [0, 1].map(|k| at[k].div_euclid(SCREEN[k]))
-}
-
 impl Whereabouts {
     /// Where she stands in the world, to the px
     pub fn stands(&self, camera: Point, scroll: Point, memory: &[u8]) -> Point {
@@ -67,7 +62,7 @@ impl Whereabouts {
 
     pub fn place(&self, camera: Point, scroll: Point, memory: &[u8], pushed: &[Pushed]) -> Place {
         let at = self.stands(camera, scroll, memory);
-        let room = screen_of(at);
+        let room = [0, 1].map(|k| at[k].div_euclid(SCREEN[k]));
         let pushed = still_to_go(pushed, room, memory);
         Place::Scroll { room, cell: at.map(|p| p.div_euclid(CELL)), pushed }
     }

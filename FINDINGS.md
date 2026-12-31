@@ -16671,7 +16671,7 @@ The natural game stood still from 15.4 to 17.2 billion frames, at [3,-3]. Since 
 
 ## A fight's supplies are goals like any other (Dec 31, branch supplies-as-needs)
 
-Status: built, nothing played. Checked in made-up worlds only (unit tests).
+Status: landed; one look at play, at the end of this section.
 
 What a step of a fight took others so far says what the whole fight needs. Those needs join the amounts that dreams took: each is fetched if fetching it and going on from there costs less than going on as she is.
 
@@ -16688,6 +16688,31 @@ Known weak: amounts are told apart by doublings, and she counts as the fullest o
 
 FILL_UP and walk.rs are still in. The hungry little game, 80M frames, dice 9101 to 9104, all lost: the most shots without the half 9, 10, 12, 12, with it 5, 12, 13, 8 (code before the reviews). So it fills up as much without; that it wins, neither showed.
 Time to find who goes, three stored games, before and after, the better of two runs on a shared machine, both programs without ways-quicker: 25.8 and 28.1 s, 28.1 and 30.9 s, 9.5 and 9.8 s.
+
+**First look at play: it ran out of memory (Dec 31).** On two games 6.5 billion frames old, 200M frames on with 6 threads and 9 GB (jobs 10219, 10221), play fell to a quarter of its speed after some 150M and was killed; the program before it played both to the end (10190, 10220) with 7.8 and 8.6 GB. It looked as if finding who goes never ended. It ended, but all threads waited for memory: every way that was ever found was kept, 29,594 of them for 790 teams, each a step for some 436 rooms, and with them the 320 last steps that each was asked by. One finding of who goes on the file from just before (a copy, one thread, the laptop):
+
+| | time | memory at most |
+|---|---|---|
+| before the branch | 26 s | 4.3 GB |
+| the branch | 35 s | 5.5 GB |
+| ways not kept | 37 s | 2.5 GB |
+
+So they are found anew where they are asked for again: that is cheap. While a new finding runs, the one before it is still in use, so its memory counts twice.
+
+**The same two games with the mend** (jobs 10254, 10255; main had rare-first by then, so the pairs compare that too): both played their 200M, with 7.1 GB at most. No harm seen; two games prove no gain. Both bosses had been beaten thousands of times before these stretches, never both by one saver who still lived.
+
+| in these 200M frames | dice 21, before (bea368f7) | dice 21, mended | dice 22, before | dice 22, mended |
+|---|---|---|---|---|
+| Kraid beaten | 285 | 365 | 351 | 590 |
+| Ridley beaten | 125 | 158 | 123 | 130 |
+| living savers who beat both | 1,381 | 2,190 | 2,956 | 4,718 |
+| the first of them after | 156M | 48M | 98M | 98M |
+| goal turns that went to fetch energy | 0 | 25,878 | 0 | 0 |
+| tries by known presses | 0% | 3.8% | 0% | 5.8% |
+
+Missiles were never fetched for a fight. Known presses were used nearly only at one number, that of the room [5, 15], where they moved it on in 12% of tries, random ones in 7 to 9% and hands in 11%.
+
+**A start close to the end** (one stored game, 200M frames each, 6 threads): the program before beat the game in one of three (after 118M; jobs 10222, 10258, 10260), this one in none of three (10223 before the mend, 10259 and 10261 with it). One against none of three tells nothing either way.
 
 ## A door that others passed in play costs no more than it cost them all (Dec 31, branch played-counts)
 
@@ -16712,7 +16737,7 @@ Time to find who goes, three stored games, before and after, the better of two r
 - One came through with nothing, 99 with one thing failed, and she holds another thing. She paid 52, now 101: who holds more failed so often that the one was lucky, and that holds for her too.
 - Two rules went, for they follow: whose vain tries tell her how hard a win is no longer hangs on what she holds, and a fight's step needn't be told that it is no easier with less.
 
-The random tests hold without the exceptions they had, 30,000 worlds each. Three stored late games, nothing played, one thread. Counted are the savers from whom a way was found. For the pairs, up to 120 holdings of each room were drawn, and all pairs of those counted where one holds all of the other's and more.
+The random tests hold without the exceptions they had, 30,000 worlds each; nobody wins a supply in those, so they can't show the case of C below. Three stored late games, nothing played, one thread. Counted are the savers from whom a way was found. For the pairs, up to 120 holdings of each room were drawn, and all pairs of those counted where one holds all of the other's and more.
 
 | | A: 186,902 savers, one goal | B: 1,587,544, four goals | C: 897,576, four goals |
 |---|---|---|---|
@@ -16726,7 +16751,7 @@ The random tests hold without the exceptions they had, 30,000 worlds each. Three
 
 **Why 47 are left in C.** The cheapest way is found with the least of each amount's level: 9 missiles count as 8. By that price 0 of 400,260 pairs are the wrong way round. Only the price that is told afterwards counts what she really has to win still. Whoever has less but is further on in a fight has fewer hits before her; and a way over a supply gets cheaper by the units she has beyond the least of her level, a straight way doesn't.
 
-**Weak:** nothing played. That last bit of a price is so small that no draw changed, so it stays.
+**Weak:** nothing played. That last bit of a price is so small in C that no draw changed, so it stays. Elsewhere it can be as much as the units within a level cost.
 
 ## A number that tells her row is no fight (Dec 31, branch place-not-fight)
 

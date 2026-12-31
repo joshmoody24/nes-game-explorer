@@ -636,7 +636,7 @@ struct Her {
     is_more: Vec<bool>,
 }
 
-/// Ways over the same roads, each found once.
+/// Ways over the same roads. What a step costs is kept, the ways aren't: with hundreds of teams they took gigabytes, and to find one again is cheap.
 #[derive(Default)]
 pub struct Ways {
     things: BTreeSet<Win>,
@@ -648,7 +648,6 @@ pub struct Ways {
     last: FxHashMap<Asked, Prices>,
     /// By what is held
     steps: FxHashMap<Holding, Steps>,
-    far: FxHashMap<(LastSteps, Holding), Arc<Far>>,
 }
 
 /// What every step costs who holds the same: thousands of tries tell of it, and it is the same wherever she goes.
@@ -684,22 +683,17 @@ impl Ways {
             let most = (!tried.is_empty()).then(|| roads.most_there(from));
             [(others, None), (tried, most)].into_iter().filter(|(to, _)| !to.is_empty()).map(priced).collect::<Vec<_>>()
         }).collect();
-        Ways { tried: who, passages, roads, rows, things, last: FxHashMap::default(), steps: FxHashMap::default(), far: FxHashMap::default() }
+        Ways { tried: who, passages, roads, rows, things, last: FxHashMap::default(), steps: FxHashMap::default() }
     }
 
-    pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Arc<Far> {
+    pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Far {
         if last.is_empty() {
-            return Arc::default();
+            return Far::default();
         }
-        let key = (last.clone(), held.only(&self.things));
-        if let Some(far) = self.far.get(&key) {
-            return far.clone();
-        }
-        self.ask_last(last, &key.1);
-        let steps = &self.steps[&key.1];
-        let far = Arc::new(tries_to(last, &key.1, steps, steps.to.get_or_init(|| self.between_rooms(&steps.her))));
-        self.far.insert(key, far.clone());
-        far
+        let held = held.only(&self.things);
+        self.ask_last(last, &held);
+        let steps = &self.steps[&held];
+        tries_to(last, &held, steps, steps.to.get_or_init(|| self.between_rooms(&steps.her)))
     }
 
     /// The tries for a unit of this step while she holds this

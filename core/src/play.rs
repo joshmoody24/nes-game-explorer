@@ -17,7 +17,7 @@ use crate::hands::{moved, Hands, Moved, Roaming};
 use crate::keep::Visit;
 use crate::lines::Id;
 use crate::listening::{beaten_at_end, listens, start_leads_on, Refills, WaitsEnd, PROBE_FRAMES};
-use crate::place::{screen_of, sprite_look, Camera, Place, Point};
+use crate::place::{sprite_look, Camera, Place, Point, SCREEN};
 use crate::player::Whereabouts;
 
 pub const FRAMES_PER_STEP: u32 = 4;
@@ -338,8 +338,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     };
     let landed_by = landed.counts.iter().filter(|_| start.by.teaches()).filter_map(|(&k, &(_, steps))| Some((hoard.0[k], held_longest(&presses[..steps])?))).collect();
     let landed = landed.counts.into_iter().map(|(k, (held, _))| (k, held)).collect();
-    let [from, to] = [start.position, camera.position].map(screen_of);
-    let screens = if camera.sure() { [0, 1].map(|k| to[k] - from[k]) } else { [0, 0] };
+    let screens = if camera.sure() { [0, 1].map(|k| (camera.position[k] - start.position[k] + SCREEN[k] / 2).div_euclid(SCREEN[k])) } else { [0, 0] };
     let memories = still_plays.then(|| Memories { before, after: memory, room: at.room().filter(|_| camera.sure()), screens });
     let frames = steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames;
     let tried = Tried { start: Id::default(), held: Held::new(), for_a_goal: false, before: start.before, frames, came, most, began, landed, landed_by, memories };

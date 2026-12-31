@@ -876,7 +876,7 @@ fn goals_go_on_over_every_write_of_the_file() {
     let (path, world) = new_run_with_an_end("goals-over-writes");
     // Dreams come first and took 2.07M frames once: of 3M nothing was left for tries
     let played = go_on(&path, &game(), &Limits { chunk: 1, ..limits(5_000_000, 4) }).unwrap();
-    assert_eq!([ROOM, ENERGY, AMMO, BOOTS, DEAD, DOOR_OPEN, HEALTH].map(|byte| played.tally.says_where(byte)), [true, false, false, false, false, false, false]);
+    assert_eq!([ROOM, ENERGY, AMMO, BOOTS, DEAD, DOOR_OPEN, HEALTH].map(|byte| played.tally.goes_with_picture(byte)), [true, false, false, false, false, false, false]);
     let (tries, for_goals) = (played.tries - world.tries, played.tries_for_goals - world.tries_for_goals);
     assert!(for_goals * 10 > tries, "{for_goals} of {tries}");
     let wished: Vec<Entry> = diary::read(&path).unwrap().map(|told| told.unwrap().1).filter(|entry| matches!(entry, Entry::Goals(_))).collect();
