@@ -101,7 +101,7 @@ impl Way {
 
     /// What its steps use up from the first to the last: whoever leaves to fetch it has them all before her again. No more than the most that anybody holds: who has that can
     /// but try.
-    fn needs<'a>(&'a self, most: &'a BTreeMap<usize, u8>) -> impl Iterator<Item = Goal> + 'a {
+    pub fn needs<'a>(&'a self, most: &'a BTreeMap<usize, u8>) -> impl Iterator<Item = Goal> + 'a {
         self.uses.iter().map(|(&byte, much)| {
             let all = (f64::from(self.last.upto) * much).ceil() as u8;
             Thing { byte, bits: 255, least: all.min(most.get(&byte).copied().unwrap_or(0)) }.into()
@@ -153,7 +153,7 @@ pub struct Asks {
 }
 
 impl Asks {
-    /// How much of all supplies together she holds, as halvings of the most that anybody does of each. None: of every fight somebody saw what it uses up.
+    /// How much of all supplies together she holds, as halvings of the most that anybody does of each. None: every fight is known to use some up.
     pub fn halvings_of_all(&self, holds: impl Fn(usize) -> u8) -> Option<u8> {
         let all = |hers: &dyn Fn(usize, u8) -> u8| fullness(self.most.iter().map(|(&byte, &most)| (hers(byte, most), most))).max(1).ilog2();
         self.fights.iter().any(|fight| fight.uses.is_empty()).then(|| (all(&|_, most| most) - all(&|byte, _| holds(byte))) as u8)
@@ -1956,9 +1956,11 @@ mod tests {
     fn however_many_who_have_nothing_stand_in_the_last_room_or_before_it_the_full_ones_go_there_too() {
         let empty = [vec![([0, 0, 0], BEHIND); 9], vec![([0, 0, 0], STATUES); 9], vec![([0, 0, 0], HIS_ROOM); 9]].concat();
         let saves = [empty, vec![([0, 0, 200], START)]].concat();
-        for mut world in [world_with_hits(&saves), world_where_hits_use_something_up(&saves)] {
+        let mut another_too = world_where_hits_use_something_up(&saves);
+        another_too.costs.values_mut().for_each(|costs| { costs.supplies.insert(3, Taken { gone: 1, steps: 9, ..Taken::default() }); });
+        for mut world in [world_with_hits(&saves), world_where_hits_use_something_up(&saves), another_too] {
             [1, 2].into_iter().for_each(|from| world.roads.came(from, &nothing(), To::Room(4)));
-            // The first has the most of another supply, that nobody needs.
+            // The first has the most of another supply, that hardly anybody needs.
             let hoard = Hoard([&world.archive.hoard.0[..], &[Entry { byte: 3, mask: 255, kind: Kind::Proven }]].concat());
             let held = world.archive.saves().map(|(id, save)| [&save.visit.held[..], &[if id == Id(1) { 250 } else { 0 }]].concat().into()).collect();
             world.archive.rehoard(hoard, held);

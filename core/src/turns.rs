@@ -1,6 +1,6 @@
 //! Who goes toward an end, and who of them has the next turn. How much of each amount is enough for the way, nobody knows. So one basket is for who holds as much as anybody
-//! does, one for who holds half of it, one for a quarter, and so on, and all have as many turns. In each the foremost go: half of its turns are the nearest ones', half
-//! of the others the next ones'. That turns were in vain is seen when who goes is found anew (choice.rs), by the prices.
+//! does, or as much as a fight there was seen to use up, one for who holds half of it, one for a quarter, and so on, and all have as many turns. In each the foremost go: half
+//! of its turns are the nearest ones', half of the others the next ones'. That turns were in vain is seen when who goes is found anew (choice.rs), by the prices.
 #![forbid(unsafe_code)]
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -37,8 +37,8 @@ pub struct Means {
     pub lacks: BTreeSet<Goal>,
     /// Of what tells passages apart
     pub holding: Holding,
-    /// How often the most that anybody holds of each amount is to be halved, until she holds as much: of all that the end asks for or the way uses up; and of all supplies together
-    /// while nobody knows what a fight there uses up
+    /// How often what is wanted of each amount is to be halved, until she holds as much. Wanted is the most that anybody holds, of what the end asks for; what each fight on the
+    /// way uses up; and while a fight isn't known to use any up, the most of all supplies together
     pub halvings: u8,
 }
 
@@ -48,8 +48,10 @@ impl Means {
         let holds = |(byte, bits): Win| hoard.of_byte(held, byte) & bits == bits;
         let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| !item.wins().is_some_and(holds)).copied().collect();
         let much = |byte| hoard.of_byte(held, byte);
-        let halvings = |byte| level(asks.most.get(&byte).copied().unwrap_or(0)).saturating_sub(level(much(byte)));
-        let halvings = asks.amounts.iter().copied().chain(asks.use_up()).map(halvings).chain(asks.halvings_of_all(much)).max().unwrap_or(0);
+        let the_most = asks.amounts.iter().map(|&byte| (byte, asks.most.get(&byte).copied().unwrap_or(0)));
+        let used_up = asks.fights.iter().flat_map(|fight| fight.needs(&asks.most)).filter_map(|need| Some((need.wins()?.0, need.least())));
+        let halvings = the_most.chain(used_up).map(|(byte, wanted)| level(wanted).saturating_sub(level(much(byte))));
+        let halvings = halvings.chain(asks.halvings_of_all(much)).max().unwrap_or(0);
         Means { holding: holding(&asks.things, hoard, held), halvings, lacks }
     }
 
