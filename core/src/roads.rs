@@ -441,7 +441,7 @@ struct Laid {
     in_dreams: Vec<Option<InDreams>>,
     /// She counts as having no more than this. None: with what she has
     most: Option<Holding>,
-    /// What each passage cost in dreams, or everybody if none tell
+    /// What each passage cost in dreams or, if somebody came through in play and that is less, everybody; and everybody if no dreams tell
     at_first: Vec<u64>,
 }
 
@@ -473,7 +473,8 @@ impl Laid {
         let (tries, told) = self.sums(&bits(self.tried.holdings.iter().map(|&its| tells(its))));
         self.in_dreams.iter().zip(told).map(|(in_dreams, [came, left_out, went_back])| {
             // Where only those came through who had come from there, no less than all others tried in vain
-            in_dreams.map_or_else(|| if came > 0 || went_back == 0 { (tries - left_out).div_ceil(came.max(1)).max(1) } else { tries.div_ceil(went_back).max(tries - left_out) }, |dreams| dreams.tries)
+            let in_play = if came > 0 || went_back == 0 { (tries - left_out).div_ceil(came.max(1)).max(1) } else { tries.div_ceil(went_back).max(tries - left_out) };
+            in_dreams.map_or(in_play, |dreams| if came > 0 { dreams.tries.min(in_play) } else { dreams.tries })
         }).collect()
     }
 
@@ -615,7 +616,7 @@ struct Her {
     tells: Option<Vec<bool>>,
 }
 
-/// Ways over the same roads. What a step costs is kept, the ways aren't: with hundreds of teams they took gigabytes, and hardly any was asked for twice.
+/// Ways over the same roads. What a step costs is kept, the ways aren't: with hundreds of teams they took gigabytes, and to find one again is cheap.
 #[derive(Default)]
 pub struct Ways {
     things: BTreeSet<Win>,
@@ -668,14 +669,14 @@ impl Ways {
         Ways { tried: who, passages, roads, rows, things, last: FxHashMap::default(), steps: FxHashMap::default() }
     }
 
-    pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Arc<Far> {
+    pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Far {
         if last.is_empty() {
-            return Arc::default();
+            return Far::default();
         }
         let held = held.only(&self.things);
         self.ask_last(last, &held);
         let steps = &self.steps[&held];
-        tries_to(last, &held, steps, steps.to.get_or_init(|| self.between_rooms(&steps.her))).into()
+        tries_to(last, &held, steps, steps.to.get_or_init(|| self.between_rooms(&steps.her)))
     }
 
     /// The tries for a unit of this step while she holds this
@@ -865,15 +866,29 @@ mod tests {
     }
 
     #[test]
-    fn a_passage_begins_at_what_it_cost_in_dreams_whatever_it_cost_others() {
+    fn a_passage_begins_at_what_it_cost_in_dreams_or_others_whichever_is_less() {
         let roads = roads(&[(0, 1, &[1], 1), (0, 1, &[], 99), (0, 9, &[], 30), (1, 1, &[2], 1)]);
         let sword = Holding::new([((1, 1), 1)]);
         let things = BTreeSet::from([MISSILES, (1, 1)]);
         let roads = roads.as_if_asked_for(things.clone());
         let far = |held: &Holding, dreamt: &[((u32, u32), u64)]| Ways::new(&roads, things.clone(), &dreamt.iter().map(|&(rooms, tries)| (rooms, InDreams { tries, was_tried: false })).collect()).find(&steps(&[(2, None)]), held).get(&0).map(|step| step.price(1));
-        assert_eq!([far(&sword, &[]), far(&sword, &[((0, 1), 3)]), far(&sword, &[((0, 1), 300)])], [Some(130 + 1 + 1), Some(3 + 1 + 1), Some(300 + 1 + 1)]);
-        assert_eq!(far(&with(9), &[((0, 1), 300)]), Some(215 + 1 + 1), "with the vain tries of those who held as much, and one who held less and came");
+        assert_eq!([far(&sword, &[]), far(&sword, &[((0, 1), 3)]), far(&sword, &[((0, 1), 300)])], [Some(130 + 1 + 1), Some(3 + 1 + 1), Some(130 + 1 + 1)]);
+        assert_eq!(far(&with(9), &[((0, 1), 100)]), Some(115 + 1 + 1), "with the vain tries of those who held as much, and one who held less and came");
         assert_eq!([far(&sword, &[((0, 2), 5)]), far(&with(9), &[((0, 2), 5)])], [Some(5 + 1), Some(35 + 1)], "nobody played that passage yet");
+    }
+
+    /// In a game nobody with fewer than 64 had come through, one of 36 with more did, and dreams said 4,647: a million turns began a room farther back.
+    #[test]
+    fn who_stands_at_a_door_that_others_passed_in_play_is_nearer_than_who_stands_farther_back() {
+        let [fewer, enough] = [57, 64].map(level);
+        let mut roads = roads(&[(0, enough, &[1], 1), (1, enough, &[2], 100), (1, enough, &[], 3500)]);
+        let price = |roads: &Roads, room, missiles| {
+            let dreamt = Passages::from([((1, 2), InDreams { tries: 4647, was_tried: false })]);
+            Ways::new(&roads.as_if_asked_for([MISSILES].into()), [MISSILES].into(), &dreamt).find(&steps(&[(2, None)]), &with(missiles))[&room].price(1)
+        };
+        assert!(price(&roads, 1, fewer) < price(&roads, 0, enough));
+        (0..9000).for_each(|_| goes(&mut roads, 1, &with(fewer), []));
+        assert!(price(&roads, 1, fewer) > 9000, "her own vain tries tell");
     }
 
     #[test]
@@ -989,7 +1004,6 @@ mod tests {
         let mut ways = Ways::new(&roads, BTreeSet::from([MISSILES]), &Passages::new());
         assert_eq!([1, 4, 8].map(|missiles| ways.find(&last, &with(missiles))[&0].price(1)), [1, 3, 169], "the same ways, asked by one after another");
         assert_eq!(ways.find(&last, &Holding::default())[&0].price(1), 1, "nobody tried with so few: it is worth a try");
-        assert_eq!(Arc::strong_count(&ways.find(&last, &with(1))), 1, "ways that are kept for every team take gigabytes");
     }
 
     #[test]
