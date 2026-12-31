@@ -16217,3 +16217,18 @@ The dead game played on from its last file, 8 threads, dice 9701, its own memory
 - **The game played is the same** to the byte with one thread: the little game with two dice, fresh Metroid 15M frames, the dead game 4M (jobs 9127-9129).
 - **The big game gains nothing in six minutes:** 8.3 GB both, 12 threads (jobs 9124, 9125).
 - **An end that takes five items,** sure 12M frames before the death, was suspected first: it makes an answer a tenth larger, no more (job 9121).
+
+## Audit (Dec 31, 00:50)
+Read only; the marks, findings, code and job logs since Dec 30, 18:50. Counted by one command for both sides, living saves only.
+
+**Tonight's play (branch few-golden 5f9bc2ef on goal-is-a-state, partner df780e3d = the same without the rule; nothing landed).** The rule: ask for as much as the fullest holds, then half, a quarter, ..; each time the foremost of those who hold that much of each amount; equal turns between them. With it a price fault mended: who lacks a win that isn't on the list yet was priced as if nothing were lacking.
+
+| from | read at | rule | partner |
+|---|---|---|---|
+| a natural game's file at 6,000M, two dice: living saves with both bosses dead | +500M | 0 / 0 (strong killers of the second in the first one's room: 2,184 / 3,574) | 0 / 0 (nearest 45 / 42 rooms off) |
+| the same games gone on (a mark set after the first of the two dice was read at +500M) | +1,000M | 2,579 / 71,599 | 0 / 0 |
+| late starts at the last boss, most hits of 32 by a save with 50+ energy, 5 of 6 pairs | +100M | ahead in 4, boss dead in 1 | ahead in 1 |
+
+Goal as a state against goal as a place: further in 23 of 24 late-start pairs. One miss count per family of saves: no better than equal turns (270 families share the turns). All of this is one game and two walls the rule was made on; "strong" is 100+ energy and 16+ missiles.
+
+**Recommended, and all to be done before landing:** (1) the price mend apart from the rule: on Dec 29 the same price took strong saves through 3 barriers against 8; (2) the branch against main, fresh pairs and little games; (3) the other natural game (job 9289) needs a partner, and a count of both defeats at its later stops; (4) the rule from switching on, two new dice beside main; (5) records mended (16+, not 20+).
