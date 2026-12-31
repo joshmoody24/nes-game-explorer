@@ -276,16 +276,23 @@ impl Archive {
         };
         let mut ranked: Vec<_> = self.spots.values().flat_map(in_turn).map(|(turn, id)| (turn, Reverse(id))).collect();
         ranked.sort_unstable();
-        let covers = |other: Id, id: Id| self.hoard.covers(&self.saves[&other].visit.held, &self.saves[&id].visit.held, SURE);
+        let held = |id: Id| &*self.saves[&id].visit.held;
+        let sure: Vec<usize> = SURE.iter().flat_map(|&kind| self.hoard.of(kind)).collect();
+        let sum = |id: Id| sure.iter().map(|&k| u64::from(held(id)[k])).sum::<u64>();
+        let mut fullest: Vec<(u64, Id)> = uncovered.iter().map(|&id| (sum(id), id)).collect();
+        fullest.sort_unstable_by_key(|&one| Reverse(one));
+        // Whoever covers her holds as much in all: the fullest first, for she is one of tens of thousands
+        let is_covered = |id: Id, gone: &FxHashSet<Id>| {
+            let its = sum(id);
+            fullest.iter().take_while(|(sum, _)| *sum >= its).any(|&(_, other)| other != id && !gone.contains(&other) && self.hoard.covers(held(other), held(id), SURE))
+        };
         let excess = self.saves.len() - self.budget;
         let (mut gone, mut sole) = (FxHashSet::default(), Vec::new());
         for (_, Reverse(id)) in ranked.into_iter().rev().filter(|(_, Reverse(id))| *id != playing) {
             if gone.len() == excess {
                 break;
             }
-            // Only of who would go, for it takes a look at all of them
-            let is_covered = !uncovered.contains(&id) || uncovered.iter().any(|&other| other != id && !gone.contains(&other) && covers(other, id));
-            if is_covered { gone.insert(id); } else { sole.push(id); }
+            if !uncovered.contains(&id) || is_covered(id, &gone) { gone.insert(id); } else { sole.push(id); }
         }
         gone.extend(sole.into_iter().take(excess - gone.len()));
         self.crowded_out += gone.len() as u64;
