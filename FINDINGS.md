@@ -16757,21 +16757,23 @@ The random tests hold without the exceptions they had, 30,000 worlds each; nobod
 
 Byte 79 is one up in each room further down. Dreams see something follow when it goes on, so it was moved on like a boss's health: 118,026 steps at [19,-7] of the natural game alone, and nobody could win it.
 
-- **The rule:** of all tries whose picture ended some screens further on, count for each byte how often it came just as many on, and how often it stayed or went the other way. If the first is more, across or down, the byte says where she is and is no longer pushed.
-- **On real tries** (10M frames, in the natural game 100M, on copies; jobs 10302, 10303), came along to stayed behind, down:
+- **The rule:** of all tries whose picture went some screens on (rounded), count for each byte how often it came just as many on, and how often it stayed or went the other way. If the first is oftener than luck explains (`is_luck`, a coin), across or down, the byte says where she is and is no longer pushed.
+- **On real tries** (10M frames, in the natural game 54M, on copies; jobs 10332, 10333), came along to stayed behind:
 
-| file | 79 | the nearest other number that is pushed |
+| file | 79, down | the nearest of the numbers still pushed |
 |---|---|---|
-| fresh game 9701, 1.0B | 1928 to 1025 | none over 0.01 |
-| fresh game 9702, 1.0B | 4001 to 1054 | none over 0.01 |
-| natural game, 15B | 13600 to 4124 | 101: 2112 to 22766 |
-| both bosses dead, 47.8B | 2042 to 587 | 101: 397 to 3506 |
-| at the last boss, 47.9B | 2839 to 535 | 56: 332 to 3544 |
+| fresh game 9701, 1.0B | 1353 to 607 | none over 0.01 |
+| fresh game 9702, 1.0B | 2812 to 1418 | none over 0.01 |
+| natural game, 15B | 2511 to 1158 | 101, down: 390 to 5982 |
+| both bosses dead, 47.8B | 1768 to 423 | 943, across: 124 to 1237 |
+| at the last boss, 47.9B | 2810 to 490 | 101, across: 81 to 979 |
 
 - **What stays:** both bosses (1035), the last boss and what stands before him (153, 1883 to 1915), the red doors (911 to 959). In tiny/ the room's number is one that says where; energy, shots, boots, the kills, the door and a boss's health aren't.
-- **More than half of the tries was the first form, and wrong:** in the natural game 79 came along in only 47 of 100. In the others it changed a screen early or late.
-- **Counted by her room instead of the picture** it is less clear: 35 to 51 of 100. The game changes the byte as the picture passes a border, not as she does.
-- **What doesn't part them** (jobs 10106 to 10183, files as they lie): the supplies' rule (`is_where`), whether it changes while the picture stands (4 of 10 changes of 79 do), whether the same picture shows the same number, whether it goes back within one stay (the last boss's barriers heal: 48 up to 619 down).
+- **What it changed:** the savers whose place was told by 79 are told apart by their cell alone: 19,581 of 1.7M in the natural game, 6,050 of 149,000 and 1,143 of 231,000 in the fresh ones. Goal turns: none went to 79 at these moments on main either (30M frames on each fresh game, main and branch, jobs 10321 to 10324; natural game, 10302), so no turn is seen to be saved. It keeps away what happened before: 452M frames for "win 97&4 first".
+- **Two forms that were wrong:** "came along in more than half of the tries" (in the natural game 79 did so in 47 of 100; in others it was a screen early or late), and "oftener than it stayed" without the luck test: a single try could take a fight out, and its savers' places are then merged for good (first review).
+- **Borders crossed instead of the way measured:** as clear in Metroid (13600 to 4124 in the natural game), but in tiny/ 683 to 587, for a slide of a few pixels over a border counted as a screen. Measured, 1160 to 471.
+- **What doesn't part them** (jobs 10106 to 10250, files as they lie): the supplies' rule (`is_where`), whether it changes while the picture stands (4 of 10 changes of 79 do), whether the same picture shows the same number, whether it goes back within one stay (the last boss's barriers heal: 48 up to 619 down).
+- **Why `supplies.rs` keeps its own rule:** it also throws out numbers that hang on the room and don't go with the picture (natural game: 35, 40, 60, 1032, 1402, 1482; each came along in under 2 of 100 savers). With this rule alone they would count as supplies.
 - **Weak:**
   - A file from before counts from nothing, so 79 stays pushed until the tries of that program say otherwise.
   - A map's number that comes along in another measure (four a row, or half a screen a step) passes unseen, unless it does in the other direction.
