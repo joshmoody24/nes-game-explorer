@@ -16712,13 +16712,18 @@ Time to find who goes, three stored games, before and after, the better of two r
 - One came through with nothing, 99 with one thing failed, and she holds another thing. She paid 52, now 101: who holds more failed so often that the one was lucky, and that holds for her too.
 - Two rules went, for they follow: whose vain tries tell her how hard a win is no longer hangs on what she holds, and a fight's step needn't be told that it is no easier with less.
 
-The random tests hold without the exceptions they had, 30,000 worlds each. Two stored late games, nothing played, one thread:
+The random tests hold without the exceptions they had, 30,000 worlds each. Three stored late games, nothing played, one thread. Counted are the savers from whom a way was found. For the pairs, up to 120 holdings of each room were drawn, and all pairs of those counted where one holds all of the other's and more.
 
-| | game of 1.96M savers | of 1.59M |
-|---|---|---|
-| pairs dearer with more, before and now | 106 of 36,432, 0 | not counted |
-| savers priced lower, the same, higher now | 126,819, 13,264, 46,819 | not counted |
-| of 5,000 draws, how many send somebody else | 0 | not counted |
-| finding who goes, before and now | 1.0 to 1.5 s, 1.1 to 1.9 s | 38 s, 20 to 25 s |
+| | A: 186,902 savers, one goal | B: 1,587,544, four goals | C: 897,576, four goals |
+|---|---|---|---|
+| pairs dearer with more, before | 106 of 36,432 | not counted | 485 of 111,911, by up to 1.06 times |
+| the same now | 0 | not counted | 47, by up to 1.01 times |
+| savers priced lower, the same, higher now | 126,819, 13,264, 46,819 | not counted | 319,059, 31,161, 547,356 |
+| of 5,000 draws for each goal, how many send somebody else | 0 | not counted | 0 |
+| finding who goes, before and now | 1.0 to 1.5 s, 1.1 to 1.9 s | 38 s, 20 to 25 s | 36 s, 34 s |
 
-**Weak:** nothing played. A saver who holds what a goal's fight wins counts as one who lacks it wherever such a step is asked for; nobody who has it is sent for it.
+(C: pairs and savers of its first goal; the other three look the same.)
+
+**Why 47 are left in C.** The cheapest way is found with the least of each amount's level: 9 missiles count as 8. By that price 0 of 400,260 pairs are the wrong way round. Only the price that is told afterwards counts what she really has to win still. Whoever has less but is further on in a fight has fewer hits before her; and a way over a supply gets cheaper by the units she has beyond the least of her level, a straight way doesn't.
+
+**Weak:** nothing played. That last bit of a price is so small that no draw changed, so it stays.

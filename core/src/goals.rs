@@ -629,7 +629,7 @@ impl Search {
     /// The ways to win this, each with what comes after it, as the way on is from there for who has won it and has this left beside.
     fn to_win(&self, known: &mut Known, goal: &Goal, holding: &Holding, left: &Holding, on: impl FnOnce(&mut Known, &BTreeSet<Goal>, Holding) -> Arc<Far>) -> Vec<LastStep> {
         let Goal::Hold { what, least: enough, .. } = *goal else { unreachable!("nothing takes that she stands somewhere") };
-        if what.is_amount() && least(holding.much((what.byte, what.mask))) >= enough { return Vec::new() }
+        if what.is_amount() && holding.much((what.byte, what.mask)) >= level(enough) { return Vec::new() }
         let won = self.asks.fought_for.get(goal).cloned().unwrap_or([*goal].into());
         let then = won.iter().fold(left.clone(), |holding, won| self.once_won(&holding, won));
         let on = on(known, &won, then.clone());
