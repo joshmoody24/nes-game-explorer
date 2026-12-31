@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** a long game no longer keeps gigabytes that it has freed, which killed two ("A long game died of memory nobody used"). Before that: a byte that says where she is, like a game's own room number, is no supply and is lent to nobody ("Where she is, not what she has"). Before that: while a game shows no picture, nobody is sure where she is, and rooms nobody stood in are no longer counted for it ("Where she is while nothing is shown"). Before that: who first wins or fetches something goes on toward a goal at once, not only when who goes is next found anew ("Who is the first to have something"). Before that: late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately (on a branch, not landed):** of thousands who may go for a goal, a few groups by how much they have used up take equal turns, the nearest first ("Few groups, the nearest first"). Before that: a long game no longer keeps gigabytes that it has freed, which killed two ("A long game died of memory nobody used"). Before that: a byte that says where she is, like a game's own room number, is no supply and is lent to nobody ("Where she is, not what she has"). Before that: while a game shows no picture, nobody is sure where she is, and rooms nobody stood in are no longer counted for it ("Where she is while nothing is shown"). Before that: who first wins or fetches something goes on toward a goal at once, not only when who goes is next found anew ("Who is the first to have something"). Before that: late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -16217,3 +16217,25 @@ The dead game played on from its last file, 8 threads, dice 9701, its own memory
 - **The game played is the same** to the byte with one thread: the little game with two dice, fresh Metroid 15M frames, the dead game 4M (jobs 9127-9129).
 - **The big game gains nothing in six minutes:** 8.3 GB both, 12 threads (jobs 9124, 9125).
 - **An end that takes five items,** sure 12M frames before the death, was suspected first: it makes an answer a tenth larger, no more (job 9121).
+
+## Few groups, the nearest first (Dec 31, branch few-golden, 5f9bc2ef against its base df780e3d; not landed)
+
+Thousands may go for a goal. Spreading the turns got nobody anywhere; the nearest first alone makes a march of the dying. Now a saver's group is how often the fullest anybody holds was halved to get to hers (the worst of the amounts the way asks for or uses up). A group counts only if its nearest is nearer than that of every group with more left. Groups take equal turns; within one, half go to the nearest place, half of the rest to the next.
+
+Two mends of the price are in the same change, and **these games can't tell the three apart:** who lacks something fought for no longer goes on from next door to the end, and all items still lacked are priced again. That price went out on Dec 29 (222d0222) because it played worse.
+
+Same start, same dice, both arms from late files of the big game:
+
+| start | frames played | rule | base |
+|---|---|---|---|
+| both bosses still to beat, dice 21 | 1,000M | 2,579 living savers beat both | none, nearest 45 rooms off |
+| the same, dice 22 | 1,000M | 71,599 | none, nearest 33 rooms off |
+| Mother Brain, most hits, 9801 | 100M, two dice | 20, 25 | 21, 9 |
+| 9802 | 100M, two dice | 19, 30 | 12, 15 |
+| 9804 | 100M, two dice | dead, 8 | 10, 14 |
+
+- **Marks:** the first, both bosses in 500M frames: can't say (none in either arm, but the rule's stood in Kraid's room). The second, 1,000M: yes. Mother Brain: neither won nor lost.
+- **Which group won against Kraid first** (jobs 9291, 9292): dice 21 the one halved four times, with 0 to 40 energy left; dice 22 two free tries, then the one halved once, with 280 to 380 left.
+- **Weak:** both walls are those the rule was thought out on; no fresh game was played. In Kraid's room the price doesn't see his health, so who has hit him most isn't in front.
+- In a game begun from a file nobody goes for a goal before the first round, some 31M frames at this size, in both arms.
+- In diaries from this branch on, the fifth number of an aim is these halvings; before, it was "beyond". The format number was not raised.
