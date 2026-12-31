@@ -16525,6 +16525,22 @@ Read only, six hours and some twenty landings after the last one. Turns, savers 
 
 The hands missed two of their marks (travel 2.72 instead of 3; the form that plays keeps 0.66 to 0.80 of the trail's gain) and stay by what play shows: no harm in six pairs, the little game sooner in 8 of 8.
 
+## Who stands next door goes on from there (Dec 31, branch next-door)
+
+At 15 billion frames of the natural game three dreams had come to the last goal, [7,-7]. All began two rooms before it, in [5,-7], and went through [6,-7], where 914 savers stood. No goal turn began in either.
+
+- **The way was told from where a dream began,** not from where it made its last step. So who stood in [6,-7] was to walk back first. Now a dream says which rooms it was in, and the way begins in the last of them that somebody stood in. It is priced by all askings there and in the rooms those dreams began in, those in vain too. How sure an end is counts by that room as well, as the audit asked.
+- **Who set out with more missiles than anybody ever had at the door** was priced as if nobody like her had failed there. The way uses missiles up: she would have arrived with no more than they had. Now, where somebody tried the door with as much as a dream took, she counts as holding the most that anybody had there.
+- **Prices and draws there** (jobs 10012, 10013; nothing played; tries to the end for the best of each room, then turns of 20,000 drawn):
+
+| | [6,-7] | [5,-7] | [0,-7] |
+|---|---|---|---|
+| before | 20,065 · 0 | 11,599 · 0 | 6,773 · 10,076 |
+| now, the old dreams told their rooms | 11,166 · 5,155 | 11,186 · 2,542 | 11,329 · 4,922 |
+
+- **A file from before doesn't say which rooms its dreams went through.** They lead from where they began, and a room isn't dreamt in again until something new can be lent or the run has doubled. With the second mend alone nobody goes from next door there either: the cheapest are those who fill up first, far off. So this one game got help by hand: a tool outside the program put in the room between for the 76 of its dreams that ended two rooms off in a straight line. That is likely, not known. A game begun with this program needs none of it.
+- **Weak:** it says who is sent, not that they get through: that is for play to show.
+
 ## A fight's supplies are goals like any other (Dec 31, branch supplies-as-needs)
 
 Status: built, nothing played. Checked in made-up worlds only (unit tests).
