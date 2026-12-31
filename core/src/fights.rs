@@ -8,8 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
 use crate::counts::{Entry, Held, Hoard, Kind};
-use crate::dreams::{is_luck, Pushed, Win};
-use crate::goals::NO_LUCK;
+use crate::dreams::{is_luck, Pushed, Win, NO_LUCK};
 use crate::lend::Thing;
 use crate::lines::Id;
 use crate::place::Point;

@@ -222,7 +222,7 @@ impl World {
         }
     }
 
-    /// A copy of as much of it as goals::going looks at.
+    /// A copy of as much of it as turns::who_goes looks at.
     pub fn for_who_goes(&self) -> World {
         let World { archive, evidence, pushed, roads, costs, rooms, frames, dreamt, tries, .. } = self;
         let dreams = self.dreams.iter().map(|dream| Dream { again: Vec::new(), ..dream.clone() }).collect();
