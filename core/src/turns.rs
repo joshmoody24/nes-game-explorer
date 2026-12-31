@@ -46,8 +46,10 @@ pub struct Means {
 }
 
 impl Means {
-    pub fn of(asks: &Asks, hoard: &Hoard, room: u32, held: &[u8]) -> Self {
-        let lacks: BTreeSet<Thing> = asks.items.iter().filter(|item| !item.is_in(value(hoard, held, item.byte))).copied().collect();
+    pub fn of(asks: &Asks, hoard: &Hoard, room: u32, held: &[u8], gave: &BTreeSet<(Win, Point)>) -> Self {
+        // The step that takes it is behind her.
+        let is_done_with = |item: &Thing| gave.iter().any(|(thing, there)| *thing == (item.byte, item.bits) && asks.from.contains(there));
+        let lacks: BTreeSet<Thing> = asks.items.iter().filter(|item| !item.is_in(value(hoard, held, item.byte)) && !is_done_with(item)).copied().collect();
         let steps = |thing: &Thing| asks.fights_for((thing.byte, thing.bits)).map(|fight| (fight, fight.to_go(room, hoard, held)));
         let before_her: Vec<_> = lacks.iter().filter_map(|thing| steps(thing).min_by_key(|(fight, steps)| (fight.room != room, *steps))).collect();
         let amounts = asks.amounts.iter().copied().chain(asks.use_up());
@@ -197,16 +199,16 @@ impl Toward {
         for (id, save) in savers {
             if let Some(room) = world.room_of(&save.place).filter(|room| self.search.is_last(*room) || self.fuller.as_ref().is_none_or(|fuller| fuller.room != *room)) {
                 let fights_there = asks.fights.iter().any(|fight| fight.room == room);
-                by_held.entry((&save.visit.held, fights_there.then_some(room))).or_insert_with(|| (room, Vec::new())).1.push((id, save));
+                by_held.entry((&save.visit.held, &save.gave, fights_there.then_some(room))).or_insert_with(|| (room, Vec::new())).1.push((id, save));
             }
         }
         let mut all: BTreeMap<Means, Vec<_>> = BTreeMap::new();
-        for ((held, _), (room, saves)) in by_held {
+        for ((held, gave, _), (room, saves)) in by_held {
             let hoard = &world.archive.hoard;
             if self.fuller.as_ref().is_some_and(|fuller| fuller.room != room && !fuller.is(hoard, held)) {
                 continue;
             }
-            all.entry(Means::of(asks, hoard, room, held)).or_default().extend(saves);
+            all.entry(Means::of(asks, hoard, room, held, gave)).or_default().extend(saves);
         }
         all
     }
@@ -274,7 +276,7 @@ impl Toward {
 
     /// To an end that asks nothing
     pub fn by(ways: Ways) -> Self {
-        let means = Means::of(&Asks::default(), &Hoard::default(), 0, &[]);
+        let means = Means::of(&Asks::default(), &Hoard::default(), 0, &[], &BTreeSet::new());
         Toward { teams: [(means, Team::by(ways))].into(), ..Toward::default() }
     }
 
@@ -296,7 +298,7 @@ mod tests {
     use crate::roads::Holding;
 
     fn save(cell: i64, held: [u8; 2]) -> Save {
-        Save { place: Place::Scroll { room: [0, 0], cell: [cell, 0], pushed: None }, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(cell as u64), before: None, came_in: None, state: Default::default() }
+        Save { place: Place::Scroll { room: [0, 0], cell: [cell, 0], pushed: None }, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(cell as u64), before: None, came_in: None, gave: Default::default(), state: Default::default() }
     }
 
     fn archive(saves: &[(u64, Save)]) -> Archive {

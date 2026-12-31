@@ -21,6 +21,8 @@ use crate::world::World;
 #[derive(Clone, Default)]
 pub struct Asks {
     pub items: Vec<Thing>,
+    /// Where dreams went there from: each took all the items there
+    pub from: BTreeSet<Point>,
     /// What tells passages apart on the way there
     pub things: BTreeSet<Win>,
     /// The amounts, by their bytes, that several of the dreams there took: what one took may be junk, of which somebody holds a lot
@@ -421,7 +423,7 @@ pub fn searches(world: &World) -> Vec<(Point, Search)> {
         let items = dreamt.items().into_iter().filter(|item| !came_without(item)).collect::<Vec<_>>();
         // Which of the supplies matters for a step in a room, nobody knows: each may.
         let any_supply = if world.rooms.contains_key(&end) { supplies(world) } else { BTreeSet::new() };
-        let asks = Asks { things: &tell_apart(world, &dreamt) | &any_supply, amounts: dreamt.often(), fights: fights(world, &items).into_iter().chain(fight).collect(), most: most.clone(), items };
+        let asks = Asks { things: &tell_apart(world, &dreamt) | &any_supply, amounts: dreamt.often(), fights: fights(world, &items).into_iter().chain(fight).collect(), most: most.clone(), items, from: dreamt.from.clone() };
         let ways = all_ways.entry(asks.things.clone()).or_insert_with_key(|things| Arc::new(Mutex::new(Ways::new(&world.roads, things.clone(), &passages))));
         let amounts = dreamt.amounts();
         let used_up: Vec<Thing> = asks.use_up().map(|byte| Thing { byte, bits: 255, least: 1 }).collect();
@@ -479,7 +481,7 @@ mod tests {
         for (id, memory) in (1..).zip(saves) {
             let place = Place::Scroll { room: START, cell: [id as i64, 0], pushed: None };
             let visit = Visit { held: world.archive.hoard.held(memory).into(), length: 1 };
-            world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Packed::default() });
+            world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(id), before: None, came_in: None, gave: BTreeSet::new(), state: Packed::default() });
         }
         world
     }
@@ -497,6 +499,17 @@ mod tests {
         dream(&mut world, &[HIS], 3);
         assert_eq!(sure_ends(&world).count(), 1);
         assert_eq!(world.dreams.iter().filter(|dream| world.came_to(BEHIND, dream).is_some()).count(), 3);
+    }
+
+    #[test]
+    fn who_gave_a_thing_where_dreams_took_it_goes_on_and_who_gave_it_elsewhere_goes_for_it_again() {
+        let mut world = world(&[[1, 2, 0], [0, 2, 0], [128, 2, 0], [128, 2, 0]]);
+        dream(&mut world, &[HIS, HERS], 3);
+        assert_eq!(ids(goers_alone(&world)), [vec![1], vec![2, 3, 4]]);
+        for ((_, save), room) in world.archive.all_mut().skip(2).zip([STATUES, HER_ROOM]) {
+            save.gave = [((HIS.byte, HIS.bits), room)].into();
+        }
+        assert_eq!(ids(goers_alone(&world)), [vec![1, 3], vec![2, 4]]);
     }
 
     fn dream(world: &mut World, took: &[Thing], times: usize) {
@@ -999,7 +1012,7 @@ mod tests {
         let memory = [1, 2, 2, 0, 3];
         let told = |hoard: &Hoard| {
             let held = hoard.held(&memory);
-            (Means::of(&asks, hoard, 1, &held), asks.begins(&far, 1, hoard, &held).map(|(_, lacks)| lacks))
+            (Means::of(&asks, hoard, 1, &held, &BTreeSet::new()), asks.begins(&far, 1, hoard, &held).map(|(_, lacks)| lacks))
         };
         let Hoard(entries) = world.archive.hoard.clone();
         let before = told(&Hoard(entries.clone()));
@@ -1188,7 +1201,7 @@ mod tests {
     fn she_holds_as_much_as_half_the_most_if_she_does_so_of_each_amount() {
         let hoard = Hoard([2, 3].map(|byte| Entry { byte, mask: 255, kind: Kind::Proven }).to_vec());
         let asks = Asks { amounts: [2, 3].into(), most: [(2, 40), (3, 200)].into(), ..Asks::default() };
-        let halvings = |held: [u8; 2]| Means::of(&asks, &hoard, 0, &held).halvings;
+        let halvings = |held: [u8; 2]| Means::of(&asks, &hoard, 0, &held, &BTreeSet::new()).halvings;
         assert_eq!([[40, 200], [40, 100], [20, 200], [40, 50], [40, 0]].map(halvings), [0, 1, 1, 2, 8]);
     }
 
@@ -1216,7 +1229,7 @@ mod tests {
         let mut world = world(&[]);
         dream(&mut world, &[HERS, Thing { byte: 2, bits: 255, least: 5 }], 3);
         let asks = who_goes(&world).remove(0).search.asks.clone();
-        let of = |memory: &[u8]| Means::of(&asks, &world.archive.hoard, 0, &world.archive.hoard.held(memory));
+        let of = |memory: &[u8]| Means::of(&asks, &world.archive.hoard, 0, &world.archive.hoard.held(memory), &BTreeSet::new());
         assert_eq!([of(&[1, 3, 9]), of(&[1, 1, 9])].map(|means| means.lacks), [BTreeSet::new(), BTreeSet::from([HERS])]);
         assert!(of(&[1, 2, 4]) == of(&[1, 2, 5]) && of(&[1, 2, 4]) != of(&[1, 2, 9]), "every dream took five");
     }
