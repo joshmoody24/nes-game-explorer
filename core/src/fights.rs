@@ -63,7 +63,7 @@ impl Costs {
     }
 
     pub fn tried(&mut self, hoard: &Hoard, Tried { began, most, landed_by, came, .. }: &Tried, step: &Fought) {
-        for room in &came[1..] {
+        for room in came.iter().skip(1) {
             let [all, too_early] = self.came_past.entry(*room).or_default();
             (*all, *too_early) = (*all + 1, *too_early + u64::from(step.steps() < step.to_go));
         }
