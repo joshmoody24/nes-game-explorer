@@ -693,7 +693,7 @@ fn goals_go_on_over_every_write_of_the_file() {
 /// In 5 of 12 games a goal did so within 2.1M frames.
 #[test]
 fn a_goal_leads_somebody_to_a_room_that_nobody_stood_in() {
-    let leads = |seed: u64| {
+    let leads = |seed: i64| {
         let path = new_run("led");
         go_on(&path, &game(), &Limits { seed, ..limits(2_500_000, 1) }).unwrap();
         let mut known = HashSet::new();
