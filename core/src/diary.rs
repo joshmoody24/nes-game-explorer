@@ -15,7 +15,7 @@ use crate::goals::Aim;
 use crate::lines::{Id, Leg, Lines};
 use crate::place::{Place, Point};
 
-/// Raised when an Entry changes.
+/// Raised when an Entry changes. Some diaries of format 7 are from branches of Dec 30: `halvings` is another number there (FINDINGS, "Few groups, the nearest first").
 const FORMAT: u64 = 7;
 const LEVEL: i32 = 9; // of zstd
 
