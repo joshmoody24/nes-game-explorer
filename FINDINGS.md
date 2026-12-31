@@ -16855,4 +16855,17 @@ Read above all for what goes wrong where landings meet: some twenty changes of p
 - **How full she is, is told four ways,** by levels in one line and exactly in the next: who has 39 of 40 falls out of the first group or not by whether one step's cost is known. Goes with the whole way's use.
 - **From the review of 01:13, still open:** tanks and room for missiles are never lent in dreams; an item that fell once leaves the list, as in a game over that empties the bag.
 
+**Mended on review-31b** (all but how full she is, which goes with the whole way), each with a test that tells the case.
+
+- **Who gave a thing.** A try is noted with what its line had given and in which room, as a fact beside what it held. Each end counts that as held where its own dreams used it, for who came there without it as for what the road costs: the same rule as for who goes. So the weakness named under "Who gave a thing on the way isn't sent back for it" is gone too. Not "held if any dream used it there": tries from before those dreams would prove the wrong thing for good. Not "held wherever it was given": who swapped one item for another would count as holding both.
+- **How often it struck,** counted in the natural game's file at 24.2 billion frames: 195,644 of its 2.4 million savers had given something. Of the first 17 ends looked at (the look was cut off at its nine minutes), four no longer ask for a boss's kill for that reason: the four rooms behind the first statue. From a half to three quarters of the passages that "prove" it were made with just what givers living there hold. None of the four is a goal by now, so that game loses no turn by it today: the one goal it has asks for what it did, and all 20,000 turns drawn go to it with and without the mend. Noting what was given makes a tenth more different holdings (2,762 to 3,043 among the living).
+- Files stay readable. Older ones don't say who gave, so their tries go on counting as those of who never had it, and an end that lost an item that way doesn't get it back in that game.
+- **Numbers that are no fight:** one function (`World::may_count`) says which may count, for the places, for the names dreams ask about and for the rooms that are due. The dreams themselves stay as they were, for a number may be cleared of it again.
+- **Places by such a number** go with the number: one call does both, and a file is read without them.
+
+**Not built, for neither is small:**
+
+- **Lending tanks and room for missiles.** Whatever is told by all eight bits is taken for a supply: how much of it she holds, what is won, what a road costs and what a dream took would each have to look its kind up in the list instead. Some five to eight places.
+- **An item that fell once.** Falls through a game over are what keeps junk off the list: while they went unseen, 7 of 11 games named junk, and 0 of 10 since. To forgive them, something else has to prove an item, such as a dream that opens a way with it.
+
 Its half page on the design: one search over states (room, what she holds) would do what ten functions in `goals.rs` do by hand, and filling up would be a step like any other. The size is the question. It goes into the research on who gets the next try, beside two fresh answers without prices.
