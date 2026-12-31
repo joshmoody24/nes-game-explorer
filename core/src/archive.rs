@@ -299,13 +299,13 @@ impl Archive {
         ranked.sort_unstable();
         let held = |id: Id| &*self.saves[&id].visit.held;
         let sure: Vec<usize> = SURE.iter().flat_map(|&kind| self.hoard.of(kind)).collect();
-        let sum = |id: Id| sure.iter().map(|&k| u64::from(held(id)[k])).sum::<u64>();
-        let mut fullest: Vec<(u64, Id)> = uncovered.iter().map(|&id| (sum(id), id)).collect();
-        fullest.sort_unstable_by_key(|&one| Reverse(one));
+        let sum = |held: &[u8]| sure.iter().map(|&k| u64::from(held[k])).sum::<u64>();
+        let mut fullest: Vec<(u64, Id, &[u8])> = uncovered.iter().map(|&id| (sum(held(id)), id, held(id))).collect();
+        fullest.sort_unstable_by_key(|&(sum, id, _)| Reverse((sum, id)));
         // Whoever covers her holds as much in all: the fullest first, for she is one of tens of thousands
         let is_covered = |id: Id, gone: &FxHashSet<Id>| {
-            let its = sum(id);
-            fullest.iter().take_while(|(sum, _)| *sum >= its).any(|&(_, other)| other != id && !gone.contains(&other) && self.hoard.covers(held(other), held(id), SURE))
+            let (hers, its) = (held(id), sum(held(id)));
+            fullest.iter().take_while(|(sum, ..)| *sum >= its).any(|&(_, other, more)| other != id && self.hoard.covers(more, hers, SURE) && !gone.contains(&other))
         };
         let excess = self.saves.len() - self.budget;
         let (mut gone, mut sole) = (FxHashSet::default(), Vec::new());
@@ -323,7 +323,8 @@ impl Archive {
     /// Those whom nobody in their room covers.
     fn uncovered(&self) -> FxHashSet<Id> {
         let mut rooms: FxHashMap<Option<Point>, Vec<(Id, &[u8])>> = FxHashMap::default();
-        for (id, save) in self.saves() {
+        let mut seen: FxHashSet<(Option<Point>, &[u8])> = FxHashSet::default(); // most hold what an older one there holds, and to compare them all takes seconds
+        for (id, save) in self.saves().filter(|(_, save)| seen.insert((save.place.room(), &save.visit.held))) {
             let there = rooms.entry(save.place.room()).or_default();
             let held = &*save.visit.held;
             if !there.iter().any(|(_, other)| self.hoard.covers(other, held, SURE)) {
