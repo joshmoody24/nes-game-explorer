@@ -115,7 +115,7 @@ impl<'a> Roaming<'a> {
         let cell = |point: Point| point.map(|px| px.div_euclid(CELL));
         if self.lasts == 0 || cell(here) == cell(self.to) {
             (self.to, self.lasts) = match self.way.next() {
-                Some(&to) => (to, usize::MAX),
+                Some(&to) => (to, usize::MAX), // when this lapsed too, she came less far (FINDINGS "Hands that follow an intent")
                 None => ([0, 1].map(|k| here[k] - SCREEN[k] + dice.below(2 * SCREEN[k] as u64 + 1) as i64), WISH_LASTS),
             };
         }

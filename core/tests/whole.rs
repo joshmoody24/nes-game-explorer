@@ -906,8 +906,8 @@ fn one_thread_and_one_seed_play_the_same_also_after_a_restart_with_hands_learned
 
 #[test]
 fn half_of_the_tries_go_by_hands_and_come_to_the_next_room_on_their_way_oftener() {
-    let path = new_run("by-hands");
-    go_on(&path, &game(), &limits(6_000_000, 4)).unwrap();
+    let (path, _) = new_run_with_an_end("by-hands");
+    go_on(&path, &game(), &Limits { chunk: u64::MAX, ..limits(6_000_000, 4) }).unwrap();
     let mut told = diary::read(&path).unwrap().map(Result::unwrap).filter_map(|(_, entry)| if let Entry::Tried { aim, by_hands, came, .. } = entry { Some((aim, by_hands, came)) } else { None });
     let _before_she_has_hands = told.find(|(_, by_hands, _)| *by_hands);
     let (mut free, mut sent) = ([0; 2], [[0; 2]; 2]);
