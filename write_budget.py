@@ -152,9 +152,9 @@ def sweep(today=None):
 
 
 def sweep_once_a_day():
-    swept = FOLDER / "swept"
+    swept = HOME / "swept"
     if not swept.exists() or swept.read_text() != str(date.today()):
-        FOLDER.mkdir(parents=True, exist_ok=True)
+        HOME.mkdir(parents=True, exist_ok=True)
         swept.write_text(str(date.today()))
         sweep()
 

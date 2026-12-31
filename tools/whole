@@ -9,27 +9,30 @@ folder=${EXPLORER_HOME:-$HOME/explorer}/games/$2
 service=explorer-whole-$2.service
 refuse() { echo "$1" >&2; exit 1; }
 
+[ "$(loginctl show-user "$USER" -p Linger --value)" = yes ] || refuse "it would end when $USER logs out: loginctl enable-linger"
 git -C "$repo" fetch -q github main
 commit=$(git -C "$repo" rev-parse HEAD)
 [ -z "$(git -C "$repo" status --porcelain)" ] || refuse "this checkout was edited: nobody could say what played"
 git -C "$repo" merge-base --is-ancestor "$commit" github/main || refuse "$commit isn't on main"
-nix build "$repo" --no-link # before the folder, so that a program which fails its tests leaves none
+rom=$(sha256sum "$1" | cut -d' ' -f1)
+seed=$((16#$(git hash-object --stdin <<< "$commit $2" | cut -c1-8)))
+memory=${MEMORY:-16G}
+until=$(date -d "+${DAYS:-1} days" +%s)
+"$repo/tools/capped" "$memory" true || refuse "this machine has no $memory for it"
+program=$(nix build "git+file://$repo?rev=$commit" --no-link --print-out-paths) # with its tests
 mkdir -p "$(dirname "$folder")"
 mkdir "$folder" || refuse "there is such a game: systemctl --user status $service"
 
-nix build "$repo" --out-link "$folder/program" # nothing sweeps away what a link names
-mkdir "$folder/tools"
-cp "$repo/tools/capped" "$folder/tools/"
-cp "$repo/write_budget.py" "$folder/"
+nix build "$program" --out-link "$folder/program" # nothing sweeps away what a link names
+git -C "$repo" archive "$commit" tools/capped write_budget.py | tar -x -C "$folder"
 cp "$1" "$folder/game.nes"
-chance=$(echo -n "$commit $2" | sha256sum | cut -c1-8)
 cat > "$folder/game.txt" <<END
 commit=$commit
-program=$(realpath "$folder/program")
-rom=$(sha256sum < "$1" | cut -d' ' -f1)
-seed=$((16#$chance))  # of "<commit> <name>": nobody chose it
-memory=${MEMORY:-16G}
-until=$(date -d "+${DAYS:-1} days" +%s)
+program=$program
+rom=$rom
+seed=$seed  # of "<commit> <name>": nobody chose it
+memory=$memory
+until=$until
 END
 
 cat > "$folder/play" <<END
@@ -56,8 +59,6 @@ StartLimitIntervalSec=0
 ExecStart=$folder/play
 Restart=on-failure
 RestartSec=1min
-RestartSteps=6
-RestartMaxDelaySec=1h
 Nice=19
 ${CPUS:+CPUAffinity=$CPUS}
 StandardOutput=append:$folder/log
@@ -69,4 +70,3 @@ END
 systemctl --user daemon-reload
 systemctl --user enable --now "$service"
 cat "$folder/game.txt"
-[ "$(loginctl show-user "$USER" -p Linger --value)" = yes ] || echo "after a reboot it goes on only once $USER logs in: loginctl enable-linger"
