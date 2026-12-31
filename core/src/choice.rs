@@ -33,13 +33,14 @@ fn find_who_goes(world: World) -> Found {
     (world.archive.newest(), lost, going, Some(world.tries))
 }
 
-/// Finds who goes in one copy of the world after the other. One thread for all: an answer takes a gigabyte, and malloc keeps that much for each thread that ever made one.
+/// Finds who goes in one copy of the world after the other. One thread for all: an answer takes a gigabyte, malloc keeps that much in each of its arenas that ever held one,
+/// and a new thread may get any of them.
 struct Finder(Sender<(World, Sender<Found>)>);
 
 impl Finder {
-    fn new() -> Self {
+    fn new(find: impl Fn(World) -> Found + Send + 'static) -> Self {
         let (ask, asked) = channel::<(World, Sender<Found>)>();
-        std::thread::spawn(move || asked.into_iter().for_each(|(world, tell)| drop(tell.send(find_who_goes(world)))));
+        std::thread::spawn(move || asked.into_iter().for_each(|(world, tell)| drop(tell.send(find(world)))));
         Finder(ask)
     }
 
@@ -106,7 +107,7 @@ impl Drawn {
 
 impl Choice {
     pub fn new(threads: usize) -> Self {
-        Choice { threads, crowd: Drawn::default(), rooms: Vec::new(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finder: Finder::new(), finding: None, lost: BTreeMap::new(), priced_at: None, turns: [0; 2], took: Duration::ZERO }
+        Choice { threads, crowd: Drawn::default(), rooms: Vec::new(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finder: Finder::new(find_who_goes), finding: None, lost: BTreeMap::new(), priced_at: None, turns: [0; 2], took: Duration::ZERO }
     }
 
     /// Saves may have gone, or hold something else, and who goes is asked anew. Call it from one thread always: malloc keeps the room of a freed copy for the thread that
@@ -573,13 +574,17 @@ mod tests {
     #[test]
     fn one_thread_finds_who_goes_every_time() {
         let (world, mut choice) = (world(true), Choice::new(2));
-        let (ask, asked) = channel();
-        choice.finder = Finder(ask);
+        let (tell, threads) = channel();
+        choice.finder = Finder::new(move |world| {
+            tell.send(std::thread::current().id()).unwrap();
+            find_who_goes(world)
+        });
         for _ in 0..3 {
             choice.new_round(&world);
-            assert_eq!(asked.try_iter().count(), 1);
-            choice.finding = None;
+            while choice.finding.is_some() { choice.hear_who_goes(&world); }
         }
+        let threads: Vec<_> = threads.try_iter().collect();
+        assert_eq!(threads, [threads[0]; 3]);
     }
 
     #[test]
