@@ -308,8 +308,8 @@ pub(crate) struct Moves {
     asked: FxHashMap<Move, u32>,
     /// In how many tries each came
     seen: FxHashMap<Move, u32>,
-    /// Of what moved and wasn't asked about since, by the last try in which it did
-    questions: BTreeMap<Move, Question>,
+    /// Not asked yet: of each number one of each try in which it moved
+    questions: BTreeMap<Move, Vec<Question>>,
     /// Frames that asking cost where nothing came of it
     in_vain: u64,
 }
@@ -324,7 +324,7 @@ impl Moves {
             if !stack.contains(&way.byte) && !is_supply(way.byte) && self.names.get(&way).is_none_or(|leaves| can_win(leaves, &memory)) {
                 let step = steps[dice.below(steps.len() as u64) as usize];
                 *self.seen.entry(way).or_default() += 1;
-                self.questions.insert(way, Question { of: of.clone(), step, room: watched.room, before: watched.moments[step].clone() });
+                self.questions.entry(way).or_default().push(Question { of: of.clone(), step, room: watched.room, before: watched.moments[step].clone() });
             }
         }
     }
@@ -342,14 +342,11 @@ impl Moves {
     /// Asks about numbers that moved, up and down apart, until one wins something: whoever was asked least first, of those what has a name, then the ones that seldom move, for the
     /// others will come again; until asking in vain has cost as much as all else.
     fn ask(&mut self, player: &mut Dreamer, dice: &mut Dice) -> Option<(Question, Won)> {
-        let mut waiting: Vec<Move> = self.questions.keys().copied().filter(|way| self.again.get(way).is_none_or(|[held, _]| *held == 0)).collect();
-        dice.shuffle(&mut waiting);
-        waiting.sort_by_key(|way| (self.asked.get(way).copied(), !self.names.contains_key(way), self.seen[way]));
-        for way in waiting {
-            if 2 * self.in_vain >= player.frames {
-                break;
-            }
-            let question = self.questions.remove(&way).expect("it was waiting");
+        while 2 * self.in_vain < player.frames {
+            let mut waiting: Vec<Move> = self.questions.iter().filter(|(way, its)| !its.is_empty() && self.again.get(way).is_none_or(|[held, _]| *held == 0)).map(|(&way, _)| way).collect();
+            dice.shuffle(&mut waiting);
+            let way = waiting.into_iter().min_by_key(|way| (self.asked.get(way).copied(), !self.names.contains_key(way), self.seen[way]))?;
+            let question = self.questions.get_mut(&way)?.pop()?;
             let before = player.frames;
             *self.asked.entry(way).or_default() += 1;
             let found = player.goes_on(&question, way, dice);
