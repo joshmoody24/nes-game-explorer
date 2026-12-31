@@ -11,7 +11,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
-use crate::counts::{fullness, least, level, most_of, Entry, Held, Hoard, Kind};
+use crate::counts::{fullness, level, most_of, Entry, Held, Hoard, Kind};
 use crate::dreams::{Dream, Pushed, Win, A_TRY, NO_LUCK};
 use crate::fights::{fight, fights, line, to_its_end, won_next_door};
 use crate::lend::{self, Thing};
@@ -753,7 +753,7 @@ mod tests {
     use crate::archive::{Archive, Entrance};
     use crate::choice::Choice;
     use crate::lend::End;
-    use crate::counts::{Entry, Tally};
+    use crate::counts::{least, Entry, Tally};
     use crate::fights::{Costs, Taken};
     use crate::dice::Dice;
     use crate::dreams::{Pushed, Dream, Found, Move};
