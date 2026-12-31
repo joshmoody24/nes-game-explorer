@@ -16549,7 +16549,18 @@ An idea of Josh's, learned actions, in its smallest form. Of each number of a ro
 - **How the ways of pressing share the tries:** each that a start has gets as many, for nobody knows which comes further. So half of the tries in a fight, a third where hands play too. The typed half for hands went out. Tries that fill up don't draw from it, nor who holds the number at its end already.
 - **In the little game** (its whole test with ten times the tries, on the laptop; one list, one place, one dice): from before him, 202 of 4,000 tries by the list wounded him, 50 of 4,000 at random. In a stored save, not in a game begun at power on. An earlier count there (job 9979) mostly counted tries that walked out of his room, see "Who walks out has hit nobody" above; it is void.
 - **It is kept in the run's file, hands aren't:** 40 steps at these places take 600 to 2,200 tries, hands learn in two seconds of play.
-- **Weak:** the round drew all tries from the list, play draws half or a third. Nobody tried a list shorter than 40. Byte 79, that only tells where she is, gets a list too and takes its share of the turns. Ridley wasn't in the round. That she wins by it isn't shown: a hit on Mother Brain still takes 45 to 80 missiles over all tries.
+- **Weak:** the round drew all tries from the list, play draws half or a third. Nobody tried a list shorter than 40. Byte 79, that only tells where she is, gets a list too and takes its share of the turns. Ridley wasn't in the round.
+
+**In whole play** (31999e3d against 09bed010 before it; marks written before; same starts, dice and threads; one look, not repeated):
+
+| asked | came out | |
+|---|---|---|
+| the little game, 12 dice: all won, the middle pair at most 1.1 times the frames (jobs 10164 to 10169) | all won; 1.14 times, slower in 8 of 12 | missed |
+| before Mother Brain, 3 saved games by 2 dice, 100M frames: ahead in 5 of 6, or she is dead in 2 more games (jobs 10154 to 10159) | ahead in 5 of 6; dead by somebody with 50 energy or more in 3 games against 1, by anybody in 4 against 2 | gain |
+| before the second boss, 4 games of 200M frames: not much later in 3 of them (jobs 10186, 10187) | the presses aren't in play there | can't say |
+
+- **Ahead in 5 of 6 is what a fair coin does in 7 of 64.** Ahead means more hits on her held by one saver with 50 energy or more, or she is dead. The pairs, new against old: dead (game beaten after 77M) against 23, 27 against 17, 20 against dead (beaten after 84M), dead (beaten after 81M) against 16, dead against 19, 16 against 15. The three saved games have one past in common.
+- **They are in play only where the program's list of what is worth holding tells of a number:** in the last room, and where dreams won by it right before a room that nobody stood in. In the two games before the second boss it told of none, so 613 and 0 of some 460,000 tries went by known presses, the 613 at a door where the number only tells where she is. Meanwhile random tries wounded Kraid thousands of times. So this shows nothing about bosses further back on the way.
 
 ## Audit (Dec 31, 06:52)
 Read only, six hours and some twenty landings after the last one. Turns, savers and rooms from the logs, one command for both sides.
