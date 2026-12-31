@@ -17,6 +17,7 @@ extern unsigned char scroll_x, scroll_y, screen, show;
 #pragma zpsym("screen")
 #pragma zpsym("show")
 void __fastcall__ draw_row(const unsigned char *cells);
+void forget_all(void); /* world.c's variables, as at power-on */
 void __fastcall__ lay_screens(unsigned char how);
 
 static unsigned char cells[240]; /* the room as it is now */

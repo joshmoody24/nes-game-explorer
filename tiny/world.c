@@ -423,15 +423,6 @@ static void wait_for_start(void) {
 static void begin(void) {
     energy = FIRST_ENERGY;
     ammo = 3;
-#if FORGETS
-    boots = dead = open = 0;
-#if DOORS > 1
-    open_before = 0;
-#endif
-#if !BOXES_COME_BACK
-    memset(taken, 0, sizeof taken);
-#endif
-#endif
     unhurt = shot_way = 0;
     facing = RIGHT;
     x = 124;
@@ -484,6 +475,7 @@ void main(void) {
             wait_frames(DYING_FRAMES);
             show_words("GAME OVER", 9);
             wait_for_start();
+            if (FORGETS) forget_all();
             begin();
         }
     }
