@@ -11,12 +11,14 @@ LEGS="10 30 60" # millions of frames
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-program_of() { # commit
+declare -A program
+build() { # side, commit
   mkdir "$work/$1"
-  git archive "$1" | tar -x -C "$work/$1"
-  "$work/$1/tools/built"
+  git archive "$2" | tar -x -C "$work/$1"
+  program[$1]=$("$work/$1/tools/built")
 }
-declare -A program=([old]="$(program_of "$(git rev-parse "$1^{commit}")")" [new]="$(program_of "$(git rev-parse "$2^{commit}")")")
+build old "$1"
+build new "$2"
 
 plays() { # side, rom, frames
   tools/dev "${program[$1]}" play "$2" "$work/$1.run" --threads 1 --seed 1 --frames "$3" > "$work/$1.log" 2>&1 || { tail -n 3 "$work/$1.log" >&2; exit 1; }
