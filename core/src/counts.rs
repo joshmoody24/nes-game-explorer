@@ -6,6 +6,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::dreams::Pushed;
+use crate::packed::in_order;
 use crate::place::Point;
 
 // General shapes with rough cutoffs, the same for every game.
@@ -169,22 +170,8 @@ pub struct Tally {
     /// Bits that some save the run kept had otherwise than the origin: one byte can hold several wins, and must go on counting after the first
     differed: Vec<u8>,
     /// For each room, the bytes that some try ended there with away from the origin's value
-    #[serde(with = "pairs")]
+    #[serde(serialize_with = "in_order")]
     away: FxHashMap<Point, Vec<bool>>,
-}
-
-/// A map as a list of its pairs: JSON takes only text for keys.
-mod pairs {
-    use super::{FxHashMap, Point};
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    pub fn serialize<S: Serializer>(map: &FxHashMap<Point, Vec<bool>>, to: S) -> Result<S::Ok, S::Error> {
-        to.collect_seq(map)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<FxHashMap<Point, Vec<bool>>, D::Error> {
-        Ok(Vec::deserialize(from)?.into_iter().collect())
-    }
 }
 
 impl Tally {
@@ -313,6 +300,16 @@ pub fn learned(tally: &Tally, pushed: &[Pushed], proven: &BTreeSet<usize>) -> Ho
 mod tests {
     use super::*;
     use crate::dreams::Mark;
+
+    #[test]
+    fn a_file_has_the_rooms_in_order_whichever_came_first() {
+        let written = |rooms: &mut dyn Iterator<Item = i64>| {
+            let mut tally = Tally::new(vec![0], &[]);
+            rooms.for_each(|room| tally.count(&[0], &[1], Some([room, 0])));
+            rmp_serde::to_vec_named(&tally).unwrap()
+        };
+        assert_eq!(written(&mut (0..99)), written(&mut (0..99).rev()));
+    }
 
     #[test]
     fn a_number_and_a_supply_of_the_same_byte_are_each_told_by_their_own_line() {

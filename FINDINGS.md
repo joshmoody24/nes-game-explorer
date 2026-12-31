@@ -16153,3 +16153,51 @@ A free turn went to a rarely tried saver with a rare look on young ground, where
 - **Young ground** may be needless now, for the newest rooms are mostly the youngest ground. Not tried: Mario needed it (18 pairs, 1.28), and Mario wasn't played with this.
 - **Played with** 93588dbd; since then the coin between the two halves is thrown once a turn, which matters only when a drawn saver is gone. Not played: from start A, strong savers through the second barrier.
 Counted: the programs' own minute lines, bosses by the game's own bytes; jobs 8777-8783, 8825, 8827-8829; ~/metroid-work/rooms-by-rank (MARKS.md, s/pairs.py).
+
+## One program, no switch by us, from the last hall's start to The End: 1 of 4 (Dec 30, 15:00; tag: marks first; branch one-program-rank 6a232908, not on main; ~/metroid-work/one-program-rank)
+The walk with half of the goal turns, and rooms by rank. Start A is still 573 strong savers cut by hand. Filled by 30M in 10 of 12. Whole games to 600M: boss dead in 1 of 4 (asked 2), beaten in 1 (9621 at 491M). Its 365,080 frames of buttons from power-on on a fresh console end in the same memory; last picture seen.
+- **The winner came from a filled saver:** 310 energy and 141 missiles before the first barrier; 250/119, 160/101, 40/76, 10/64, 9/49 behind the five; 9/1 when he died.
+- **The hungry little game: 0 of 10** (main 0 of 10).
+- **Why the others stopped:** goals fall silent once a dying saver stands in the boss's room; turns by savers of 50+ energy drop from 48-64% to 10-14%, filling stops.
+
+## Why goals fall silent at the last boss, and four ways that didn't mend it (Dec 30; ~/metroid-work/why-silent, dreams-go-on, wins-nobody-holds, what-a-win-leaves)
+The next end, the room behind him, needs three dreams by different savers. Half of all dreaming goes to his room for 100-250M frames, but breaking the last barrier, killing him and walking out must all come in one asking: 6 of 1,200 askings got behind; begun where a dream had killed him 61 of 400.
+- **Dreams go on from what they won: missed twice.** Behind him 5 times by one saver, then 2 and 1 times; never by three in 50M dreamt frames. The same had been tried on Dec 27.
+- **Ends that one dream saw, while none is sure: 0 of 5 games.** The same three false ends stand in every silence, seen once, never again in 216 askings; the true one is named too late.
+- **A win nobody made as a goal: missed in three counts** on the same five games (the third order was chosen knowing the first two). What a win leaves in memory isn't noted at the same place in dreams and in play, so 53 old wins look unmade; judged by the event, the boss counts as beaten too early in 4 of 5.
+- **The strongest saver's share of the free turns:** stopped before any game: by "most things that matter, then fullest" the strongest are the spent ones in front (3 energy, 5 missiles).
+
+## Where filling is easy, and what a try is worth by its best moment (Dec 30; ~/metroid-work/easy-rooms, best-moment)
+- **Rooms:** tries that end with more of one supply and less of none, per 1,000: up to 57-66 for energy in rooms where bugs come out of pipes, 2.4 over all 466 rooms, 0 of 36,164 in the last area. Missiles hardly anywhere. Still 0 of 26 rooms filled 30 to 200 energy within 5,000 tries: lines get stuck in a moment just before a hit.
+- **Best moment of a try and short tries together:** six of the best rooms, 54 runs a set, 5.4M frames each: usual tries from their end 9 and 5 full, 20-step tries 13 and 23, usual from the best moment 21 and 17, short from the best moment 33 and 41. The rooms had been picked as climbers; the two best ways by looking, then they held on a second set. The hungry room 0 of 10: a box costs shots before it brings any.
+- **The big game sent 992,222 tries for energy and none for missiles** (from 43,500M frames on).
+
+## The last end kept open for who comes fuller: late starts (Dec 30, 18:33; tag: marks first, one mend; branch one-program-kept 25d88ec7, not on main; whole games playing)
+While no sure end is known the last one reached stays one, for savers fuller than the fullest who set out for it, while it's the newest room; nobody fills up for it. From two silent files, two dice, 100M frames each: silence 100% to 1%, turns by savers of 200+ energy 5 to 11 times as many; a strong one behind barrier 4 in 4 of 4 against 1 of 4, further than before in 2, both from the same file. Fills 9 of 12 by 30M.
+
+## Audit (Dec 30, 18:50)
+By reading; nothing played.
+1. **A fresh game died of memory** at some 1,950M frames (8.2 GB; its twin 3.4 GB). Acting: the cause is looked for before any long game.
+2. **The four whole games of the kept end have no partner,** and 2 of 4 comes by luck one time in four. Acting: the same program without the rule plays the same dice; both judged together.
+3. **The biggest results weren't here.** Acting: the entries above.
+4. **The queue's memory folder saves 3.2 times in all** on the case it's made for (37.8 times beyond the finished files); two other trials 1.2 and 3.4. One game a side.
+5. **Between here and a new game:** the memory death, the kept end's judgement, the hungry game, a start that isn't cut. Acting: the candidate plays on from the fresh game's own file, main beside it.
+
+## A run's file says less twice: the big game's text 3.21 -> 0.99 GB, read in 4.7 s, before 8.5 (Dec 30; tag: marks first, all met on what landed; FORMAT 37; ~/metroid-work/file-append)
+Asked was a file that grows by what is new instead of being written whole. Looked at first: why it is so big. **Every save carried her own copy of what she holds** (826 bytes in the big game, though in memory each different list is there once), and two maps were written in hash order, which packs badly. Now each different list is in the file once and beside each save which it is; every map is written in order, so the same world is always the same bytes.
+
+| big game, 2.83M saves, 8 threads, a minute from its file, by turns, twice | main 3c17d790 | now |
+|---|---|---|
+| text; file | 3,207 MB; 151.6 MB | 988 MB; 130.7 MB |
+| reading the file | 8.3 to 8.7 s | 4.7 to 4.8 s |
+| writing it | 13.9, 13.5 s | 8.7, 9.1 s |
+| most memory | 7.28, 7.33 GB | 7.15, 7.07 GB |
+
+- **Play is the same:** two fresh Metroid games of 30M frames and one little game, one thread: main's end file turned over to the new format is the branch's to the byte, and the diaries are the same.
+- **Memory hardly falls:** the peak is reached before the writing, and the text never lay in memory, it is packed as it comes.
+- **Found on the way:** the reviewer flipped bits in files: 21 of 6,289 made an earlier form of this panic where it should say "damaged". The number now stands beside the save, and one that names no list is refused.
+- **Growing by what is new was NOT built, on purpose.** Reckoned from the big game's own size lines: written whole every 800M frames, the default, a whole game of 45.9 billion frames writes 57 files, 6.7 GB in format 36, some 5.8 now (every 200M: 229 files, 26.5 GB). That isn't worth a second way of writing.
+- **What it would bring, for whoever asks again** (late game one-9246, 30.3 MB, 5M frames between two writings, probes only, one difference each): new or changed entries 5.2 MB, and 21.4 when a new item is learnt; text cut at places its own bytes name, about 1 KB apart, 4.9 and 11.7; zstd against the whole old text 1.5 and 3.5, but that needs the old text in memory. What it brings at 800M frames between writings was never measured.
+- **Weak:** a file of format 36 has to be turned over once (metroid-work/file-append/s/convert, not in the program). Times are of one machine that others used at the same time: main read the same file in 13.7 to 14.7 s an hour earlier.
+- **Lines:** in the program 39 in, 32 out; in its tests 35 in, 1 out.
+Counted: s/pair.sh, s/reads.rs, s/same.sh and s/whole-game.py; jobs 9024, 9031 (probes), 9097-9099 (what landed), 9074-9076 (the form before).
