@@ -293,16 +293,17 @@ mod tests {
     fn the_way_into_a_room_is_that_of_somebody_who_came_from_hers() {
         let mut world = World::new(vec![0; 4], &[], 1000);
         let steps_there = Some((Move::down(3), 3));
-        for (id, x, before, pushed) in [(1, 16, [0, 0], None), (2, 17, [0, 0], None), (3, 18, [2, 0], None), (4, 19, [0, 0], steps_there)] {
-            find(&mut world, id, Id(0), Place::Scroll { room: [1, 0], cell: [x, 3], pushed }, vec![0; 4]);
+        // In the first and the last cell of the room, and of two others in between
+        for (id, cell, before, pushed) in [(1, [16, -30], [0, -2], None), (2, [31, -16], [0, -2], None), (3, [18, -20], [2, -2], None), (4, [19, -20], [0, -2], steps_there)] {
+            find(&mut world, id, Id(0), Place::Scroll { room: [1, -2], cell, pushed }, vec![0; 4]);
             let last = world.archive.newest();
             let save = world.archive.all_mut().find(|(its, _)| *its == last).unwrap().1;
-            (save.before, save.came_in) = (Some(before), Some(Entrance { by: last, position: [x, 0], state: Packed::default() }));
+            (save.before, save.came_in) = (Some(before), Some(Entrance { by: last, position: cell, state: Packed::default() }));
         }
         let mut dice = Dice::new(&[1]);
         let mut ways = |room, from| (0..99).filter_map(|_| world.way_into(room, from, &mut dice)).map(|(entrance, cell)| (entrance.position, cell)).collect::<BTreeSet<_>>();
-        assert_eq!(ways([1, 0], [0, 0]), BTreeSet::from([([16, 0], [16, 3]), ([17, 0], [17, 3])]));
-        assert!(ways([1, 0], [1, 1]).is_empty() && ways([0, -1], [0, 0]).is_empty());
+        assert_eq!(ways([1, -2], [0, -2]), [[16, -30], [31, -16]].map(|cell| (cell, cell)).into());
+        assert!(ways([1, -2], [1, 1]).is_empty() && ways([0, -1], [0, -2]).is_empty());
     }
 
     #[test]

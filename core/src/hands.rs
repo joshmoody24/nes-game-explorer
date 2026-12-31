@@ -91,6 +91,12 @@ impl Hands {
     }
 }
 
+/// From here to there by this point, unless she is nearer already
+pub fn way_by(by: Point, here: Point, there: Point) -> Vec<Point> {
+    let to_go = |from: Point| (0..2).map(|k| (there[k] - from[k]).pow(2)).sum::<i64>();
+    if to_go(here) <= to_go(by) { vec![there] } else { vec![by, there] }
+}
+
 /// Hands at work in one try: along the way she was given, if any, and then to one random point near her after the other.
 pub struct Roaming<'a> {
     hands: &'a Hands,
@@ -166,6 +172,24 @@ mod tests {
                 roaming.press(at, moves, &mut dice)
             }, 500);
             assert!(ahead.is_empty() && left);
+        }
+    }
+
+    #[test]
+    fn who_is_nearer_already_goes_straight_on() {
+        let goes_by = |here| way_by([10, -20], here, [30, -40]) == [[10, -20], [30, -40]];
+        assert_eq!([[9, -20], [10, -19], [10, -20], [11, -20], [31, -65], [31, -10]].map(goes_by), [true, true, false, false, false, true]);
+        assert_eq!(way_by([10, -20], [11, -20], [30, -40]), [[30, -40]]);
+    }
+
+    #[test]
+    fn her_random_points_lie_on_all_sides_of_her_and_no_further_than_a_screen() {
+        let hands = learned(|| (vec![1; 50], vec![Some([1, 0]); 50])).unwrap();
+        let (mut dice, here) = (Dice::new(&[1]), [1000, -500]);
+        let points: Vec<Point> = std::iter::repeat_with(|| { let mut roaming = Roaming::new(&hands, &[]); roaming.press(here, &[], &mut dice); roaming.to }).take(2000).collect();
+        for k in 0..2 {
+            let (least, most) = (points.iter().map(|to| to[k]).min().unwrap(), points.iter().map(|to| to[k]).max().unwrap());
+            assert!((here[k] - SCREEN[k]..here[k] - SCREEN[k] + 9).contains(&least) && (here[k] + SCREEN[k] - 8..=here[k] + SCREEN[k]).contains(&most), "{least} to {most}");
         }
     }
 

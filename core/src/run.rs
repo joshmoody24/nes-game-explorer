@@ -20,14 +20,14 @@ use crate::dice::Dice;
 use crate::dreams::{self, Asked, Origin};
 use crate::drift;
 use crate::goals::{self, Aim};
-use crate::hands::{Hands, Lesson};
+use crate::hands::{way_by, Hands, Lesson};
 use crate::keep::shared;
 use crate::file::{self, Began, Stored};
 use crate::game::{enter, CELL, SETTLE_STEPS};
 use crate::lines::Id;
 use crate::listening::{listens, settled, WaitsEnd, PROBE_FRAMES};
 use crate::packed::{Packed, Packer};
-use crate::place::{sprite_look, Place, Point, SCREEN};
+use crate::place::{middle, sprite_look, Place, Point, SCREEN};
 use crate::play::{explore, Find, Learned, Segment, Start, Tried, FRAMES_PER_STEP};
 use crate::player::Whereabouts;
 use crate::pool::{Game, Player, Pool};
@@ -259,13 +259,11 @@ impl Round {
     /// To the next room as somebody came there, who stands in that cell now: first to where the try began that led in, unless she is nearer already. Where nobody
     /// did, to the room's middle.
     fn way(&self, player: &mut Player, her: &Save, next: Point, known: Option<(Entrance, Point)>) -> Result<Vec<Point>> {
-        let middle = |at: Point, size: Point| [0, 1].map(|k| at[k] * size[k] + size[k] / 2);
         let (Some((entrance, cell)), Place::Scroll { cell: hers, .. }) = (known, her.place) else { return Ok(vec![middle(next, SCREEN)]) };
         let state = player.packer.unpack(&entrance.state)?;
         let began = self.whereabouts.stands(entrance.position, player.console.scroll(&state), &player.console.whole_memory(&state));
         let [here, there] = [hers, cell].map(|cell| middle(cell, [CELL; 2]));
-        let to_go = |from: Point| (0..2).map(|k| (there[k] - from[k]).pow(2)).sum::<i64>();
-        Ok(if to_go(here) <= to_go(began) { vec![there] } else { vec![began, there] })
+        Ok(way_by(began, here, there))
     }
 
     fn play(&self, player: &mut Player) -> Result<()> {
