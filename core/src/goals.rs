@@ -497,7 +497,7 @@ mod tests {
         let mut world = world(&[[0; 3]]);
         dream(&mut world, &[Thing { byte: 2, bits: 255, least: 9 }], 3);
         assert_eq!(going(&world.for_who_goes()).len(), 1);
-        [1, 2].iter().for_each(|&made| world.evidence.add(2, &[], vec![(START, 9), (STATUES, 4)], made));
+        [1, 2].iter().for_each(|&made| world.evidence.add(2, &[], vec![(START, Some(9)), (STATUES, Some(4)), (BEHIND, Some(5))], made));
         assert_eq!((ends(&world).count(), going(&world.for_who_goes()).len()), (0, 0));
         dream(&mut world, &[HIS], 3);
         assert_eq!(sure_ends(&world).count(), 1);

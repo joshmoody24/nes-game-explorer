@@ -19,10 +19,10 @@ use sha2::{Digest, Sha256};
 
 use crate::console::{Console, Interpreted, A, B, DOWN, LEFT, RIGHT, SELECT, UP};
 use crate::dice::Dice;
+use crate::play::FRAMES_PER_STEP;
 
 const LIVES: usize = 80; // of a game nobody played here yet
 const FRAMES_A_LIFE: u32 = 2_500;
-const FRAMES_A_STEP: u32 = 4;
 const COMPILERS: usize = 4; // at once: 180 MB each, and runs are held to a memory cap
 const FLAGS: [&str; 13] = ["-O2", "-DNDEBUG", "-fPIC", "-shared", "-w", "-fno-access-control", "-fno-exceptions", "-fno-rtti", "-fcf-protection=none",
     "-fno-tree-pre", "-fno-gcse", // these two took half the compiler's time and made nothing faster
@@ -229,6 +229,7 @@ fn program(rom: &Path) -> Result<Vec<u8>> {
 
 /// What random play from there went through.
 fn first_seen(core: &Path, rom: &Path, first: &[u8]) -> Result<Seen> {
+    program(rom)?; // refuses what the core can't count
     let mut console = Console::open(core, rom, None)?;
     let mut dice = Dice::new(&[0]);
     let button = || [(0, 0), (UP, A), (DOWN, B), (LEFT, SELECT), (RIGHT, A | B)];
@@ -236,11 +237,11 @@ fn first_seen(core: &Path, rom: &Path, first: &[u8]) -> Result<Seen> {
     let began = Instant::now();
     for _ in 0..LIVES {
         console.load(first)?;
-        for _ in 0..FRAMES_A_LIFE / FRAMES_A_STEP {
+        for _ in 0..FRAMES_A_LIFE / FRAMES_PER_STEP {
             if dice.chance(0.1) {
                 pressed = button()[dice.below(5) as usize].0 | button()[dice.below(5) as usize].1;
             }
-            console.hold(pressed, FRAMES_A_STEP);
+            console.hold(pressed, FRAMES_PER_STEP);
         }
     }
     let seconds = began.elapsed().as_secs_f64();
@@ -314,8 +315,8 @@ mod tests {
                 if dice.chance(0.1) {
                     pressed = dice.below(1 << 9) as u16 & !(1 << 1);
                 }
-                plain.hold(pressed, FRAMES_A_STEP);
-                fast.hold(pressed, FRAMES_A_STEP);
+                plain.hold(pressed, FRAMES_PER_STEP);
+                fast.hold(pressed, FRAMES_PER_STEP);
                 let state = plain.now().unwrap();
                 assert!(state == fast.now().unwrap(), "{} plays apart at step {step}", rom.display());
                 if step == 5000 {
@@ -403,6 +404,21 @@ mod tests {
         assert!(growth.after(Vec::new()).is_err());
         assert_eq!(files(home.path()), 0);
         assert!(Shelf::of(home.path(), &core, &rom).unwrap().seen().is_none());
+    }
+
+    #[test]
+    fn a_program_larger_than_the_core_counts_is_refused_in_words() {
+        let ([core, rom], home) = (tiny(), tempfile::tempdir_in("/dev/shm").unwrap());
+        let mut game = std::fs::read(rom).unwrap();
+        let program = 16..16 + usize::from(game[4]) * 0x4000;
+        let large = game[program.clone()].repeat(2 * MOST_PROGRAM / program.len());
+        game[4] = (large.len() / 0x4000) as u8;
+        game.splice(program, large);
+        let rom = home.path().join("large.nes");
+        std::fs::write(&rom, game).unwrap();
+        let start = Console::open(&core, &rom, None).unwrap().now().unwrap();
+        let refused = made_in(home.path(), &core, &rom, &start).unwrap_err();
+        assert!(format!("{refused:#}").contains("a program of 2097152 bytes"), "{refused:#}");
     }
 
     #[test]

@@ -16069,7 +16069,7 @@ In 8 of 10 hungry little games the game's own room number (byte 770) was proven 
 Marks: metroid-work/where-she-is/MARKS.md, written before each reading. "Main before" is ba4f0827 with other dice.
 
 - **The first form played well and was wrong.** It kept off the map too, but a true supply taken for "where" once would never have been asked about again, and who-goes still saw the false rooms, for its copy of the world held no evidence. The review and its mend found both; the games didn't.
-- **Weak:** a true supply that is steady in every shared room twice running is taken for "where" until the saves have doubled again. None was at the end of 20 hungry games (dice 70-89) and 6 of Metroid; in the 12 little games the rule changed no move.
+- **Weak:** a true supply that is steady in most shared rooms twice running (every one until the afternoon of Dec 30) is taken for "where" until the saves have doubled again. None was at the end of 20 hungry games (dice 70-89) and 6 of Metroid; in the 12 little games the rule changed no move.
 - **Weak:** if at one asking hardly any room has two savers, a byte that says where she is becomes a supply again for two askings more.
 - **Not mended:** byte 12 is on the list in 3 of 10 hungry games (main 1 of 9); in Metroid none to three such junk bytes, as before.
 - The hungry game itself is still not won within 150M frames: that is another fault.
@@ -16094,13 +16094,32 @@ By reading; nothing played.
 5. **Before a new game from switching on:** nothing planned tests the policy between small games and the last hall. Acting: two to four games from switching on beside main, to the first boss.
 
 ## Code review (Dec 30, 13:25; main 216b9849, what changed since 02:38)
-Two bugs and one hidden coupling shown by throwaway tests; being mended (branch review-30b).
+Two bugs and one hidden coupling shown by throwaway tests. What became of each is below.
 - **One room with a tie makes a byte that says where she is a supply again** until the saves have doubled (supplies.rs), and the goals off the map with it. Landed this morning; the ten hungry games have too few rooms to show it.
 - **A game that switches the picture off for its last lines can't be begun,** or keeps no save in such rooms: whether a picture is shown is read once, at the frame's end (console.rs). Landed this morning; Metroid and tiny don't do it.
 - **A new field with a default is safe in the run's file, not in the diary,** which is read by position; no test says so. Nothing is broken today.
 - A ROM over 1 MB of program panics before its clear message (read, not run). Rare.
 - Still open from 02:38: the first who holds a boss's defeat takes over the losers' tries and old ground at that place.
 - Looked for and not found: races between threads, memory that grows without bound, a stop that changes a one-thread run.
+
+**What became of them** (15:43 to 16:40; tag: marks first, one missed and played anew; branch review-30b; ~/metroid-work/review-30b), each by a test that failed before:
+- **A room where savers disagree no longer makes a supply of a byte that says where she is.** Rooms keep the number most had there last, and most shared rooms, no longer all, must have the same as before.
+- **A picture counts as shown if any line of the frame showed one.** The scroll is then that of the last line drawn: a game that switches off early mostly does so to write its next picture, and that leaves another address in the scroll's registers. The core keeps it in three bytes of its state that were always 0, for such frames only.
+- A test holds the sum of a diary with one entry of each kind. A program over 1 MB is refused in words. Four frames a step stand in one place.
+- **The first tries at both bugs were wrong, and the tests passed.** With three or four shared rooms one tie still undid the first, and a game going dark early began with a false scroll (both found by the reviewer). The second try lost energy from the list for a while in 1 of 10 hungry games, which its mark forbade: a tied room was left out of the count, so one or two rooms could decide. Now it counts as one that isn't the same.
+
+| | games | mark | read |
+|---|---|---|---|
+| hungry game, 150M frames, new dice | 10 | energy and shots listed and never off again; the room's number on no list; the ending a goal | 10, 10, 10 |
+| the old hungry map, 20M | 6 | the ending a goal | 6 |
+| Metroid, tiny, Mario beside main, one thread | 3 | the same diary | 3 |
+
+- Counted: tools' status lines and "no longer worth holding" lines of jobs 8930-8935; diary sums of 8937.
+- **Those ten games never asked about the room's number at all,** so they don't show the mend at work. A program made to ask about it does (4 more hungry games, 22M frames): "says where she is" at 8 of 8 second and third askings, energy and shots at 0 of 16.
+- **Who first holds a boss's defeat stays as it was.** Written and tested (b86d0720, on the branch only), but it can't be judged in the little game: all 5 pairs played were the same game to the last save, for what is won there is already on the list as an item. It needs long games in which a dream wins what isn't.
+- Asking "is a picture shown" before the costly question in lend.rs would save one question and plays another game (frames counted differently); left out for good.
+- **Weak:** no game we have goes dark for its last lines; that mend is shown by a 28-byte program only.
+- **Weak, seen by the reviewer in made-up cases, not in games:** a room seen for the first time and tied counts as changed, so many of them at once make the room's number a supply until the next asking; and an amount whose old numbers come back exactly after a tie is taken for "where she is" as long.
 
 ## Added up over the whole game, the dreams' ways tell what matters: energy, items and missiles on top, 709 of 779 things held never needed (Dec 30, 13:34; tag: first look; ~/metroid-work/which-numbers)
 Josh asked why by the end of a game there is no clue which numbers are valuable. There is: it was only never added up. Each room reached in a dream has its ways, the fewest lent things that were enough. Over the big game's 1,365 ways in 295 rooms: energy is part of one in 281 rooms, the byte of items in 199 down to 10 (seven of its eight bits, among the first 16), missiles in 131 (fourth). 709 of the 779 things the hoard lists were part of none. A second file of the same line says the same.
