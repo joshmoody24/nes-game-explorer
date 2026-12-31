@@ -188,7 +188,7 @@ impl LastStep {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct InDreams {
     pub tries: u64,
-    /// In play they tried there with as much as a dream took. Then more than the most that anybody had there tells nothing new: the way there uses it up, so whoever sets out with more
+    /// In play somebody tried there with all that some dream took. Then more than the most that anybody had there tells nothing new: the way there uses it up, so whoever sets out with more
     /// arrives with no more than they had.
     pub was_tried: bool,
 }
@@ -350,6 +350,17 @@ impl Roads {
     pub fn tries_to(&self, last: &LastSteps, held: &Holding) -> FxHashMap<u32, u64> {
         let things: BTreeSet<_> = self.holdings.iter().chain([held]).flat_map(|held| held.things()).collect();
         Ways::new(&self.as_if_asked_for(things.clone()), things, &Passages::new()).find(last, held).iter().map(|(&room, step)| (room, step.price(1))).collect()
+    }
+
+    /// Whether anybody ever came from there to the other
+    pub fn is_walked(&self, from: u32, to: u32) -> bool {
+        self.rooms.get(&from).is_some_and(|exits| exits.came.contains_key(&To::Room(to)))
+    }
+
+    /// Whether anybody who tried anything there had all this, of what tries are noted by
+    pub fn was_tried_with(&self, room: u32, all: &Holding) -> bool {
+        let noted = all.only(&self.things);
+        self.rooms.get(&room).is_some_and(|exits| exits.tries.0.keys().any(|&its| noted.is_within(&self.holdings[its])))
     }
 
     /// The most of each thing that anybody had who tried anything there
