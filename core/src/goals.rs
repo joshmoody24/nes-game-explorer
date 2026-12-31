@@ -151,22 +151,15 @@ impl Dreamt {
 
 pub type Ends = BTreeMap<Point, Dreamt>;
 
-/// Every room that dreams came to by a way that somebody could go, or where somebody stood.
+/// Every room that dreams came to.
 fn ends_of(world: &World) -> Ends {
     let mut ends = Ends::new();
-    for (from, end) in world.dreams.iter().flat_map(|dream| world.came(dream).map(|end| (dream.room, end))).filter(|(from, end)| world.rooms.contains_key(&end.room) || can_follow(world, *from, &end.took)) {
+    for (from, end) in world.dreams.iter().flat_map(|dream| world.came(dream).map(|end| (dream.room, end))) {
         let dreamt = ends.entry(end.room).or_default();
         dreamt.from.insert(from);
         dreamt.took.push(end.took.clone());
     }
     ends
-}
-
-/// What nobody ever held, the dream won on its way by moving a number on. If no number there is known to win any of what it took, that was luck. Any, though somebody holds
-/// that already: a true win leaves this and that beside what is known of it, and to lose a real goal is worse than to keep a false one.
-fn can_follow(world: &World, from: Point, took: &[Thing]) -> bool {
-    let was_held = |thing: &Thing| world.tally.was_held((thing.byte, thing.bits));
-    took.iter().all(was_held) || world.pushed.iter().any(|one| one.room == from && one.wins().any(|won| took.contains(&won)))
 }
 
 fn ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
@@ -189,10 +182,19 @@ pub fn last_reached(world: &World, where_numbers_win: impl IntoIterator<Item = P
     dreamt.chain(where_numbers_win).filter_map(|room| Some((*world.rooms.get(&room)?, room))).max().map(|(_, room)| room)
 }
 
-/// The rooms that something is wished for in: those of which dreams surely showed what coming there takes, and nobody stood there. While there is none, the last that somebody
+/// Whether somebody could go as any of the dreams that came there did. What nobody ever held, a dream won on its way by moving a number on: if no number there is known to win
+/// any of what it took, that was luck. Any, though somebody holds that already, for a true win leaves this and that beside what is known of it.
+fn can_be_reached(world: &World, end: Point) -> bool {
+    let was_held = |thing: &Thing| world.tally.was_held((thing.byte, thing.bits));
+    let wins_there = |room, took: &[Thing]| world.pushed.iter().any(|one| one.room == room && one.wins().any(|won| took.contains(&won)));
+    world.dreams.iter().filter_map(|dream| Some((dream.room, &world.came_to(end, dream)?.took))).any(|(from, took)| took.iter().all(was_held) || wins_there(from, took))
+}
+
+/// The rooms that something is wished for in: those of which dreams surely showed what coming there takes, and nobody stood there, though somebody could. While there is none, the last that somebody
 /// reached: what is behind that, nobody knows yet, and whoever comes there fuller may do what she couldn't.
 pub fn rooms_wanted(world: &World) -> Ends {
     let (reached, open): (Ends, Ends) = ends_of(world).into_iter().filter(|(_, dreamt)| dreamt.is_sure()).partition(|(room, _)| world.rooms.contains_key(room));
+    let open: Ends = open.into_iter().filter(|(room, _)| can_be_reached(world, *room)).collect();
     if !open.is_empty() {
         return open;
     }
@@ -213,13 +215,9 @@ fn wanted(world: &World, room: Point) -> Vec<Goal> {
     if open.is_empty() { vec![Goal::Stand(room)] } else { open }
 }
 
-/// Where to dream soon: from there dreams came where nobody stood, but too few to be sure. Those that nobody can follow count too, for more of them would tell nothing new.
+/// Where to dream soon: from there dreams came to an end that isn't sure yet.
 pub fn unsure(world: &World) -> BTreeSet<Point> {
-    let mut from: BTreeMap<Point, Vec<Point>> = BTreeMap::new();
-    for dream in &world.dreams {
-        world.came(dream).filter(|end| !world.rooms.contains_key(&end.room)).for_each(|end| from.entry(end.room).or_default().push(dream.room));
-    }
-    from.into_values().filter(|from| from.len() < NO_LUCK).flatten().collect()
+    unsure_ends(world).flat_map(|(_, dreamt)| dreamt.from).collect()
 }
 
 /// Each end as the run tells of it. lost: of the sure ones, how many knew no way when that was last found.
@@ -556,27 +554,19 @@ mod tests {
     #[test]
     fn a_room_dreamt_of_is_no_goal_while_nobody_can_win_what_the_dreams_won_on_the_way() {
         let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 0)]);
-        let goals = |world: &World| ends_wanted(world).map(|(end, dreamt)| (end, dreamt.took.len())).collect::<Vec<_>>();
-        assert_eq!(goals(&world), [(BEHIND, 3)], "nobody has won it, but the number is known to win it");
+        let goals = |world: &World| ends_wanted(world).map(|(end, _)| end).collect::<Vec<_>>();
+        assert_eq!(goals(&world), [BEHIND], "nobody has won it, but the number is known to win it");
         let won = world.pushed.pop().unwrap();
-        assert_eq!((goals(&world), unsure(&world).len()), (vec![], 0), "that was luck");
-        dream(&mut world, &[HIS], 3);
-        assert_eq!(goals(&world), [(BEHIND, 3)], "another way there");
-        world.dreams.truncate(1);
-        assert_eq!(unsure(&world), [STATUES].into(), "whether it was luck, only more dreams there tell");
-        dream(&mut world, &[Thing { byte: 3, bits: 4, least: 4 }], 2);
-        world.pushed.push(won);
-        assert_eq!(goals(&world), [(BEHIND, 3)], "it came to be known again");
-        world.pushed.last_mut().unwrap().leaves = vec![(0, 1, 1)];
-        world.dreams.iter_mut().for_each(|dream| dream.ends[0].took.push(HIS));
-        assert_eq!(goals(&world), [(BEHIND, 3)], "a win may leave more than is known of it");
+        assert_eq!(goals(&world), [], "that was luck");
+        world.dreams[0].ends[0].took = vec![HIS];
+        assert_eq!(goals(&world), [BEHIND], "one shows a way, whatever the others took");
+        world.dreams.iter_mut().for_each(|dream| dream.ends[0].took = vec![HIS, Thing { byte: 3, bits: 4, least: 4 }]);
+        assert_eq!(goals(&world), [], "what a number in another room wins doesn't help here");
+        world.pushed.push(Pushed { leaves: vec![(0, 1, 1)], ..won });
+        assert_eq!(goals(&world), [BEHIND], "the number came to be known again, and a win may leave more than is known of it");
         world.pushed.pop();
-        assert_eq!(goals(&world), [], "but not what a number in another room wins");
-        world.rooms.insert(BEHIND, 4);
-        assert_eq!(last_reached(&world, []), Some(BEHIND), "somebody came there, however the dreams did");
-        world.rooms.remove(&BEHIND);
         world.tally.see(&[0, 0, 0, 4, 0, 0, 0, 0, 0, 0]);
-        assert_eq!(goals(&world), [(BEHIND, 3)], "somebody held it");
+        assert_eq!(goals(&world), [BEHIND], "somebody held it");
     }
 
     #[test]
