@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Do two commits play the same? Each plays the same game with one thread and one seed, and their run files and diaries have to be equal, byte for byte. If they
+# aren't: the first try or dream that differs. Beside it the speed of both, which play at the same time.
+# Usage: tools/same-play <old> <new>                          tiny's hungry game in three legs, each from the file that <old> ended the last one with
+#        tools/same-play <old> <new> <rom> <run> <frames>     from a copy of a stored run to so many frames of it in all
+# Read what it says of goals: where no tries went toward them, it says nothing about goals.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ $# = 2 ] || [ $# = 5 ] || { sed -n 2,7p "$0"; exit 2; }
+LEGS="10 30 60" # millions of frames
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+program_of() { # commit
+  mkdir "$work/$1"
+  git archive "$1" | tar -x -C "$work/$1"
+  "$work/$1/tools/built"
+}
+declare -A program=([old]="$(program_of "$(git rev-parse "$1^{commit}")")" [new]="$(program_of "$(git rev-parse "$2^{commit}")")")
+
+plays() { # side, rom, frames
+  tools/dev "${program[$1]}" play "$2" "$work/$1.run" --threads 1 --seed 1 --frames "$3" > "$work/$1.log" 2>&1 || { tail -n 3 "$work/$1.log" >&2; exit 1; }
+}
+
+differs=0
+compare() { # rom, frames; both runs are where they begin
+  plays old "$1" "$2" & local old=$!
+  plays new "$1" "$2"
+  wait "$old"
+  if cmp -s "$work/old.run" "$work/new.run" && cmp -s "$work/old.run.diary" "$work/new.run.diary"; then
+    echo "to $2 frames: SAME"
+  else
+    differs=1
+    echo "to $2 frames: DIFFERENT"
+    for side in old new; do tools/dev "${program[$side]}" diary "$work/$side.run" > "$work/$side.told"; done
+    cmp "$work/old.told" "$work/new.told" || diff "$work/old.told" "$work/new.told" | grep '^[<>]' | awk '!seen[substr($0, 1, 1)]++' | cut -c 1-500 || true
+  fi
+  for side in old new; do
+    echo "  $side: $(tr '\r' '\n' < "$work/$side.log" | grep ' frames (' | tail -n 1 | grep -oP '[\d.]+K a processor second|\d+ tries(?=,)|\d+ toward goals|goals \[.*?\]|[\d.]+ s spent on who goes' | paste -sd ';')"
+  done
+}
+
+if [ $# = 5 ]; then
+  for side in old new; do cp "$4" "$work/$side.run"; chmod u+w "$work/$side.run"; done
+  compare "$3" "$5"
+else
+  rom=$(tools/dev printenv TINY_HUNGRY_ROM)
+  for leg in $LEGS; do
+    compare "$rom" "${leg}000000"
+    cp "$work/old.run" "$work/new.run"
+    cp "$work/old.run.diary" "$work/new.run.diary"
+  done
+fi
+exit "$differs"
