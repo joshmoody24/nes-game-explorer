@@ -47,6 +47,9 @@ pub struct World {
     pub tries_for_goals: u64,
     pub made: u64,
     pub beaten: Option<Id>,
+    /// The sum of each program that played it, with the run's frames when it began to. Runs from before Dec 31, 2026 don't say who began them
+    #[serde(default)]
+    pub programs: Vec<(u64, String)>,
     learned_at: u64,
 }
 
@@ -68,6 +71,7 @@ impl World {
             tries_for_goals: 0,
             made: 0,
             beaten: None,
+            programs: Vec::new(),
             learned_at: 0,
         }
     }

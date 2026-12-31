@@ -26,6 +26,7 @@ use crate::file::{self, Began, Stored};
 use crate::game::{enter, CELL, SETTLE_STEPS};
 use crate::lines::Id;
 use crate::listening::{listens, settled, WaitsEnd, PROBE_FRAMES};
+use crate::memory::Memory;
 use crate::packed::{Packed, Packer};
 use crate::place::{middle, sprite_look, Place, Point, SCREEN};
 use crate::play::{explore, Find, Learned, Segment, Start, Tried, FRAMES_PER_STEP};
@@ -48,8 +49,8 @@ pub struct Limits {
     pub time: Duration,
     pub threads: usize,
     pub seed: i64,
-    /// Live saves at most from now on, no fewer than it could hold; None: as many as before
-    pub saves: Option<usize>,
+    /// Live saves at most, also where memory would hold more
+    pub saves: usize,
     /// Between two writings of the file: a kill loses as many at most, and those of the round it falls in
     pub chunk: u64,
 }
@@ -110,17 +111,17 @@ pub fn digest(file: &Path) -> Result<String> {
     Ok(digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-/// Writes a new run's file, with the save where play begins. budget: live saves at most, until it is given more (Limits::saves).
-pub fn begin(path: &Path, whereabouts: Whereabouts, budget: usize, game: &Game) -> Result<()> {
-    begin_at(path, whereabouts, budget, game, enter(&mut game.console()?)?)
+/// Writes a new run's file, with the save where play begins.
+pub fn begin(path: &Path, whereabouts: Whereabouts, game: &Game) -> Result<()> {
+    begin_at(path, whereabouts, game, enter(&mut game.console()?)?)
 }
 
 /// As if play began at first. A game whose saves don't lead back to it is refused.
-pub fn begin_at(path: &Path, whereabouts: Whereabouts, budget: usize, game: &Game, first: Vec<u8>) -> Result<()> {
+pub fn begin_at(path: &Path, whereabouts: Whereabouts, game: &Game, first: Vec<u8>) -> Result<()> {
     drift::refuse(game, &first)?;
     let mut console = game.console()?;
     let (memory, scroll) = (console.whole_memory(&first), console.scroll(&first));
-    let mut world = World::new(memory.clone(), &clocks(&mut console, &first)?, budget);
+    let mut world = World::new(memory.clone(), &clocks(&mut console, &first)?, usize::MAX);
     let find = Find { held: Vec::new(), length: 0, position: scroll, before: None, look: sprite_look(&memory), state: Packer::new(&first)?.pack(&first)? };
     world.begin(Save::new(Id(0), whereabouts.place(scroll, scroll, &memory, &world.pushed), find), &memory);
     file::begin(path, &Began { rom: digest(&game.rom)?, whereabouts, first }, &world)
@@ -193,13 +194,12 @@ impl Run {
         let [[random_tries, random_saves], [tries_by_hands, saves_by_hands]] = self.free;
         let [[random_on, random_came], [on_by_hands, came_by_hands]] = self.on;
         format!(
-            "{:.0} s, {:.2}M frames ({}), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live saves (room for {}, {} gone for want of it), {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, won {:?}, goals {goals:?}, {} of {} turns toward them since it went on, by {}, {random_tries} free tries at random made {random_saves} saves and {tries_by_hands} by hands {saves_by_hands}, {random_came} of {random_on} at random came to the next room on their way and {came_by_hands} of {on_by_hands} by hands, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
+            "{:.0} s, {:.2}M frames ({}), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live saves ({} gone for want of room), {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, won {:?}, goals {goals:?}, {} of {} turns toward them since it went on, by {}, {random_tries} free tries at random made {random_saves} saves and {tries_by_hands} by hands {saves_by_hands}, {random_came} of {random_on} at random came to the next room on their way and {came_by_hands} of {on_by_hands} by hands, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
             self.began.clock.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             Moment::now(*frames).speed_since(&self.began, self.threads),
             *dreamt as f64 / 1e6,
             archive.len(),
-            archive.budget,
             archive.crowded_out,
             archive.places(),
             archive.played.len(),
@@ -355,13 +355,19 @@ fn is_done(run: &Run, limits: &Limits) -> bool {
 /// Plays the run in path until it is beaten or past its limits, from where its file was last written.
 pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let resumed = Instant::now();
+    let mut memory = Memory::new()?;
     let (mut file, mut stored) = file::Held::open(path)?;
-    if let Some(saves) = limits.saves {
-        stored.world.archive.give_room(saves)?;
-    }
+    stored.world.archive.budget = limits.saves;
     ensure!(stored.began.rom == digest(&game.rom)?, "{} is a run of another ROM", path.display());
+    let program = format!("{} {}", digest(Path::new("/proc/self/exe"))?, digest(&game.core)?);
+    let programs = &mut stored.world.programs;
+    programs.retain(|(since, _)| *since < stored.world.frames); // the others opened it and played nothing
+    if programs.last().is_none_or(|(_, last)| *last != program) {
+        programs.push((stored.world.frames, program));
+    }
     let whereabouts = stored.began.whereabouts;
     let pool = Pool::new(game, limits.threads, &stored.began.first)?;
+    // TODO by Jan 14, 2027: a file from a machine with more memory can be too big for this one, and nobody has to go before all are played again.
     let (world, gone) = stored.played(&pool)?;
     tell(stdout(), &format!("{} live saves played again in {:.1} s, {} came out different and went", world.archive.len() + gone.len(), resumed.elapsed().as_secs_f64(), gone.len()));
     let at_first = world.frames;
@@ -374,6 +380,10 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let mut written = at_first;
     let mut translated = game.pieces.as_ref().map(|file| Growth::of(&game.core, &game.rom, file)).transpose()?;
     loop {
+        if memory.is_full()? {
+            let room = run.write().expect("a thread died").world.archive.shrink();
+            tell(stdout(), &format!("memory is full, {:.1} GB may be taken: room for {room} saves from now on", memory.allowed as f64 / 1e9));
+        }
         let round = {
             let run_now = run.read().expect("a thread died");
             run_now.choice.lock().expect("a thread died").new_round(&run_now.world);

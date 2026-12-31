@@ -16,7 +16,6 @@ use explorer_core::clip::{self, Way};
 use explorer_core::{player, pool, tell, translate, verdict};
 use serde_json::json;
 
-const SAVES: usize = 3_000_000; // some 8 GB with 12 threads
 const CHUNK: u64 = 800_000_000; // frames, some 20 minutes on 16 threads; each writing of a late run's file is tens of MB
 
 /// Explores a game it was told nothing about, from power-on to its ending.
@@ -41,9 +40,6 @@ enum Does {
         threads: usize,
         #[arg(long, default_value_t = 0)]
         seed: i64,
-        /// Live saves at most [default for a new run: 3000000]. A run that goes on can be given more, for good
-        #[arg(long)]
-        saves: Option<usize>,
         /// Writes the file every so many frames, and at the end: a kill loses no more
         #[arg(long, default_value_t = CHUNK)]
         chunk: u64,
@@ -149,23 +145,23 @@ struct Stored {
 
 fn main() -> Result<()> {
     match Command::parse().does {
-        Does::Play { stored: Stored { known, run }, frames, minutes, threads, seed, saves, chunk } => {
+        Does::Play { stored: Stored { known, run }, frames, minutes, threads, seed, chunk } => {
             let first = known.first()?;
             let made = known.made(&first)?;
             if !run.exists() {
                 let whereabouts = player::find(&mut made.console()?, &first, &mut Dice::new(&[0]))?;
-                run::begin_at(&run, whereabouts, saves.unwrap_or(SAVES), &made, first)?;
+                run::begin_at(&run, whereabouts, &made, first)?;
             }
-            let limits = Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed, saves, chunk };
-            let (beaten, frames) = { let world = run::go_on(&run, &made, &limits)?; (world.beaten, world.frames) };
+            let limits = Limits { frames, time: Duration::from_secs_f64(minutes * 60.0), threads, seed, saves: usize::MAX, chunk };
+            let (beaten, frames, programs) = { let world = run::go_on(&run, &made, &limits)?; (world.beaten, world.frames, show::programs(&world)) };
             if let Some(save) = beaten {
-                tell(stdout(), &format!("beaten by save {} at {:.2}M frames", save.0, frames as f64 / 1e6));
+                tell(stdout(), &format!("beaten by save {} at {:.2}M frames, {programs}", save.0, frames as f64 / 1e6));
                 let way = Way::to(save, &file::Stored::read(&run)?, &made)?;
                 let [video, buttons] = ["mp4", "buttons"].map(|what| file::beside(&run, what));
                 if way.write(&buttons)? {
                     tell(stdout(), &format!("what was pressed: {}", buttons.display()));
                 }
-                clip::film(&way, &known.plain(), f64::INFINITY, &video).context("no film of it")?;
+                clip::film(&way, &made, f64::INFINITY, &video).context("no film of it")?;
                 tell(stdout(), &format!("the film of it: {}", video.display()));
             }
         }
@@ -178,7 +174,7 @@ fn main() -> Result<()> {
             if run.extension().is_some_and(|kind| kind == "buttons") {
                 return clip::film(&Way::read(&run)?, &known.plain(), last, &to);
             }
-            let game = known.played()?;
+            let game = known.plain();
             let way = {
                 let mut stored = file::Stored::read(&run)?;
                 diary::recall(&run, &mut stored.world.lines)?;

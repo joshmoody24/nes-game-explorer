@@ -81,7 +81,8 @@ pub fn film(way: &Way, game: &Game, seconds: f64, video: &Path) -> Result<()> {
     let until_the_end = way.held.iter().rev().scan(0, |frames, press| { *frames += press.1; Some(*frames) });
     let filmed = until_the_end.take_while(|&frames| f64::from(frames) <= seconds * FRAMES_A_SECOND).count();
     let (before, last) = way.held.split_at(way.held.len() - filmed);
-    let console = &mut game.console()?;
+    let plain = || Console::open(&game.core, &game.rom, None); // no code of ours in what the film proves
+    let console = &mut plain()?;
     if let Some(begin) = &way.begin {
         if before.is_empty() {
             crate::tell(std::io::stdout(), "nobody knows the buttons from switching on to where the film begins");
@@ -94,7 +95,7 @@ pub fn film(way: &Way, game: &Game, seconds: f64, video: &Path) -> Result<()> {
     let end = console.now()?;
     ensure!(way.ends_in.is_none_or(|sum| sum == packed::sum(&end)), "the buttons led somewhere else");
     if way.wins {
-        ensure!(game_ends(&mut game.console()?, &end)?, "the game doesn't end where these buttons lead");
+        ensure!(game_ends(&mut plain()?, &end)?, "the game doesn't end where these buttons lead");
         reel.take(console, AFTER_THE_END)?;
     }
     reel.join(video)
