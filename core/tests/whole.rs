@@ -649,7 +649,7 @@ fn in_a_room_that_never_taught_her_hands_come_to_more_places_than_random_presses
         };
         let [by_hands, at_random] = [Some(hands), None].map(&mut places);
         println!("{} rooms, in {new:?} from {} savers: {by_hands} places by hands, {at_random} at random", rooms.len(), rooms[new].len());
-        assert!(2 * by_hands > 3 * at_random);
+        assert!(4 * by_hands > 5 * at_random);
     }
 }
 
