@@ -262,7 +262,7 @@ fn what_differs(one: &World, other: &World) -> Vec<&'static str> {
 
 #[test]
 fn a_run_killed_anywhere_goes_on_as_if_it_never_was() {
-    let (path, begun) = new_run_with_an_end("killed");
+    let (path, begun) = new_run_with_an_end("killed", Vec::new());
     let at_first = std::fs::read(&path).unwrap();
     // The first write comes after dreams alone, so on till there is one after tries too: dreams between two took 2M frames once, and no number of frames is sure to hold both.
     let (limits, never_killed, files) = (4..=12).step_by(2).find_map(|millions| {
@@ -852,12 +852,12 @@ fn what_the_threads_were_given_is_free_once_all_have_told() {
 }
 
 /// A run that dreams have shown a room nobody can stand in, and its world.
-fn new_run_with_an_end(name: &str) -> (PathBuf, World) {
+fn new_run_with_an_end(name: &str, took: Vec<Thing>) -> (PathBuf, World) {
     let path = new_run(name);
     go_on(&path, &game(), &limits(1_000_000, 4)).unwrap();
     let (began, mut world) = read(&path, &game()).unwrap();
     let room = world.archive.saves().find_map(|(_, save)| save.place.room()).unwrap();
-    let dream = Dream { room, tries: Some(0), ends: vec![End { room: [1 << 40, 0], took: Vec::new(), at: 0, through: Vec::new() }], frames: 0, seed: 0, ..Dream::default() };
+    let dream = Dream { room, tries: Some(0), ends: vec![End { room: [1 << 40, 0], took, at: 0, through: Vec::new() }], frames: 0, seed: 0, ..Dream::default() };
     let dreams = vec![dream; 9];
     world.dreamt(dreams.clone());
     let mut diary = Diary::open(&path, world.frames).unwrap();
@@ -871,7 +871,7 @@ fn new_run_with_an_end(name: &str) -> (PathBuf, World) {
 /// Who goes is found on a thread of its own and is there only some time later: if a write threw it away, nobody would go in a run that writes after every round.
 #[test]
 fn goals_go_on_over_every_write_of_the_file() {
-    let (path, world) = new_run_with_an_end("goals-over-writes");
+    let (path, world) = new_run_with_an_end("goals-over-writes", Vec::new());
     // Dreams come first and took 2.07M frames once: of 3M nothing was left for tries
     let played = go_on(&path, &game(), &Limits { chunk: 1, ..limits(5_000_000, 4) }).unwrap();
     let (tries, for_goals) = (played.tries - world.tries, played.tries_for_goals - world.tries_for_goals);
@@ -995,7 +995,9 @@ fn a_saves_presses_from_the_start_give_its_state() {
 
 #[test]
 fn one_thread_and_one_seed_play_the_same_also_after_a_restart_with_presses_learned_before_and_after() {
-    let (path, limits) = (new_run("same"), limits(3_000_000, 1));
+    // So that a number of her first room leads on, and is listed.
+    let (path, _) = new_run_with_an_end("same", vec![Thing { byte: DEAD, bits: 1, least: 1 }]);
+    let limits = limits(4_000_000, 1);
     let (began, mut world) = read(&path, &game()).unwrap();
     let room = world.archive.saves().find_map(|(_, save)| save.place.room()).unwrap();
     let number = Pushed { room, number: Move::down(X), leaves: vec![(DEAD, 1, 1)], signs: Vec::new(), at: Some(0) };
@@ -1019,7 +1021,7 @@ fn one_thread_and_one_seed_play_the_same_also_after_a_restart_with_presses_learn
 
 #[test]
 fn as_many_tries_go_by_hands_as_at_random_and_come_to_the_next_room_on_their_way_oftener() {
-    let (path, _) = new_run_with_an_end("by-hands");
+    let (path, _) = new_run_with_an_end("by-hands", Vec::new());
     go_on(&path, &game(), &Limits { chunk: u64::MAX, ..limits(6_000_000, 4) }).unwrap();
     let mut told = diary::read(&path).unwrap().map(Result::unwrap).filter_map(|(_, entry)| if let Entry::Tried { aim, how, came, .. } = entry { Some((aim, how, came)) } else { None }).filter(|(_, how, _)| *how != How::Known);
     let _before_she_has_hands = told.find(|(_, how, _)| *how == How::Hands);
