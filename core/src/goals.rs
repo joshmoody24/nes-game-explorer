@@ -41,6 +41,10 @@ impl Goal {
         if let Goal::Hold { what, .. } = self { Some((what.byte, what.mask)) } else { None }
     }
 
+    pub fn least(&self) -> u8 {
+        if let Goal::Hold { least, .. } = self { *least } else { 1 }
+    }
+
     /// How much of it she still lacks.
     pub fn lacks(&self, hoard: &Hoard, save: &Save) -> u8 {
         match *self {
@@ -48,13 +52,6 @@ impl Goal {
             Goal::Hold { least, only_in: Some(room), .. } if save.place.room() != Some(room) => least,
             Goal::Hold { what, least, .. } => least.saturating_sub(hoard.much(&save.visit.held, &what)),
         }
-    }
-}
-
-#[cfg(test)]
-impl Goal {
-    pub fn least(&self) -> u8 {
-        if let Goal::Hold { least, .. } = self { *least } else { 1 }
     }
 }
 
@@ -321,6 +318,12 @@ pub fn rooms_wanted(world: &World) -> Ends {
     }
     let numbers = world.pushed.iter().filter(|one| one.at.is_some() && !one.leaves.is_empty()).map(|one| one.room);
     last_reached(world, numbers).map(|room| (room, reached.get(&room).cloned().unwrap_or_default())).into_iter().collect()
+}
+
+/// Where dreams look for a goal while there is none: of these rooms the last that somebody first came to. Not last_reached: into this one she may have walked before any dream told of it.
+pub fn front(world: &World, rooms: &[Point]) -> Option<Point> {
+    let has_goal = rooms_wanted(world).keys().any(|room| !world.rooms.contains_key(room));
+    rooms.iter().copied().filter(|_| !has_goal).max_by_key(|room| world.rooms.get(room))
 }
 
 /// As told by the hoard of today

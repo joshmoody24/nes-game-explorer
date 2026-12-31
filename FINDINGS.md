@@ -16596,6 +16596,20 @@ Since each way has what its own dreams took, finding who goes took over 6 times 
 - **It wasn't why the one look led fewer to goals** (jobs 9901, 9902): there play waited 2.2 s of 5 minutes for who goes before, and 2.3 s after. Half of all turns went to goals in both; the gap in frames is nearly all of the last minute. One pair can't say what it was.
 - **`tools/same-play` said "different" of any two commits** since a run's file names the programs that played it. It leaves that list out now.
 
+## While no goal is known, dreams go on in the last room reached (Dec 31, branch front-dreams)
+
+The natural game stood still from 15.4 to 17.2 billion frames, at [3,-3]. Since a room is dreamt in ever more seldom, that room had 7 askings in all this time, all in vain, and the next was 1.5 billion played frames off. Asked 1,000 times on a copy it shows the room behind in 65 (jobs 10125 to 10128): some 46 askings make a sure goal.
+
+- **Now** the last room somebody first came to, of those where somebody lives, is asked again and again while no room that nobody stood in is a sure goal: each time as often as it ever was, until its dreams took as many frames as the tries begun there. Then it goes on as play there does. All other rooms wait as before.
+- **"The last end reached", by which turns go, is another room here:** [4,-3], which dreams had told of. They came to [3,-3] on foot, no dream had told of it. 1,000 askings of [4,-3] showed the way on in 2.
+- **Once a round wouldn't do:** a round is 49M played frames there, so 46 askings would take over 2 billion.
+- **What it may cost (reckoned, not played):** as much as is played from that one room, there 60M of 1,800M frames, 3%. Before, a third of all went to dreams.
+- **Weak:**
+  - A new room found elsewhere takes the place of the one at the wall.
+  - Where the last room has a large share of play, dreams may take as much again: early in a game, and above all at a last boss, behind whom no new room may ever show.
+  - The askings of a room double from one list to the next, and neither the time nor the file is looked at within a list: with 1,000M frames played there one could take some 360M.
+  - A room asked so much more often than others names more numbers by luck. Whether what a number leaves belongs to a place goes by how often it was named there, not by the share of askings: to be watched, above all in a boss's room.
+
 ## A fight's supplies are goals like any other (Dec 31, branch supplies-as-needs)
 
 Status: built, nothing played. Checked in made-up worlds only (unit tests).
@@ -16607,7 +16621,7 @@ What a step of a fight took others so far says what the whole fight needs. Those
 - A fight that takes two supplies has both fetched, in either order: many with one of them alone may have failed. Whoever goes for an amount that dreams took and no fight needs fetches only that.
 - The number of every fight that an end asks for is told, wherever its room is.
 - Roads note a supply from when it is proven, not only once a dream took it.
-- "Needless by half" is out: it looked at single hits, and a single hit doesn't show whether she lasts (energy at Kraid). The price of who has none says the same by degrees. It has a cost: FILL_UP and the baskets (turns.rs) know no price, so a supply that is used up and truly needless gets its part of the turns there too.
+- "Needless by half" is out: it looked at single hits, and a single hit doesn't show whether she lasts (energy at Kraid). The price of who has none says the same by degrees. It has a cost: FILL_UP and the baskets (turns.rs) know no price, so a supply that is used up and truly needless is fetched and wanted there too.
 
 Known weak: amounts are told apart by doublings, and she counts as the fullest of her level: 130 passes for 250. Tries from before a supply was noted don't say how much of it they held, so they count for nobody who holds some. What she fetched before a fight counts as used up by it, what she had before that as left: so a second fight is priced as if she went there as she is, though she could fetch again. For one fight that uses up many supplies all orders of fetching are tried: 22 ms a team for five, 156 ms for six (test build). It was all supplies of all fights that share a need, until the fourth review: 33 s for seven fights; now 12 fights take 3 s.
 
