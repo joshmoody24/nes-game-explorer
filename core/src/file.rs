@@ -21,7 +21,7 @@ use crate::world::World;
 /// Fields are written by name, so a later program goes on with this one's files after it dropped a field, or added one that says what it is where there was
 /// none (serde's default). Raise this when it dropped one, or when a field anywhere means something else than before, or holds another type, or game.rs's
 /// PRESSES or CELL changed: then a file from before is refused.
-pub const FORMAT: u32 = 36;
+pub const FORMAT: u32 = 37;
 
 const LEVEL: i32 = 9; // of zstd
 
@@ -240,7 +240,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.pushed.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world, &*PRESSES, CELL)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 310398207, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 2149417085, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]

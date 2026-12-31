@@ -5,11 +5,11 @@ use std::collections::BTreeMap;
 use std::ops::Bound::{Excluded, Unbounded};
 use std::sync::Arc;
 
-use anyhow::{ensure, Result};
+use anyhow::ensure;
 use rustc_hash::{FxHashMap, FxHashSet};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::counts::{Hoard, Kind, SURE};
+use crate::counts::{Held, Hoard, Kind, SURE};
 use crate::dreams::{outdated, Pushed};
 use crate::keep::{foremost, shared, Visit};
 use crate::lines::Id;
@@ -71,11 +71,26 @@ struct Spot {
     live: Vec<Id>,
 }
 
+/// Many hold the very same, so a file has each different list once, and then of every save which it is.
+fn write_saves<S: Serializer>(saves: &BTreeMap<Id, Arc<Save>>, to: S) -> Result<S::Ok, S::Error> {
+    let (mut lists, mut numbers) = (Vec::new(), FxHashMap::default());
+    let which: Vec<usize> = saves.values().map(|save| &save.visit.held).map(|held| *numbers.entry(held).or_insert_with(|| { lists.push(held); lists.len() - 1 })).collect();
+    (saves, lists, which).serialize(to)
+}
+
+fn read_saves<'de, D: Deserializer<'de>>(from: D) -> Result<BTreeMap<Id, Arc<Save>>, D::Error> {
+    let (mut saves, lists, which) = <(BTreeMap<Id, Arc<Save>>, Vec<Held>, Vec<usize>)>::deserialize(from)?;
+    let lists: Vec<Arc<[u8]>> = lists.into_iter().map(shared).collect();
+    saves.values_mut().zip(which).for_each(|(save, which)| Arc::make_mut(save).visit.held = lists[which].clone());
+    Ok(saves)
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Archive {
     pub hoard: Hoard,
     pub(crate) budget: usize,
     /// Shared with its copies: only a save that changes is made twice
+    #[serde(serialize_with = "write_saves", deserialize_with = "read_saves")]
     saves: BTreeMap<Id, Arc<Save>>,
     #[serde(serialize_with = "in_order")]
     spots: FxHashMap<Place, Spot>,
@@ -92,7 +107,7 @@ impl Archive {
         Archive { hoard: Hoard::default(), budget, saves: BTreeMap::new(), spots: FxHashMap::default(), brought: FxHashMap::default(), played: FxHashMap::default() }
     }
 
-    pub fn give_room(&mut self, budget: usize) -> Result<()> {
+    pub fn give_room(&mut self, budget: usize) -> anyhow::Result<()> {
         ensure!(budget >= self.budget, "a run that may hold {} saves can be given room for more, not told to keep {budget}", self.budget);
         self.budget = budget;
         Ok(())
@@ -328,6 +343,18 @@ mod tests {
         archive.tried(Id(1), None, 0);
         assert_eq!([&archive, &copy].map(|archive| archive.find(Id(1)).unwrap().tries), [1, 0]);
         assert!(std::ptr::eq(archive.find(Id(2)).unwrap(), copy.find(Id(2)).unwrap()));
+    }
+
+    #[test]
+    fn a_file_has_what_many_hold_once_and_every_save_gets_her_own_again() {
+        let mut archive = Archive::new(9);
+        archive.rehoard(hoard(0), Vec::new());
+        let held = [[1, 0, 0, 0, 7], [0; 5], [1, 0, 0, 0, 7], [1, 1, 0, 0, 7], [0; 5]];
+        (1..).zip(held).for_each(|(id, held)| assert!(archive.offer(Id(id), at(id as i64, held))));
+        let written = rmp_serde::to_vec_named(&archive).unwrap();
+        assert_eq!(written.windows(5).filter(|part| *part == held[0]).count(), 1);
+        let read: Archive = rmp_serde::from_slice(&written).unwrap();
+        assert_eq!(read.saves().map(|(_, save)| save.visit.held.to_vec()).collect::<Vec<_>>(), held);
     }
 
     #[test]
