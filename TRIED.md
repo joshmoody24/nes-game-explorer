@@ -324,6 +324,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **yes** · One thread finds who goes, so freed memory comes back. 3.7 GB against 8.7 and rising (late; Dec 30, "A long game died of memory nobody used").
 - **yes** · Less work under the one lock: each place knows what its savers hold. 8 threads play late tries 1.2 to 1.3x as fast, and by another list the saves compete anew in 12 s against 35, room is made in 4 to 8 s against 13 to 44 (late, 2 plays each, room on stored games; Dec 31, "What eight threads wait for, late in a game").
 - **yes** · Read all saves once a round to begin filling walks, then only new ones. 0.2 s down to 0.1 ms for each later start, the same starts (late files, not timed in play; Dec 31, "Who goes for want of room, and where a filling walk begins"). *Listing them without keeping their order gained little.*
+- **yes** · Compare who tried in a room once for all ways out of it. Who goes found in 2.2 s instead of 7.9 where 56 things tell savers apart, no gain in a game of 1.6M saves (late, same answers; Dec 31, "Who goes is found in a third of the time where many things tell savers apart").
 
 ## Generality: other games, nothing told
 - **yes, it runs** · First runs on Zelda and Super Mario Bros.. Mario to 1-4, Zelda 246 screens, no sword (other games; Dec 20, "2026-12-20: first runs on other games"). *Both needed a start script then.*

@@ -16417,7 +16417,7 @@ A game of 10 billion frames and 2.2M saves, played on for 50M frames with a cloc
 - **Reckoned:** the 928K leave out a round of 19 s in which a new list was learned; with it that play made 685K. Main met no such round in its plays: there it would have been some 42 s.
 - **Making room for new saves** (65d2c6d2) had the same fault: before one goes who may hold something alone, up to 150,000 others are asked, and each was looked up. Everybody waits meanwhile. On stored games, unit, one thread, the first time and the one after it (job 9937): 1.38M saves 12.7 and 27.1 s, now 4.4 and 6.2; 2.2M saves 28.9 and 43.7 s, now 6.3 and 8.0. Who is left is the same each time. Not timed in play.
 - **Not all of it is less waiting:** of 95 thread-seconds saved, waits give 49, and 27 are in playing the console, which wasn't changed. Emptier memory or other cores may be why; two plays can't say. Without them tries go 1.2x as fast, not 1.3x.
-- **Same play:** one thread, both tiny games from switching on and gone on with, and 20M frames of a young game of Metroid (9,767 saves, 45,333 tries): the same files (jobs 9870, 9871). No game of millions of saves was compared that way.
+- **Same play:** one thread, both tiny games from switching on and gone on with, and 20M frames of a young game of Metroid (9,767 saves, 45,333 tries): the same play (jobs 9955, 9956, of the program that landed). No game of millions of saves was compared that way.
 - **Costs:** 24 bytes a saver, and copying the world for who goes takes 0.12 s in place of 0.07, once a round.
 - **Still open:** most of those 11 s goes, as reckoned, into asking for every item of every saver who first brought it to her room, though only new items can change the answer. And saying who plays at a place holds the lock 0.1 ms for each save kept.
 
@@ -16512,7 +16512,7 @@ Before, a goal took what *every* dream had taken that came there, from whatever 
 - **Out:** `lend::takes`, the rule in turns.rs of who goes on without an item, and the one that only who stood next door might try without: now it's the price, wherever she stands.
 - **Weak:** what fewer than three dreams took counts as junk, from whichever door; a door that two dreams came through with something of their own looks open to everybody till tries there fail, and since dreams-once that door may not be asked again until twice as much was played, for dreams.rs counts how sure an end is over all its doors. Amounts of energy or missiles are still told for all doors together. Of all things she lacks only those won in a fight are gone through in every order, for only they bar a door; of the others she reckons with one at a time, so who needs two together is told too low a price until vain tries raise it.
 - **One look at play** (jobs 9901, 9902; on from both bosses' deaths in seed 9702, both-22-1000M, one dice, 8 threads, 5 minutes; at fc3aa8c8, before true-supplies, saves-by-memory and dreams-once came in, so the program that landed wasn't looked at): 135,312 living savers beat both, 130,725 with main; 447 rooms in both, 131,364 places against 131,480. No harm seen in rooms or kills, and no gain. In the last 250 s it played 116M frames and 86,738 tries toward goals, main 153M and 141,740: a quarter and 39% fewer, one pair on a shared machine, not explained.
-- **Who goes takes longer to find** (jobs 9811, 9869; before the last mend, which adds at most a search per fight she runs short in): 52 s against 35 s in that game, 8 to 10 s against 2 s in a late one of Mother Brain (one-9801), for 56 things tell savers apart there where 6 did. The second is over the mark set before, twice as long. A thread of its own finds it, so with several threads nobody waits, but the prices in play are older. Leaving out what somebody came without helps nothing: 47 of the 56 stay.
+- **Who goes takes longer to find** (jobs 9811, 9869; before the last mend, which adds at most a search per fight she runs short in): 52 s against 35 s in that game, 8 to 10 s against 2 s in a late one of Mother Brain (one-9801), for 56 things tell savers apart there where 6 did. The second is over the mark set before, twice as long. A thread of its own finds it, so with several threads nobody waits, but the prices in play are older. Leaving out what somebody came without helps nothing: 47 of the 56 stay. *Mended the same day: "Who goes is found in a third of the time where many things tell savers apart".*
 
 ## Audit (Dec 31, 06:52)
 Read only, six hours and some twenty landings after the last one. Turns, savers and rooms from the logs, one command for both sides.
@@ -16524,3 +16524,19 @@ Read only, six hours and some twenty landings after the last one. Turns, savers 
 5. **Reviews:** some 30 of 77 blocked something; they stay. Nearly all builders ran past 200K tokens.
 
 The hands missed two of their marks (travel 2.72 instead of 3; the form that plays keeps 0.66 to 0.80 of the trail's gain) and stay by what play shows: no harm in six pairs, the little game sooner in 8 of 8.
+
+## Who goes is found in a third of the time where many things tell savers apart (Dec 31, branch ways-quicker)
+
+Since each way has what its own dreams took, finding who goes took over 6 times as long in a late game of Mother Brain (one-9801, 78,000 saves). The clock said why: to price a way, all who tried in its room are compared with each other, which holds no less than which. That was done anew for each passage and each last step; with 56 things to tell savers apart instead of 6 there are many more holdings to compare.
+
+- **Now** they are compared once a room, and by whole columns of bits instead of pair by pair. The rule and the answers are the same.
+- **Times** (job 9988: one thread on a quiet core, by turns; each goal's teams, ways and stands equal by a digest):
+
+| stored game | before ways-side-by-side | after it | now |
+|---|---|---|---|
+| one-9801, 78,000 saves | 1.2 s | 7.9 s | 2.2 s |
+| both-22-1000M, 1.6M saves | 13.6 s | 22.5 s | 22.5 s |
+
+- **The big game gains nothing.** Half of its time goes to turning each save into what she holds and looking up her team, once for each goal, and most of the rest to pricing twice as many teams as before (jobs 9952, 9982). The first is the next thing to mend, if it ever matters: a thread of its own finds who goes.
+- **It wasn't why the one look led fewer to goals** (jobs 9901, 9902): there play waited 2.2 s of 5 minutes for who goes before, and 2.3 s after. Half of all turns went to goals in both; the gap in frames is nearly all of the last minute. One pair can't say what it was.
+- **`tools/same-play` said "different" of any two commits** since a run's file names the programs that played it. It leaves that list out now.
