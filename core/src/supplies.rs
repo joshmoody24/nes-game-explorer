@@ -1,5 +1,5 @@
-//! Which of the bytes that are spent are supplies worth holding, asked by trying them at the moments they fall. Just before a shot one button spends
-//! ammunition and nothing else does; just before a hit, play with little energy sees less than the same play with much. Junk says neither.
+//! Which of the bytes that are spent are supplies worth holding, asked by trying them at the moments they fall. Just before a shot one button takes some
+//! of the ammunition and nothing else does; just before a hit, play with little energy sees less than the same play with much. Junk says neither.
 #![forbid(unsafe_code)]
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -46,8 +46,9 @@ pub struct Evidence(BTreeMap<usize, Judged>);
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Judged {
     odds: Odds,
-    /// Saves the run had made by then
-    made: u64,
+    /// Saves the run had made by then; 0 in files of when a shot's own place counted as spent, so that they ask anew.
+    #[serde(default)]
+    asked_at: u64,
     /// Where savers held this and that alike, what most held the last time they agreed
     #[serde(default)]
     by_room: ByRoom,
@@ -60,20 +61,21 @@ impl Evidence {
     /// Those not asked since the run has made twice the saves; and with them those nobody saw fall when they were asked, for the same tries look for all.
     pub fn due(&self, bytes: &BTreeSet<usize>, made: u64) -> Vec<usize> {
         let those = |is_due: &dyn Fn(&Judged) -> bool| -> Vec<usize> { bytes.iter().copied().filter(|byte| self.0.get(byte).is_none_or(is_due)).collect() };
-        let is_old = |judged: &Judged| made >= 2 * judged.made;
+        let is_old = |judged: &Judged| made >= 2 * judged.asked_at;
         if those(&is_old).is_empty() { Vec::new() } else { those(&|judged| is_old(judged) || judged.odds == [0; QUESTIONS]) }
     }
 
     pub fn add(&mut self, byte: usize, answers: &[Odds], by_room: ByRoom, made: u64) {
-        let judged = self.0.entry(byte).or_insert(Judged { odds: [0; QUESTIONS], made: 0, by_room: Vec::new(), is_where: false });
+        let judged = self.0.entry(byte).or_insert(Judged { odds: [0; QUESTIONS], asked_at: 0, by_room: Vec::new(), is_where: false });
         judged.odds = std::array::from_fn(|k| (judged.odds[k] + answers.iter().map(|odds| odds[k]).sum::<i64>()).clamp(-MOST, MOST));
-        if made >= 2 * judged.made { // or most savers are the same as then
+        // Else most savers are the same as then; how long ago that was, a file that asks anew doesn't say.
+        if judged.by_room.is_empty() || judged.asked_at > 0 && made >= 2 * judged.asked_at {
             let before: FxHashMap<Point, Option<u8>> = std::mem::take(&mut judged.by_room).into_iter().collect();
             let same: Vec<bool> = by_room.iter().filter_map(|(room, number)| Some(number.is_some() && before.get(room)? == number)).collect();
             judged.by_room = by_room.into_iter().map(|(room, number)| (room, number.or(before.get(&room).copied().flatten()))).collect();
             judged.is_where = 2 * same.iter().filter(|same| **same).count() > same.len() && rooms_differ(&judged.by_room);
         }
-        judged.made = made;
+        judged.asked_at = made;
     }
 
     /// One question is sure of it, and it doesn't say where she is.
@@ -197,18 +199,29 @@ fn falls(console: &mut Console, bytes: &[usize], mut state: Vec<u8>, presses: &[
     Ok(found)
 }
 
-fn answer(player: &mut Player, whereabouts: &Whereabouts, byte: usize, (least, most): (u8, u8), moment: &Moment, seed: i64) -> Result<Odds> {
-    let console = &mut player.console;
-    let mut spent = Vec::new();
-    for &press in PRESSES.iter().filter(|&&press| press & TURBO == 0) {
-        console.load(&moment.state)?;
+/// Which switch alone spends it.
+fn spends(console: &mut Console, byte: usize, moment: &Moment) -> Result<[bool; SWITCHES.len()]> {
+    let mut left = |press: u16, held: u8| -> Result<u8> {
+        let mut state = moment.state.clone();
+        state[console.offset(byte)] = held;
+        console.load(&state)?;
         console.hold(press, FRAMES_PER_STEP);
-        spent.push((press, console.byte(&console.now()?, byte) < moment.held));
-    }
-    let alone = |switch: u16| {
-        let pressed = spent.iter().filter(|(press, _)| press & switch != 0);
-        2 * pressed.clone().filter(|(_, spent)| *spent).count() >= pressed.count().max(1) && !spent.iter().any(|(press, spent)| press & switch == 0 && *spent)
+        Ok(console.byte(&console.now()?, byte))
     };
+    let presses = PRESSES.iter().filter(|&&press| press & TURBO == 0);
+    let all = presses.map(|&press| Ok((press, [left(press, moment.held)?, left(press, moment.held.saturating_add(1))?]))).collect::<Result<Vec<_>>>()?;
+    Ok(SWITCHES.map(|switch| spends_alone(switch, moment.held, &all)))
+}
+
+/// left: of what she held and of one more, by press. Without the switch it never falls; with it one more is left of one more: a shot's own place is only set anew.
+fn spends_alone(switch: u16, held: u8, left: &[(u16, [u8; 2])]) -> bool {
+    let (with, without): (Vec<_>, Vec<_>) = left.iter().partition(|(press, _)| press & switch != 0);
+    let takes = with.iter().filter(|(_, [of_it, of_more])| *of_it < held && of_more > of_it).count();
+    2 * takes >= with.len().max(1) && without.iter().all(|(_, [of_it, _])| *of_it >= held)
+}
+
+fn answer(player: &mut Player, whereabouts: &Whereabouts, byte: usize, (least, most): (u8, u8), moment: &Moment, seed: i64) -> Result<Odds> {
+    let spends = spends(&mut player.console, byte, moment)?;
     let presses = [&moment.presses[..moment.presses.len().min(AFTER)], &even_odds(&mut Dice::new(&[seed]), AFTER)].concat();
     let mut far = |amount: u8| -> Result<(bool, usize)> {
         let mut state = moment.state.clone();
@@ -220,7 +233,7 @@ fn answer(player: &mut Player, whereabouts: &Whereabouts, byte: usize, (least, m
         std::cmp::Ordering::Greater => LESS_IS_BETTER,
         std::cmp::Ordering::Equal => LESS_IS_THE_SAME,
     };
-    Ok(std::array::from_fn(|k| SWITCHES.get(k).map_or(less_is, |&switch| if alone(switch) { SPENDS_IT } else { DOES_NOT })))
+    Ok(std::array::from_fn(|k| spends.get(k).map_or(less_is, |&spends| if spends { SPENDS_IT } else { DOES_NOT })))
 }
 
 /// How far presses get: whether the game still listens at the end, and how many places they saw.
@@ -243,7 +256,7 @@ fn reach(player: &mut Player, whereabouts: &Whereabouts, mut state: Vec<u8>, pre
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::console::tests::tiny;
+    use crate::console::{tests::tiny, B, START};
 
     #[test]
     fn a_byte_with_the_same_number_in_the_same_room_time_after_time_says_where_she_is() {
@@ -315,5 +328,39 @@ mod tests {
         let moments = falls(&mut console, &bytes, state, &even_odds(&mut Dice::new(&[1]), 300)).unwrap();
         let fell: Vec<(usize, Moment)> = moments.into_iter().enumerate().filter_map(|(byte, moment)| Some((byte, moment?))).collect();
         assert!(!fell.is_empty() && fell.iter().all(|(byte, moment)| !console.stack(&moment.state).contains(byte)));
+    }
+
+    #[test]
+    fn a_switch_spends_what_it_takes_from_and_not_what_it_sets_anew() {
+        let [facing, shots, shot_x] = [773, 775, 782]; // tiny/world.c; a shot starts where she stands
+        let mut console = tiny().1;
+        for (press, frames) in [(0, 60), (START, 10), (0, 60)] {
+            console.hold(press, frames);
+        }
+        let mut state = console.now().unwrap();
+        for (byte, value) in [(facing, 1), (shots, 5), (shot_x, 250)] {
+            state[console.offset(byte)] = value;
+        }
+        let mut spent_by = |byte| {
+            let moment = Moment { held: console.byte(&state, byte), state: state.clone(), presses: Vec::new() };
+            let spends = spends(&mut console, byte, &moment).unwrap();
+            SWITCHES.into_iter().zip(spends).filter(|(_, spends)| *spends).map(|(switch, _)| switch).collect::<Vec<_>>()
+        };
+        assert_eq!(spent_by(shots), [B]);
+        assert_eq!(spent_by(shot_x), []);
+    }
+
+    #[test]
+    fn what_other_presses_lower_too_is_not_spent_by_the_one_that_leaves_more_of_more() {
+        let spent_by_start = |others: [u8; 2]| spends_alone(START, 1, &[(START, [0, 1]), (B, others), (0, others)]);
+        assert_eq!([[1, 2], [0, 0]].map(spent_by_start), [true, false]);
+    }
+
+    #[test]
+    fn a_file_that_asks_anew_does_not_take_most_savers_being_the_same_for_a_room_number() {
+        let rooms: ByRoom = (0..4).map(|k| ([k, 0], Some(k as u8))).collect();
+        let mut from_before = Evidence([(1, Judged { odds: [SURE; QUESTIONS], asked_at: 0, by_room: rooms.clone(), is_where: false })].into());
+        let where_at = |evidence: &mut Evidence, made| { evidence.add(1, &[], rooms.clone(), made); evidence.says_where(1) };
+        assert_eq!([30, 59, 118].map(|made| where_at(&mut from_before, made)), [false, false, true]);
     }
 }
