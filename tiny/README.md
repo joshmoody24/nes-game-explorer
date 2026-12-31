@@ -11,6 +11,9 @@ tanks hold 60. The room beside his hall has walkers that come for her: when she 
 shows, every other time, and all is as before when she comes back. The way out is behind him. `hungry_line.txt` wins it, after ten visits to that room.
 `tools/hungry <commit> <seed>...` plays it with a commit's program and with main's. Here, too: judge rules on it, don't fit them to it.
 
+**The forgetful game** (`-DFORGETS=1`) is the first one, but for this: after a game over all is as when the game began, as in games without a password or a
+battery. It asks: does she still know that boots are worth having, though she has seen them lost? `winning_line.txt` wins it too.
+
 **To find the piece that stops a run,** take pieces out or make them smaller: the `#ifndef`s at the head of `world.c` can be set from outside.
 
     tools/dev tiny/build roms/tiny.nes -DBOSSES=1 -DBOSS_HEALTH=1
