@@ -14,6 +14,7 @@ use crate::file;
 use crate::goals::{Aim, Goal};
 use crate::lines::{Id, Leg, Lines};
 use crate::place::{Place, Point};
+use crate::play::How;
 use crate::progress::Progress;
 
 /// Raised when an Entry changes. Some diaries of format 7 are from branches of Dec 30: `halvings` is another number there (FINDINGS, "Few groups, the nearest first").
@@ -23,7 +24,7 @@ const LEVEL: i32 = 9; // of zstd
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Entry {
     /// came: as in play.rs's Tried. presses: those that led to its saves. won: as World::tried tells
-    Tried { start: Id, aim: Option<Aim>, by_hands: bool, frames: u64, came: Vec<Point>, presses: Vec<u8>, saves: Vec<Made>, won: Vec<Goal> },
+    Tried { start: Id, aim: Option<Aim>, how: How, frames: u64, came: Vec<Point>, presses: Vec<u8>, saves: Vec<Made>, won: Vec<Goal> },
     Dreamt(Vec<Dream>),
     /// Her goals from here on: none, or as who goes was found anew. The tries since tell by their aims how many went for each
     Goals(Vec<Progress>),
@@ -256,7 +257,7 @@ mod tests {
         let way = KnownWay { room: [7, 7], moves: Some(number), took: vec![Took { items: [number].into(), dreams: 3, held_by: 400 }] };
         let saver = Saver { id: Id(3), room: [6, 7], price: 400, lacks: [number].into() };
         let goal = Progress { goal: Goal::Stand([7, 8]), ways: vec![way.clone()], needs: vec![Need { goal: number, held_by: 400, ways: vec![way] }], going: 300, lost: 2, left_out: Some(500), foremost: Some(saver.clone()), fullest: Some(saver) };
-        [Entry::Dreamt(vec![dream]), Entry::Tried { start: Id(9), aim, by_hands: true, frames: 7, came: vec![[1, 2]], presses: vec![255], saves, won: vec![Goal::Stand([1, 2]), number] }, Entry::Goals(vec![goal])]
+        [Entry::Dreamt(vec![dream]), Entry::Tried { start: Id(9), aim, how: How::Hands, frames: 7, came: vec![[1, 2]], presses: vec![255], saves, won: vec![Goal::Stand([1, 2]), number] }, Entry::Goals(vec![goal])]
     }
 
     #[test]
@@ -264,6 +265,11 @@ mod tests {
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &postcard::to_stdvec(&entries()).unwrap());
         assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3214441252, "what a diary holds changed, and it is read by position, whatever a field's default: raise FORMAT, and then put this number here");
+    }
+
+    #[test]
+    fn how_a_try_went_reads_as_whether_hands_played_it_did() {
+        assert_eq!(postcard::to_stdvec(&[How::Random, How::Hands]).unwrap(), postcard::to_stdvec(&[false, true]).unwrap());
     }
 
     /// A block that tells of the frame before this many.

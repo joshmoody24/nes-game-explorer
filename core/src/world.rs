@@ -101,10 +101,9 @@ impl World {
             let fought = fought(&self.pushed, hoard, tried.came[0], &won, &tried.began, &tried.landed);
             fought.iter().for_each(|step| self.costs.entry((tried.came[0], step.number)).or_default().tried(hoard, &tried, step));
             let steps = fought.iter().flat_map(|one| std::iter::once(To::Watched(one.number)).chain(std::iter::repeat_n(To::Step(one.number), one.steps().into())));
-            let things = self.roads.things.iter().map(|&(byte, bits)| Goal::from(Thing { byte, bits, least: 1 })).filter(|thing| !thing.is_amount());
-            all_won.extend(things.filter(|thing| thing.is_held(hoard, &tried.most) && !thing.is_held(hoard, &tried.began)));
-            let moved_on = fought.iter().filter(|one| one.steps() > 0);
-            all_won.extend(moved_on.map(|one| Goal::Hold { what: one.number, least: hoard.much(&tried.began, &one.number).saturating_add(one.steps()), only_in: Some(tried.came[0]) }));
+            let dreamt_of = won.iter().filter_map(|to| if let To::Won(byte, bits) = *to { Some((byte, bits)).filter(|thing| bits != 255 && self.roads.things.contains(thing)) } else { None });
+            all_won.extend(dreamt_of.map(|(byte, bits)| Goal::from(Thing { byte, bits, least: bits })));
+            all_won.extend(fought.iter().filter_map(|one| Some(Goal::Hold { what: one.number, least: one.moved_to()?, only_in: Some(tried.came[0]) })));
             let stand = Stand { room: from, before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
             self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won.iter().copied()).chain(steps).collect::<Vec<_>>());
         }

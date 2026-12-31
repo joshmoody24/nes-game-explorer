@@ -1375,6 +1375,7 @@ mod tests {
         assert_eq!(won(two, five, five, vec![STATUES, BEHIND]), [Goal::Stand(BEHIND), his, step]);
         assert_eq!(won(five, five, two, vec![STATUES, BEHIND]), [], "she had it, and the room is new no more");
         assert_eq!(won(two, [0, 0, 0, 0, 4, 5], [0; 6], vec![STATUES]), [Goal::from(Thing { byte: 3, bits: 4, least: 4 }), Goal::Hold { what: Entry { byte: 4, mask: 255, kind: Kind::Up }, least: 9, only_in: Some(STATUES) }], "who has won came to the end, seen or not");
+        assert_eq!(won([0, 0, 0, 0, 0, 9], [0, 0, 0, 0, 4, 9], [0; 6], vec![STATUES]), [Goal::from(Thing { byte: 3, bits: 4, least: 4 })], "it was at its end before");
     }
 
     fn win(thing: Thing) -> Win {

@@ -7,6 +7,7 @@ use explorer_core::diary::{Diary, Entry};
 use explorer_core::file::Stored;
 use explorer_core::goals::{Aim, Goal};
 use explorer_core::lines::Id;
+use explorer_core::play::How;
 use explorer_core::progress::Progress;
 
 fn env(name: &str) -> PathBuf {
@@ -76,7 +77,7 @@ fn each_goal_is_told_with_the_tries_that_went_for_it_so_far() {
     let folder = tempfile::tempdir().unwrap();
     let run = folder.path().join("run");
     let goals = [[1, 0], [2, 0]].map(|room| Progress { goal: Goal::Stand(room), ways: Vec::new(), needs: Vec::new(), going: 0, lost: 0, left_out: None, foremost: None, fullest: None });
-    let tried = |end: Option<[i64; 2]>| Entry::Tried { start: Id(1), aim: end.map(|end| Aim { end, ..Aim::default() }), by_hands: false, frames: 5, came: Vec::new(), presses: Vec::new(), saves: Vec::new(), won: Vec::new() };
+    let tried = |end: Option<[i64; 2]>| Entry::Tried { start: Id(1), aim: end.map(|end| Aim { end, ..Aim::default() }), how: How::Random, frames: 5, came: Vec::new(), presses: Vec::new(), saves: Vec::new(), won: Vec::new() };
     let mut diary = Diary::open(&run, 0).unwrap();
     let told = || Entry::Goals(goals.to_vec());
     [told(), tried(Some([1, 0])), tried(None), tried(Some([3, 0])), tried(Some([1, 0])), told()].into_iter().for_each(|entry| diary.note(entry).unwrap());
