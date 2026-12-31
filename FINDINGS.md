@@ -16300,6 +16300,22 @@ Same start, same dice, both arms from late files of the big game:
 - "Strong" and "fit" in these games' notes mean 100+ energy and 16+ missiles. The marks said 20+; both arms were counted by 16+.
 - The diary's format goes from 6 to 7 with this. The fourth number of an aim is these halvings; in diaries of format 7 that branches wrote on Dec 30 before 835d8bc9 it is how many tries more than the nearest's.
 
+## Who holds more is sometimes priced dearer: the two smallest cases (known since Dec 29 and 30, still open)
+
+`Laid::prices` (`roads.rs`) counts only the tries of those who compare with her, which is a different crowd for each of two. Both cases were ignored tests in `goals.rs`; git keeps them (01d759cd).
+
+- **More of a supply:** one with none and one with 1 stand before the same fight. The weaker made a step in one try, the stronger failed twice. Those two failures count against the stronger alone, so she is priced dearer.
+- **A further step:** who holds something else and won counts for who holds nothing, but not for who holds one thing, for these two don't compare. So who is further on with both fights is priced dearer than herself six steps earlier.
+
+## The suite a landing passes takes 2 minutes of tests instead of 8 (Dec 31)
+
+Counted on the thinkpad, 4 cores, other jobs beside it; building and clippy (some 3 to 4 minutes in a fresh checkout) come on top, before and after.
+
+- **Before (01d759cd):** 504 s, played as two jobs: 28 s beside the code, 15 s for `play`, 315 s for `whole` without its six dream tests, 145 s for those. One test alone, "killed anywhere", took 300 s: each kill plays the rest of the run again, so its time grows with the square of its frames.
+- **After:** some 135 s. "Killed anywhere" plays 4M frames instead of 5M (at 3M it is killed at two places only). One dream test (15 s) stays, so that no landing breaks dreaming unseen.
+- **Once a day, by `tools/test daily`:** the other five dream tests, supplies, both films, the map, and a new one: somebody gets home from switching on. Four of the first four seeds did, after 29M to 46M frames.
+- **New before a landing:** `bytes`, `diary`, `show` and `verdict` are run as commands; a goal leads somebody to a room nobody stood in (it did in 8 of 12 games within 6M frames, in 5 within 2.1M).
+
 ## Four faults that other games would show (Dec 31, branch other-games-console)
 
 Found by reading; Metroid shows none of them. Each has a test on a made-up program or menu, seen to fail before its mend. No whole game that needs one was played.
