@@ -16648,7 +16648,7 @@ A closed red door stops everybody in room [6,-7] of the natural game 9702. It co
 | most memory, 6 threads | 1,717 MB | 1,742 MB |
 
 - **The number is asked about, but hardly named more often:** 7 of 3,000 against 3 of 1,500 shows nothing; the first version had 11 with the same tries. The mark was two names in ten asked, and 7 of 55 miss it. That she comes to the room behind more often (14 of 3,000, main 2 of 2,000) is likely, not sure. Main's 1,500 askings here are among the 2,000 above.
-- **All rooms once:** 22.2M frames against main's 22.7M in the version before the last (job 10200), which kept a question of each try for every number; not counted again. A fresh game of 60M frames dreamt 31.9M by an earlier version (8effd330, one question of each number a round), main 25.7M and 19.8M with the same seed: too few to tell, and what landed wasn't measured in one. One thing may cost more there: a win that is no news no longer ends the asking and doesn't count as in vain.
+- **All rooms once:** 22.2M frames against main's 22.7M in the version before the last (job 10200), which kept a question of each try for every number; not counted again. A fresh game of 60M frames dreamt 31.9M by an earlier version (8effd330, one question of each number a round), main 25.7M and 19.8M with the same seed: too few to tell, and what landed wasn't measured in one. *Measured since: "No sign that rare-first dreams more".* One thing may cost more there: a win that is no news no longer ends the asking and doesn't count as in vain.
 - **Two forms that were worse:** one question of a number a round lost names in tiny/ (first name held 212 of 360, main 252 with the same dice). Questions of every try for all numbers held some 50 MB a thread.
 - **Not shown:** that she then opens the door in play. A run asked that room 179 times in 14 billion frames, and a name counts only once it held again.
 - **Gone with it:** in a round after a win every try goes on from the win. Main's tries that were left over could also go on from a line that had left a mark since.
@@ -16752,3 +16752,22 @@ The random tests hold without the exceptions they had, 30,000 worlds each; nobod
 **Why 47 are left in C.** The cheapest way is found with the least of each amount's level: 9 missiles count as 8. By that price 0 of 400,260 pairs are the wrong way round. Only the price that is told afterwards counts what she really has to win still. Whoever has less but is further on in a fight has fewer hits before her; and a way over a supply gets cheaper by the units she has beyond the least of her level, a straight way doesn't.
 
 **Weak:** nothing played. That last bit of a price is so small in C that no draw changed, so it stays. Elsewhere it can be as much as the units within a level cost.
+
+## No sign that rare-first dreams more (Dec 31, branch vain-dreams)
+
+Status: first look, three pairs of fresh games. Nothing in the program changed.
+
+**The worry:** one pair of fresh games (500M frames, dice 9821; 03587dc4 with rare-first, 5113ab84 the last main before it) dreamt 33% of its frames against 15%. Their files were deleted by the script that played them, so both programs played again, dice 9821 and 9823, and said of every asking why the room was due and what its frames went for. (With four threads the same dice give another game.)
+
+| dreamt of 500M frames | before | rare-first |
+|---|---|---|
+| the first pair, 9821 | 15% | 33% |
+| again, 9821 | 17% | 20% |
+| 9823 | 43% | 21% |
+| rooms at 500M, in that order | 105, 107, 158 | 109, 122, 107 |
+
+- **Most likely chance.** Twice as much in one pair, half as much in another. Games of one program differ by nearly three times, so three pairs would show only a very large difference.
+- **The suspect can't explain a doubling:** what a win that is no news costs isn't counted as in vain, so more is asked beside it. Such wins took 1.2% and 2.0% of the dream frames with rare-first, 0.6% and 1.3% before. Whether a room is asked again doesn't go by what they cost, but the number they name can make it due at once: all askings due for a number that may be luck, from whatever win, took 4.4% and 11.3%, before 1.8% and 5.8%.
+- **Part of what makes games differ is how often all rooms are asked anew.** Each time there is more to lend of what a dream once took, nearly every room is due at once: 60 to 150 askings, 4 to 14M frames. The four games had 3 to 8 such waves of 60 rooms or more; "more to lend" took a quarter to two fifths of their dream frames. Of the 107M frames between the two games of 9823 they are 46M, and rooms asked again because twice as much was played another 46M. The game that dreamt most also reached the most rooms; which caused which wasn't looked at.
+- **Do the waves pay?** Of 2,405 such askings 95 came to a new room, of 3,172 because twice as much was played 201. That one game had 77 and 157 of these; in the other three it was 1.2% and 2.0%. Not looked at: which thing set off each wave, and whether it was junk.
+- Counted by a copy of dreams.rs that prints, which draws no dice: ~/metroid-work/dreams-doubled/s (probe.py, table.py, again.py; jobs 10285 to 10288 to 250M frames, 10308 to 10311 on to 500M).
