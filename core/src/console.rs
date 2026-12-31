@@ -33,6 +33,12 @@ pub const SWITCHES: [u16; 8] = [A, B, SELECT, START, UP, DOWN, LEFT, RIGHT];
 /// Buttons held for so many frames.
 pub type Press = (u16, u32);
 
+/// The switches that are on in each of a press's frames, as hold plays it.
+pub fn frame_by_frame((buttons, frames): Press) -> impl Iterator<Item = u16> {
+    let held = move |frame| buttons & !TURBO & if buttons & TURBO != 0 && frame >= frames / 2 { !ACTION } else { !0 };
+    (0..frames).map(held)
+}
+
 /// What a filmed frame is, and the sound with it (libretro.cpp of QuickNES).
 pub const FRAMES_A_SECOND: f64 = 60.0988;
 pub const SAMPLES_A_SECOND: u32 = 48_000;
@@ -359,11 +365,10 @@ impl Console {
 
     /// Holds buttons for some frames as hold does, and hands over each frame's picture and sound.
     pub fn film(&mut self, buttons: u16, frames: u32, mut each: impl FnMut(&[u8], &[i16]) -> Result<()>) -> Result<()> {
-        for frame in 0..frames {
+        for held in frame_by_frame((buttons, frames)) {
             DRAWN.set(Some(Vec::new()));
             HEARD.set(Some(Vec::new()));
-            let released = buttons & TURBO != 0 && frame >= frames / 2;
-            self.play(buttons & !TURBO & if released { !ACTION } else { !0 }, 1);
+            self.play(held, 1);
             each(&DRAWN.take().unwrap_or_default(), &HEARD.take().unwrap_or_default())?;
         }
         Ok(())
