@@ -532,6 +532,7 @@ mod tests {
         world.dreams.iter_mut().for_each(|dream| dream.ends[0].took.push(HIS));
         assert_eq!(goals(&world), [(BEHIND, 3)], "a win may leave more than is known of it");
         world.pushed.pop();
+        assert_eq!(goals(&world), [], "but not what a number in another room wins");
         world.rooms.insert(BEHIND, 4);
         assert_eq!(last_reached(&world, []), Some(BEHIND), "somebody came there, however the dreams did");
         world.rooms.remove(&BEHIND);
