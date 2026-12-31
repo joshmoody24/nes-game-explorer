@@ -26,7 +26,7 @@ pub struct Progress {
     /// Where the goal is to stand in a room that somebody came to: how many are left out, for they stand there already or hold no more than the fullest who came. None: nobody is
     pub left_out: Option<usize>,
     pub foremost: Option<Saver>,
-    /// Of those who hold the most of the amounts, the foremost
+    /// Of those who hold the most of the supplies that any way takes, all together and by levels, the foremost
     pub fullest: Option<Saver>,
 }
 

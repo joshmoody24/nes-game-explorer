@@ -68,7 +68,7 @@ enum Does {
         to: PathBuf,
     },
     /// What a run did, a line of JSON for each try, for the dreams of each round and whenever its goals changed, with the run's frames after it. To the goals it adds how many
-    /// tries went for each since the diary began, and since when that is; numbers of one room share theirs.
+    /// tries went toward the room of each since the diary began, and since when that is.
     Diary {
         run: PathBuf,
         /// Tries from this save
@@ -204,7 +204,7 @@ fn main() -> Result<()> {
                 let from_there = start.is_none_or(|save| matches!(entry, Entry::Tried { start, .. } if start == Id(save)));
                 if from_there && (after..=until).contains(&frames) && room.is_none_or(|room| entry.is_of(room)) {
                     let line = match &entry {
-                        Entry::Goals(goals) => json!({"frames": frames, "did": entry, "tries": goals.iter().map(|one| one.goal.room().and_then(|end| tries.get(&end)).unwrap_or(&0)).collect::<Vec<_>>(), "since": since}),
+                        Entry::Goals(goals) => json!({"frames": frames, "did": entry, "tries_toward_its_room": goals.iter().map(|one| one.goal.room().and_then(|end| tries.get(&end)).unwrap_or(&0)).collect::<Vec<_>>(), "since": since}),
                         _ => json!({"frames": frames, "did": entry}),
                     };
                     writeln!(out, "{line}")?;

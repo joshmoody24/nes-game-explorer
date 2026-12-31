@@ -63,6 +63,10 @@ pub fn say(Progress { goal, ways, needs, going, lost, left_out, foremost, fulles
     let held_by = |need: &&Need| format!("{} (held by {})", names.goal(&need.goal), need.held_by);
     let takes: Vec<String> = items.iter().chain(the_most.values()).map(held_by).collect();
     let took = || ways.iter().flat_map(|way| &way.took);
+    let rarer_than = |saves: u64| {
+        let rarer: Vec<String> = the_most.values().filter(|need| need.held_by < saves).map(held_by).collect();
+        if rarer.is_empty() { String::new() } else { format!("; fewer hold the most that is asked for of a supply: {}", rarer.join(", ")) }
+    };
     let in_the_way = match took().map(|took| took.held_by).max() {
         Some(0) => {
             let nobodys: BTreeSet<Goal> = items.iter().filter(|need| need.held_by == 0).map(|need| need.goal).collect();
@@ -74,15 +78,14 @@ pub fn say(Progress { goal, ways, needs, going, lost, left_out, foremost, fulles
             }
         }
         Some(saves) => {
-            let rarer: Vec<String> = the_most.values().filter(|need| need.held_by < saves).map(held_by).collect();
             let what = match (goal, left_out) {
                 (Goal::Hold { .. }, _) => "only to move it on",
                 (_, None) => "only the way",
                 (_, Some(_)) => "somebody stood there, and no dream showed a way on from there that anybody could go",
             };
-            format!("{what}, for {saves} saves hold all items of some dream{}", if rarer.is_empty() { String::new() } else { format!("; fewer hold the most that is asked for of a supply: {}", rarer.join(", ")) })
+            format!("{what}, for {saves} saves hold all items of some dream{}", rarer_than(saves))
         }
-        None => "no dream tells what it takes".into(),
+        None => format!("no dream tells what it takes{}", rarer_than(1)),
     };
     let saver = |saver: &Option<Saver>| saver.as_ref().map_or("nobody".into(), |Saver { id, room, price, lacks }| {
         format!("save {} in {}, some {price} tries away, {}", id.0, at(*room), if lacks.is_empty() { "with all items".into() } else { format!("without {}", names.goals(lacks)) })
@@ -194,6 +197,7 @@ mod tests {
         assert!(reached.contains("in the way: somebody stood there, and no dream showed a way on from there that anybody could go, for 4 saves hold all"), "{reached}");
         assert!(reached.contains("3 go there, 2 know no way, 50 are left out, for they are there already or hold no more than the fullest who came;"), "{reached}");
         assert!(told(hold(5, 255, Kind::Up, 7, Some([1, 2])), both(4), [4, 4]).contains("in the way: only to move it on, for 4 saves hold all"));
+        assert!(told(Goal::Stand([0, 0]), Vec::new(), [4, 4]).contains("in the way: no dream tells what it takes; 3 go there"));
         assert!(told(hold(5, 255, Kind::Up, 7, Some([1, 2])), Vec::new(), [0, 0]).starts_with("to move byte 5 up to 7 in 1,2;"));
     }
 }

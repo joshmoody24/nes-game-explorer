@@ -115,13 +115,14 @@ impl Way {
         self.uses.keys().copied()
     }
 
-    /// What its steps use up from the first to the last: whoever leaves to fetch it has them all before her again. No more than the most that anybody holds: who has that can
-    /// but try.
+    /// What its steps use up from the first to the last
+    fn takes_in_all(&self) -> impl Iterator<Item = Thing> + '_ {
+        self.uses.iter().map(|(&byte, much)| Thing { byte, bits: 255, least: (f64::from(self.last.upto) * much).ceil() as u8 })
+    }
+
+    /// The same, for whoever leaves to fetch it has them all before her again. No more than the most that anybody holds: who has that can but try.
     pub fn needs<'a>(&'a self, most: &'a BTreeMap<usize, u8>) -> impl Iterator<Item = Goal> + 'a {
-        self.uses.iter().map(|(&byte, much)| {
-            let all = (f64::from(self.last.upto) * much).ceil() as u8;
-            Thing { byte, bits: 255, least: all.min(most.get(&byte).copied().unwrap_or(0)) }.into()
-        })
+        self.takes_in_all().map(|all| Thing { least: all.least.min(most.get(&all.byte).copied().unwrap_or(0)), ..all }.into())
     }
 
     /// How much of each supply that it uses up she has left after so many of its steps, by levels
@@ -563,9 +564,10 @@ impl<'a> Known<'a> {
 }
 
 impl Search {
-    /// All that any way takes
+    /// All that any way takes, also what a fight uses up that nobody holds as much of
     pub fn takes(&self) -> BTreeSet<Goal> {
-        self.asks.items.iter().chain(&self.amounts).copied().collect()
+        let fights = self.asks.fights.iter().flat_map(Way::takes_in_all).map(Goal::from);
+        self.asks.items.iter().chain(&self.amounts).copied().chain(fights).filter(|goal| goal.least() > 0).collect()
     }
 
     /// What is still to come for everybody once somebody stands next door, as dreams priced it: tries in play that failed there say nothing in it
@@ -1189,6 +1191,14 @@ mod tests {
         let [more, fight] = [Some((2, 255)), Some((3, 4))];
         assert_eq!(sent_for(0), [more, fight, fight], "of ten steps 60 lasts for three, 250 for all; and 60 for the two that are left");
         assert_eq!(sent_for(9000), [fight; 3]);
+    }
+
+    #[test]
+    fn people_are_told_what_a_fight_uses_up_though_nobody_holds_as_much() {
+        let world = world_with_a_boss(&[([0, 0, 60], STATUES, 0, 0)]);
+        let told = told(&world).remove(0);
+        let uses = told.needs.iter().filter(|need| need.goal.is_amount()).max_by_key(|need| need.goal.least()).unwrap();
+        assert_eq!((uses.goal, uses.held_by), (some(200), 0));
     }
 
     #[test]
