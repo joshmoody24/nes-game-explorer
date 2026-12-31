@@ -203,7 +203,7 @@ mod tests {
     use crate::roads::Holding;
 
     fn save(cell: i64, held: [u8; 2]) -> Save {
-        Save { place: Place::Scroll { room: [0, 0], cell: [cell, 0], pushed: None }, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(cell as u64), before: None, came_in: None, state: Default::default() }
+        Save { place: Place::Scroll { room: [0, 0], cell: [cell, 0], pushed: None }, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(cell as u64), before: None, came_in: None, gave: Default::default(), state: Default::default() }
     }
 
     fn archive(saves: &[(u64, Save)]) -> Archive {

@@ -16324,3 +16324,11 @@ Each is true by the code, with a test. How often each strikes wasn't counted, an
 - Who won a thing on the way counted as having come without it. Still open: many who won it on the way hide a few who truly came without it, as only sums are compared.
 - One lucky step without missiles among a few tries said that nobody needs missiles.
 - If the file with saves that came out different couldn't be set aside, the run went on and its next write replaced the only file that held them. Now it stops there. A disk without hard links can't go on then.
+
+## 2026-12-31: Who gave a thing on the way isn't sent back for it
+
+**What was wrong** (counted in a stored file of a natural game with both bosses dead, 7,014M frames). A goal's dreams all took "the first boss is dead". Using that in play, for the way it opens, clears the bit. So whoever had made that step lacked it again: in the first 14M frames after, those who had made both such steps had 29 turns, none toward a goal; who had made only the other, which keeps its bit, had 172 of 186. Three goals behind the way cost the first twice as many tries, and she would have been sent 41 rooms back to a dead boss.
+
+**Now** a save's line remembers what it gave: a bit of an item that went while something else that stays came. For goals, and in what tries tell of the roads, she has that still. Which save stays at a place is judged by what is really held, as before. What only went is lost, and she goes for it again.
+
+**Weak.** What was given once counts as given for every goal; a thing that two doors take needs fetching twice, and she won't know. A thing taken in the same try in which she happens to win another counts as given. Saves in files from before don't know what they gave; who makes the step from now on does. The file's format stays the same.

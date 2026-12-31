@@ -1,7 +1,7 @@
 //! The saves worth keeping, by place: at each, everybody whom nobody else there makes unnecessary (keep.rs).
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound::{Excluded, Unbounded};
 use std::sync::Arc;
 
@@ -9,8 +9,8 @@ use anyhow::ensure;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{de::Error, Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::counts::{Held, Hoard, Kind, SURE};
-use crate::dreams::{outdated, Pushed};
+use crate::counts::{Entry, Held, Hoard, Kind, SURE};
+use crate::dreams::{outdated, Pushed, Win};
 use crate::keep::{foremost, shared, Visit};
 use crate::lines::Id;
 use crate::packed::{in_order, Packed};
@@ -40,6 +40,9 @@ pub struct Save {
     pub before: Option<Point>,
     /// None: its line began in its room
     pub came_in: Option<Entrance>,
+    /// What its line held and gave for something that stays, as a key for an open door
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub gave: BTreeSet<Win>,
     #[serde(skip)]
     pub state: Packed,
 }
@@ -59,7 +62,13 @@ impl Save {
     /// As it was found: the rest is the world's and the archive's to say.
     pub fn new(parent: Id, place: Place, find: Find<Packed>) -> Self {
         let Find { held, length, position, before, look, state } = find;
-        Save { place, visit: Visit { held: shared(held), length }, parent, position, look: Some(look), at: 0, tries: 0, ground: Id(0), before, came_in: None, state }
+        Save { place, visit: Visit { held: shared(held), length }, parent, position, look: Some(look), at: 0, tries: 0, ground: Id(0), before, came_in: None, gave: BTreeSet::new(), state }
+    }
+
+    /// What it holds and what its line gave: for whoever goes on from here that is behind her.
+    pub fn had(&self, hoard: &Hoard) -> Held {
+        let gave = |entry: &Entry| if self.gave.contains(&(entry.byte, entry.mask)) { entry.mask } else { 0 };
+        hoard.0.iter().zip(&*self.visit.held).map(|(entry, held)| held | gave(entry)).collect()
     }
 }
 
@@ -325,7 +334,6 @@ impl Archive {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::counts::Entry;
 
     const KINDS: [Kind; 5] = [Kind::Item, Kind::Item, Kind::Item, Kind::Up, Kind::Proven];
 
@@ -335,7 +343,7 @@ mod tests {
 
     fn at(cell: i64, held: [u8; 5]) -> Save {
         let place = Place::Scroll { room: [cell / 10, 0], cell: [cell, 0], pushed: None };
-        Save { place, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0), before: None, came_in: None, state: Packed::default() }
+        Save { place, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0), before: None, came_in: None, gave: BTreeSet::new(), state: Packed::default() }
     }
 
     #[test]

@@ -362,7 +362,7 @@ impl Search {
     }
 
     pub fn price(&self, far: &Far, world: &World, save: &Save) -> Option<u64> {
-        self.asks.price(far, world.room_of(&save.place)?, &world.archive.hoard, &save.visit.held)
+        self.asks.price(far, world.room_of(&save.place)?, &world.archive.hoard, &save.had(&world.archive.hoard))
     }
 
     /// Without an item it is worth a try from where the last step is, but for one that is fought for, wherever: whoever tries that, fights.
@@ -447,12 +447,13 @@ impl Search {
         for (id, save) in savers {
             if let Some(room) = world.room_of(&save.place).filter(|room| self.is_last(*room) || self.fuller.as_ref().is_none_or(|fuller| fuller.room != *room)) {
                 let fights_there = asks.fights.iter().any(|fight| fight.room == room);
-                by_held.entry((&save.visit.held, fights_there.then_some(room))).or_insert_with(|| (room, Vec::new())).1.push((id, save));
+                by_held.entry((&save.visit.held, &save.gave, fights_there.then_some(room))).or_insert_with(|| (room, Vec::new())).1.push((id, save));
             }
         }
         let mut all: BTreeMap<Means, Vec<_>> = BTreeMap::new();
-        for ((held, _), (room, saves)) in by_held {
+        for (room, saves) in by_held.into_values() {
             let hoard = &world.archive.hoard;
+            let held = &saves[0].1.had(hoard);
             if self.fuller.as_ref().is_some_and(|fuller| fuller.room != room && !fuller.is(hoard, held)) {
                 continue;
             }
@@ -554,7 +555,7 @@ mod tests {
         for (id, memory) in (1..).zip(saves) {
             let place = Place::Scroll { room: START, cell: [id as i64, 0], pushed: None };
             let visit = Visit { held: world.archive.hoard.held(memory).into(), length: 1 };
-            world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(id), before: None, came_in: None, state: Packed::default() });
+            world.archive.offer(Id(id), Save { place, visit, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(id), before: None, came_in: None, gave: BTreeSet::new(), state: Packed::default() });
         }
         world
     }
@@ -572,6 +573,17 @@ mod tests {
         dream(&mut world, &[HIS], 3);
         assert_eq!(sure_ends(&world).count(), 1);
         assert_eq!(world.dreams.iter().filter(|dream| world.came_to(BEHIND, dream).is_some()).count(), 3);
+    }
+
+    #[test]
+    fn who_gave_a_thing_on_the_way_goes_on_as_who_has_it_and_is_not_sent_for_it_again() {
+        let mut world = world(&[[1, 2, 0], [0, 2, 0], [128, 2, 0]]);
+        dream(&mut world, &[HIS, HERS], 3);
+        assert_eq!(ids(goers_alone(&world))[0], [1]);
+        world.archive.all_mut().last().unwrap().1.gave = [(HIS.byte, HIS.bits)].into();
+        let [on, first] = goers_alone(&world);
+        assert_eq!((on.keys().collect::<Vec<_>>(), first.keys().collect::<Vec<_>>()), (vec![&1, &3], vec![&2]));
+        assert_eq!(on[&1], on[&3]);
     }
 
     fn dream(world: &mut World, took: &[Thing], times: usize) {
