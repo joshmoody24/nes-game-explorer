@@ -335,7 +335,7 @@ impl Roads {
 
     /// What those held who came to this room, as they set out
     pub fn came_to(&self, room: u32) -> impl Iterator<Item = &Holding> {
-        self.rooms.values().filter_map(move |exits| exits.came.get(&To::Room(room))).flat_map(|counts| counts.keys()).map(|&number| &self.holdings[number])
+        self.rooms.values().filter_map(move |exits| exits.came.get(&To::Room(room))).flat_map(|counts| counts.0.keys()).map(|&number| &self.holdings[number])
     }
 
     /// The rooms where tries that won this began.
