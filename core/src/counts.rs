@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
-use crate::dreams::{Pushed, Win};
+use crate::dreams::{is_luck, Pushed, Win, COIN};
 use crate::packed::in_order;
 use crate::place::Point;
 
@@ -141,6 +141,8 @@ pub struct Memories {
     pub after: Vec<u8>,
     /// Where it ended; None: nobody can say
     pub room: Option<Point>,
+    /// How many screens on its picture went, rounded, across and down; none if nobody can say
+    pub screens: Point,
 }
 
 /// How often each byte changed from the start of a try to its end, and how.
@@ -156,6 +158,12 @@ struct Changes {
     exchanged_down: u32,
     /// Lost some bits, kept others and won none, and isn't as when the game began: Kraid's raised statue, 130, can become 128
     gave_way: u32,
+    /// By as many as the picture came screens on, across and down
+    #[serde(default)]
+    went_along: [u32; 2],
+    /// Not at all when the picture came on, or the other way
+    #[serde(default)]
+    stayed_behind: [u32; 2],
 }
 
 impl Changes {
@@ -216,6 +224,23 @@ impl Tally {
         let Some(room) = room else { return };
         let away = self.away.entry(room).or_insert_with(|| vec![false; now.len()]);
         away.iter_mut().zip(now.iter().zip(&self.origin)).for_each(|(away, (now, origin))| *away |= now != origin);
+    }
+
+    /// A try whose picture went so many screens on, across and down.
+    pub fn came_on(&mut self, before: &[u8], now: &[u8], screens: Point) {
+        for (changes, (&was, &is)) in self.changes.iter_mut().zip(before.iter().zip(now)) {
+            let went = i64::from(is.wrapping_sub(was) as i8);
+            for k in (0..2).filter(|&k| screens[k] != 0) {
+                changes.went_along[k] += u32::from(went == screens[k]);
+                changes.stayed_behind[k] += u32::from(went * screens[k] <= 0);
+            }
+        }
+    }
+
+    /// Whether it tells the row or the column of the picture, as a map does: when that came so many screens on, it came as many on oftener than it stayed behind.
+    pub fn goes_with_picture(&self, byte: usize) -> bool {
+        let Changes { went_along, stayed_behind, .. } = self.changes[byte];
+        (0..2).any(|k| !is_luck(went_along[k], stayed_behind[k], COIN))
     }
 
     /// The memory of a save that is kept

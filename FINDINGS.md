@@ -16648,7 +16648,7 @@ A closed red door stops everybody in room [6,-7] of the natural game 9702. It co
 | most memory, 6 threads | 1,717 MB | 1,742 MB |
 
 - **The number is asked about, but hardly named more often:** 7 of 3,000 against 3 of 1,500 shows nothing; the first version had 11 with the same tries. The mark was two names in ten asked, and 7 of 55 miss it. That she comes to the room behind more often (14 of 3,000, main 2 of 2,000) is likely, not sure. Main's 1,500 askings here are among the 2,000 above.
-- **All rooms once:** 22.2M frames against main's 22.7M in the version before the last (job 10200), which kept a question of each try for every number; not counted again. A fresh game of 60M frames dreamt 31.9M by an earlier version (8effd330, one question of each number a round), main 25.7M and 19.8M with the same seed: too few to tell, and what landed wasn't measured in one. One thing may cost more there: a win that is no news no longer ends the asking and doesn't count as in vain.
+- **All rooms once:** 22.2M frames against main's 22.7M in the version before the last (job 10200), which kept a question of each try for every number; not counted again. A fresh game of 60M frames dreamt 31.9M by an earlier version (8effd330, one question of each number a round), main 25.7M and 19.8M with the same seed: too few to tell, and what landed wasn't measured in one. *Measured since: "No sign that rare-first dreams more".* One thing may cost more there: a win that is no news no longer ends the asking and doesn't count as in vain.
 - **Two forms that were worse:** one question of a number a round lost names in tiny/ (first name held 212 of 360, main 252 with the same dice). Questions of every try for all numbers held some 50 MB a thread.
 - **Not shown:** that she then opens the door in play. A run asked that room 179 times in 14 billion frames, and a name counts only once it held again.
 - **Gone with it:** in a round after a win every try goes on from the win. Main's tries that were left over could also go on from a line that had left a mark since.
@@ -16752,3 +16752,62 @@ The random tests hold without the exceptions they had, 30,000 worlds each; nobod
 **Why 47 are left in C.** The cheapest way is found with the least of each amount's level: 9 missiles count as 8. By that price 0 of 400,260 pairs are the wrong way round. Only the price that is told afterwards counts what she really has to win still. Whoever has less but is further on in a fight has fewer hits before her; and a way over a supply gets cheaper by the units she has beyond the least of her level, a straight way doesn't.
 
 **Weak:** nothing played. That last bit of a price is so small in C that no draw changed, so it stays. Elsewhere it can be as much as the units within a level cost.
+
+## No sign that rare-first dreams more (Dec 31, branch vain-dreams)
+
+Status: first look, three pairs of fresh games. Nothing in the program changed.
+
+**The worry:** one pair of fresh games (500M frames, dice 9821; 03587dc4 with rare-first, 5113ab84 the last main before it) dreamt 33% of its frames against 15%. Their files were deleted by the script that played them, so both programs played again, dice 9821 and 9823, and said of every asking why the room was due and what its frames went for. (With four threads the same dice give another game.)
+
+| dreamt of 500M frames | before | rare-first |
+|---|---|---|
+| the first pair, 9821 | 15% | 33% |
+| again, 9821 | 17% | 20% |
+| 9823 | 43% | 21% |
+| rooms at 500M, in that order | 105, 107, 158 | 109, 122, 107 |
+
+- **Most likely chance.** Twice as much in one pair, half as much in another. Games of one program differ by nearly three times, so three pairs would show only a very large difference.
+- **The suspect can't explain a doubling:** what a win that is no news costs isn't counted as in vain, so more is asked beside it. Such wins took 1.2% and 2.0% of the dream frames with rare-first, 0.6% and 1.3% before. Whether a room is asked again doesn't go by what they cost, but the number they name can make it due at once: all askings due for a number that may be luck, from whatever win, took 4.4% and 11.3%, before 1.8% and 5.8%.
+- **Part of what makes games differ is how often all rooms are asked anew.** Each time there is more to lend of what a dream once took, nearly every room is due at once: 60 to 150 askings, 4 to 14M frames. The four games had 3 to 8 such waves of 60 rooms or more; "more to lend" took a quarter to two fifths of their dream frames. Of the 107M frames between the two games of 9823 they are 46M, and rooms asked again because twice as much was played another 46M. The game that dreamt most also reached the most rooms; which caused which wasn't looked at.
+- **Do the waves pay?** Of 2,405 such askings 95 came to a new room, of 3,172 because twice as much was played 201. That one game had 77 and 157 of these; in the other three it was 1.2% and 2.0%. Not looked at: which thing set off each wave, and whether it was junk.
+- Counted by a copy of dreams.rs that prints, which draws no dice: ~/metroid-work/dreams-doubled/s (probe.py, table.py, again.py; jobs 10285 to 10288 to 250M frames, 10308 to 10311 on to 500M).
+
+## Audit (Dec 31, 12:51)
+Read only, six hours and thirteen landings that touch the program after the last one.
+
+1. **The running fresh pair's mark couldn't fail:** one game had passed its bar at 250M already. A second mark was written before 500M was read: both games together under 333 rooms at 1,000M (0.7 of Dec 30's 476), or bombs in neither, is harm too.
+2. **Not ready for the game that counts:** no program of today has played past 1,000M from switching on. The natural game had eight programs and 76 dreams filled in by a tool. First risk: both bosses in one saver.
+3. **What the whole way takes may be reckoned too low:** some 100 missiles for the last hall; the two throwaway walks that won used 147 and 152. Whoever would be sent is walked first, before that change lands.
+4. **Mends found one by one on one path:** six of today's landings weren't raced. The twin (dice 22, 7.16 billion frames) goes on now by today's main, untouched. If it needs new mends, they fit one path. It shares its first 6 billion frames with the natural game, so only a fresh game proves it.
+5. **A limit passed:** supplies-as-needs ran out of memory on late games; "mended or reverted by 11:20" became 12:01, and three more changes landed on it meanwhile.
+
+Acted on: 1, 3, 4; the natural game is paused at 24 billion frames, for it played against a wall known since 11:48. Next: `FILL_UP` and `walk.rs` go out right after the whole way's use is in.
+
+## A number that tells her row is no fight (Dec 31, branch place-not-fight)
+
+Byte 79 is one up in each room further down. Dreams see something follow when it goes on, so it was moved on like a boss's health: 118,026 steps at [19,-7] of the natural game alone, and nobody could win it.
+
+- **The rule:** of all tries whose picture went some screens on (rounded), count for each byte how often it came just as many on, and how often it stayed or went the other way. If the first is oftener than luck explains (`is_luck`, a coin), across or down, the byte says where she is and is no longer pushed.
+- **On real tries** (10M frames, in the natural game 54M, on copies; jobs 10332, 10333), came along to stayed behind:
+
+| file | 79, down | the nearest of the numbers still pushed |
+|---|---|---|
+| fresh game 9701, 1.0B | 1353 to 607 | none over 0.01 |
+| fresh game 9702, 1.0B | 2812 to 1418 | none over 0.01 |
+| natural game, 15B | 2511 to 1158 | 101, down: 390 to 5982 |
+| both bosses dead, 47.8B | 1768 to 423 | 943, across: 124 to 1237 |
+| at the last boss, 47.9B | 2810 to 490 | 101, across: 81 to 979 |
+
+- **What stays:** both bosses (1035), the last boss and what stands before him (153, 1883 to 1915), the red doors (911 to 959). In tiny/ the room's number is one that says where; energy, shots, boots, the kills, the door and a boss's health aren't.
+- **What it changed:** the savers whose place was told by 79 are told apart by their cell alone: 19,581 of 1.7M in the natural game, 6,050 of 149,000 and 1,143 of 231,000 in the fresh ones. Goal turns: none went to 79 at these moments on main either (30M frames on each fresh game, main and branch, jobs 10321 to 10324; natural game, 10302), so no turn is seen to be saved. It keeps away what happened before: 452M frames for "win 97&4 first".
+- **Two forms that were wrong:** "came along in more than half of the tries" (in the natural game 79 did so in 47 of 100; in others it was a screen early or late), and "oftener than it stayed" without the luck test: a single try could take a fight out, and its savers' places are then merged for good (first review).
+- **Borders crossed instead of the way measured:** in Metroid as clear or clearer (natural game 13600 to 4124, 9702 4001 to 1054). But in tiny/, which slides from room to room, a few pixels over a border counted as a screen: its room's number came along 968 to 830 by borders, 1160 to 471 measured, the same tries.
+- **What doesn't part them** (jobs 10106 to 10250, files as they lie): the supplies' rule (`is_where`), whether it changes while the picture stands (4 of 10 changes of 79 do), whether the same picture shows the same number, whether it goes back within one stay (the last boss's barriers heal: 48 up to 619 down).
+- **Why `supplies.rs` keeps its own rule:** it also throws out numbers that hang on the room and don't go with the picture (natural game: 35, 40, 60, 1032, 1402, 1482; each came along in under 2 of 100 savers). With this rule alone they would count as supplies.
+- **Weak:**
+  - A file from before counts from nothing, so 79 stays pushed until the tries of that program say otherwise.
+  - A map's number that comes along in another measure (four a row, or half a screen a step) passes unseen, unless it does in the other direction.
+  - Numbers that are neither a fight nor a place stay in: 56, 101, 813, 1145, 1223.
+  - A game whose picture never scrolls or turns a screen says nothing.
+  - Tries count as if each were by itself. Seven in a row from one save could take a fight out in a game that hardly crossed a screen before.
+- Scripts: ~/metroid-work/place-not-fight/s (told.rs counts it in any file).
