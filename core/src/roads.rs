@@ -588,7 +588,7 @@ impl Ways {
         }
         self.ask_last(last, &key.1);
         let steps = &self.steps[&key.1];
-        let far = Arc::new(tries_to(last, &key.1, steps, steps.to.get_or_init(|| self.from_room_to_room(&steps.her))));
+        let far = Arc::new(tries_to(last, &key.1, steps, steps.to.get_or_init(|| self.between_rooms(&steps.her))));
         self.far.insert(key, far.clone());
         far
     }
@@ -600,7 +600,7 @@ impl Ways {
         self.steps[&held].last[&last.asked()]
     }
 
-    fn from_room_to_room(&self, her: &Her) -> FxHashMap<u32, Vec<(u32, u64)>> {
+    fn between_rooms(&self, her: &Her) -> FxHashMap<u32, Vec<(u32, u64)>> {
         let mut steps: FxHashMap<u32, Vec<(u32, u64)>> = FxHashMap::default();
         for (&from, (to, laid)) in &self.rooms {
             to.iter().zip(laid.prices(her)).for_each(|(&to, price)| steps.entry(to).or_default().push((from, price)));

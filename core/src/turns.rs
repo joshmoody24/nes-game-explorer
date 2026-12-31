@@ -258,6 +258,10 @@ impl Toward {
     }
 }
 
+/// How many tries it is for her, what she wins first, and her room
+#[cfg(test)]
+type Hers = (u64, Option<Win>, Point);
+
 #[cfg(test)]
 impl Toward {
     fn stands(&self) -> impl Iterator<Item = (&Means, Stand, Id)> + '_ {
@@ -268,8 +272,7 @@ impl Toward {
         self.stands().map(|(means, _, id)| (id, means))
     }
 
-    /// How many tries it is for her, what she wins first, and her room
-    pub fn stand_of(&self, world: &World, id: Id) -> Option<(Means, (u64, Option<Win>, Point))> {
+    pub fn stand_of(&self, world: &World, id: Id) -> Option<(Means, Hers)> {
         let (means, (tries, way, room), _) = self.stands().find(|(.., its)| *its == id)?;
         let first = self.teams[means].ways[way].get(&world.rooms[&room]).and_then(|step| step.last.wins);
         Some((means.clone(), (tries, first, room)))
