@@ -91,7 +91,7 @@ pub fn replayed(path: &Path, game: &Game, only_living: bool) -> Result<(Began, B
     stored.world.lines = Arc::into_inner(lines).expect("what the threads were given is free once they told");
     let elsewhere = stored.led_elsewhere(&states)?;
     if !elsewhere.is_empty() {
-        tell(stderr(), &format!("{} living saves came out different and are left out", elsewhere.len()));
+        tell(stderr(), &format!("{} saves came out different and are left out", elsewhere.len()));
         states.retain(|id, _| !elsewhere.contains(id));
     }
     Ok((stored.began, made.into_iter().filter_map(|(id, (at, place))| Some((id, Replayed { at, place, state: states.remove(&id)? }))).collect()))
@@ -326,7 +326,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     let at_first = world.frames;
     if !gone.is_empty() {
         let some: Vec<u64> = gone.iter().take(10).map(|id| id.0).collect();
-        tell(stdout(), &format!("among them {some:?}; the file with them: {:?}", file.set_aside(at_first)));
+        tell(stdout(), &format!("among them {some:?}; the file with them: {}", file.set_aside(at_first)?.display()));
     }
     let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), size: file.size, began: Moment::now(at_first), threads: limits.threads, said: Instant::now() }));
     let mut dice = begin_anew(&pool, limits.seed, at_first)?;
