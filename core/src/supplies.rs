@@ -209,8 +209,14 @@ fn spends(console: &mut Console, byte: usize, moment: &Moment) -> Result<[bool; 
         Ok(console.byte(&console.now()?, byte))
     };
     let presses = PRESSES.iter().filter(|&&press| press & TURBO == 0);
-    let all = presses.map(|&press| Ok((press, [left(press, moment.held)?, left(press, moment.held.saturating_add(1))?]))).collect::<Result<Vec<_>>>()?;
-    Ok(SWITCHES.map(|switch| spends_alone(switch, moment.held, &all)))
+    let [held, more] = and_one_more(moment.held);
+    let all = presses.map(|&press| Ok((press, [left(press, held)?, left(press, more)?]))).collect::<Result<Vec<_>>>()?;
+    Ok(SWITCHES.map(|switch| spends_alone(switch, held, &all)))
+}
+
+fn and_one_more(held: u8) -> [u8; 2] {
+    let held = held.min(u8::MAX - 1);
+    [held, held + 1]
 }
 
 /// left: of what she held and of one more, by press. Without the switch it never falls; with it one more is left of one more: a shot's own place is only set anew.
@@ -338,16 +344,20 @@ mod tests {
             console.hold(press, frames);
         }
         let mut state = console.now().unwrap();
-        for (byte, value) in [(facing, 1), (shots, 5), (shot_x, 250)] {
-            state[console.offset(byte)] = value;
-        }
-        let mut spent_by = |byte| {
-            let moment = Moment { held: console.byte(&state, byte), state: state.clone(), presses: Vec::new() };
+        state[console.offset(facing)] = 1;
+        let mut spent_by = |byte, held| {
+            state[console.offset(byte)] = held;
+            let moment = Moment { held, state: state.clone(), presses: Vec::new() };
             let spends = spends(&mut console, byte, &moment).unwrap();
             SWITCHES.into_iter().zip(spends).filter(|(_, spends)| *spends).map(|(switch, _)| switch).collect::<Vec<_>>()
         };
-        assert_eq!(spent_by(shots), [B]);
-        assert_eq!(spent_by(shot_x), []);
+        assert_eq!(spent_by(shots, 5), [B]);
+        assert_eq!(spent_by(shot_x, 250), []);
+    }
+
+    #[test]
+    fn who_holds_as_much_as_a_byte_can_is_asked_with_one_less() {
+        assert_eq!([0, 7, 254, 255].map(and_one_more), [[0, 1], [7, 8], [254, 255], [254, 255]]);
     }
 
     #[test]
