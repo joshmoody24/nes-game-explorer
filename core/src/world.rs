@@ -162,6 +162,8 @@ impl World {
     pub fn line_goes_on(&mut self, from: &Save, presses: Vec<u8>, mut save: Save) -> (Id, Save) {
         let id = self.lines.go_on(save.parent, presses);
         save.came_in = if from.place.room() == save.place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, state: from.state.clone() }) };
+        let given = from.place.room().map(|room| self.archive.hoard.given(&from.visit.held, &save.visit.held).into_iter().map(move |thing| (thing, room)));
+        save.gave = from.gave.iter().copied().chain(given.into_iter().flatten()).collect();
         (id, save)
     }
 
@@ -272,7 +274,7 @@ mod tests {
     fn find(world: &mut World, length: u64, parent: Id, place: Place, now: Vec<u8>) {
         let save = Save {
             place, visit: Visit { held: world.archive.hoard.held(&now).into(), length }, parent, position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0),
-            before: None, came_in: None, state: Packed::default(),
+            before: None, came_in: None, gave: BTreeSet::new(), state: Packed::default(),
         };
         world.found(&save.clone(), Vec::new(), save, &now);
     }
@@ -297,7 +299,7 @@ mod tests {
         world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask: 255, kind: Kind::Proven }, Entry { byte: 2, mask: 1, kind: Kind::Item }]), Vec::new());
         let save = |parent, place, held: [u8; 2]| Save {
             place, visit: Visit { held: held.into(), length: 1 }, parent: Id(parent), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0),
-            before: None, came_in: None, state: Packed::default(),
+            before: None, came_in: None, gave: BTreeSet::new(), state: Packed::default(),
         };
         let next_door = |cell| Place::Scroll { room: [1, 0], cell: [cell, 0], pushed: None };
         world.begin(save(0, cell(0), [0, 0]), &[0; 4]);
@@ -319,6 +321,23 @@ mod tests {
         assert_eq!(without(&[5]), (vec![5], vec![1, 2, 3, 4], Some(Id(4)), 4));
         assert_eq!(without(&[4, 5]), (vec![4, 5], vec![1, 2, 3], None, 3));
         assert_eq!(without(&[3, 4]), (vec![3, 4], vec![1, 2, 5], Some(Id(5)), 4));
+    }
+
+    #[test]
+    fn what_went_as_something_else_came_was_given_and_her_line_remembers_it() {
+        const KEY: ((usize, u8), Point) = ((1, 1), [0, 0]);
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        world.archive.rehoard(Hoard([(1, 1, Kind::Item), (1, 2, Kind::Item), (2, 1, Kind::Won), (3, 255, Kind::Proven)].map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec()), Vec::new());
+        let holds = |held: [u8; 4], gave: &[((usize, u8), Point)]| Save {
+            place: cell(0), visit: Visit { held: held.into(), length: 1 }, parent: Id(1), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0),
+            before: None, came_in: None, gave: gave.iter().copied().collect(), state: Packed::default(),
+        };
+        world.begin(holds([1, 0, 0, 9], &[]), &[0; 4]);
+        let mut comes = |from: Save, to| world.line_goes_on(&from, Vec::new(), holds(to, &[])).1;
+        let opened = comes(holds([1, 0, 0, 9], &[]), [0, 2, 0, 9]);
+        assert_eq!((&opened.gave, opened.visit.held[0]), (&BTreeSet::from([KEY]), 0));
+        assert_eq!(comes(opened.clone(), [0, 2, 1, 5]).gave, [KEY].into());
+        assert!(comes(holds([1, 0, 0, 1], &[]), [0, 0, 0, 9]).gave.is_empty(), "it only went, as a supply came");
     }
 
     #[test]
