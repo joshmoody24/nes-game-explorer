@@ -16493,11 +16493,11 @@ Status: built, nothing played. Checked in made-up worlds only (unit tests).
 
 What a step of a fight took others so far says what the whole fight needs. Those needs join the amounts that dreams took: each is fetched if fetching it and going on from there costs less than going on as she is.
 
-- As she is: the steps her supplies last for at her own price, each one after those at the price for who has none of it. So of ten steps that take 20 each, 60 lasts for three and she fetches; with two steps left she fights on. If fetching is dear she fights on in any case.
+- As she is: each step costs what it costs who holds what is left to her by then. So of ten steps that take 20 each, who holds 60 pays for most of them what who has nothing pays, and she fetches; with two steps left she fights on. If fetching is dear she fights on in any case. Several supplies need no rule of their own. (First form: only the supply that made the whole fight dearest counted, also for who was in its midst. Then who held more of the other could be dearer; the test for that is in goals.rs.)
 - Going on, winning an item first and fetching first are three tables. In one table each room keeps one way, weighed by all steps of a fight: who had two hits left was sent away (every-fight, first review), or who was sent to fetch was led to the fight (its fourth).
 - The number of every fight that an end asks for is told, wherever its room is.
 - Roads note a supply from when it is proven, not only once a dream took it.
 - "Needless by half" is out: it looked at single hits, and a single hit doesn't show whether she lasts. The price of who has none says the same by degrees.
 
-Known weak: where several supplies would give out in one fight, only the one that makes the whole fight dearest counts, also for who is in the midst of it. Amounts are told apart by doublings: 130 passes for 250. Tries from before a supply was noted don't say how much of it they held, so they count for nobody who holds some.
+Known weak: amounts are told apart by doublings, and she counts as the fullest of her level: 130 passes for 250. Tries from before a supply was noted don't say how much of it they held, so they count for nobody who holds some.
 Not known: how much longer it takes to find who goes, with three ways instead of two and more things told apart. FILL_UP and walk.rs are still in.
