@@ -1233,12 +1233,13 @@ mod tests {
 
     #[test]
     fn her_aim_tells_what_she_was_sent_to_win_first_and_the_room_that_comes_next_unless_she_wins_it_here() {
-        let aim = |memory: [u8; 3]| {
-            let world = world_of(&[(memory, START)]);
+        let aim = |(memory, room)| {
+            let world = world_of(&[(memory, room)]);
             let aim = who_goes(&world)[0].pick(&world, &mut Dice::new(&[1])).unwrap().1;
             (aim.first, aim.next)
         };
-        assert_eq!([[1, 0, 0], [0, 2, 0], [1, 2, 0]].map(aim), [(Some((1, 2)), None), (Some((0, 1)), None), (None, None)]);
+        assert_eq!([([1, 0, 0], START), ([0, 2, 0], START), ([1, 2, 0], START)].map(aim), [(Some((1, 2)), Some(HER_ROOM)), (Some((0, 1)), Some(HIS_ROOM)), (None, Some(STATUES))]);
+        assert_eq!(aim(([0, 2, 0], HIS_ROOM)), (Some((0, 1)), None));
     }
 
     #[test]

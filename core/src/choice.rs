@@ -338,7 +338,7 @@ mod tests {
             (0..999).filter_map(|_| { let (id, aim) = choice.pick(&world, &mut dice); Some((id.0, Aim { halvings: 0, ..aim? })) }).collect::<BTreeMap<_, _>>()
         };
         let after = aims(&mut choice);
-        assert_eq!([13, 14, 15].map(|id| after.get(&id)), [Some(&Aim { end: [2, 0], first: None, price: 1, ..Aim::default() }), None, None]);
+        assert_eq!([13, 14, 15].map(|id| after.get(&id)), [Some(&Aim { end: [2, 0], next: Some([2, 0]), first: None, price: 1, ..Aim::default() }), None, None]);
         choice.new_round(&world);
         assert_eq!(aims(&mut choice), after, "found anew it is the same");
     }
