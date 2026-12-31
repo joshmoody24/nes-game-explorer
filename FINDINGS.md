@@ -16861,11 +16861,11 @@ Before the last boss lies a hall with five barriers. His 32 hits took some 45 mi
 | 0 | 16 to 53 missiles, in the hall | 17,600 to 26,400 |
 
 - **What then came of it** (first look, one game, 210M frames more, jobs 10360, 10367): the fullest two rooms before the hall went from 96 missiles and 120 energy to 105 and 260; three rooms before from 99 and 190 to 107 and 340. The old program had brought nobody fuller there from 22 to 24 billion frames.
-- **How much the hall takes:** the lines of the 600 who had come furthest at him had used 42 missiles for the barriers' 40 steps and 8 for 6 hits (job 10350). Short walks use much more: from the hall's door with 105 missiles and 350 energy, or 115 and 480, nobody reached him in 50,400 tries (nine walks, furthest 35 of 72 steps, 2 to 3 missiles a step; job 10371). A walk goes on from the first that hits, the crowd from the thriftiest.
+- **A condition that was not met:** those it sends should reach him and win when walked from the hall's door with what they would bring. 0 of 9 walks did, the best got 35 of the 72 steps (40 at the barriers, 32 at him), with 100 to 480 energy and 95 to 115 missiles, 50,400 tries each (job 10371). A walk goes on from the first that hits and burns 2 to 3 missiles a step. The lines of the 600 who had come furthest at him had used 42 missiles for the 40 steps and 8 for 6 hits (job 10350); the price reckons with 1.4 to 2.3 a step, from all steps made in play. It landed all the same: main sent nobody who could last, this sends the best there are.
 - **How full she is** is told in one way now: a basket halves by doublings whether a fight's use is known or not (review of 13:13, points 4 and 5). And what takes several steps is priced also by itself where it is made, so who lacks few does it there.
 - **Time to find who goes** (one thread, 21 billion frames, job 10393 and 10394): 29.0 and 23.8 s on main, 20.8 and 21.4 s here.
 - **Weak:**
-  - What crossing a room takes isn't in the price: from the red door to the hall it is tens of energy (job 10357).
+  - The price leaves out what crossing rooms takes: from the red door to the hall it is tens of energy (job 10357).
   - The order of fights goes by the order in which rooms were found.
   - A way from elsewhere is chosen for the least of her level and priced to the unit.
   - The barrier whose steps nobody measured counts by its steps alone.
