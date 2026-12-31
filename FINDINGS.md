@@ -16300,7 +16300,7 @@ Same start, same dice, both arms from late files of the big game:
 - "Strong" and "fit" in these games' notes mean 100+ energy and 16+ missiles. The marks said 20+; both arms were counted by 16+.
 - The diary's format goes from 6 to 7 with this. The fourth number of an aim is these halvings; in diaries of format 7 that branches wrote on Dec 30 before 835d8bc9 it is how many tries more than the nearest's.
 
-## Who holds more is sometimes priced dearer: the two smallest cases (known since Dec 29 and 30, still open)
+## Who holds more is sometimes priced dearer: the two smallest cases (known since Dec 29 and 30, mended Dec 31: "Who holds more is never priced dearer")
 
 `Laid::prices` (`roads.rs`) counts only the tries of those who compare with her, which is a different crowd for each of two. Both cases were ignored tests in `goals.rs`; git keeps them (01d759cd).
 
@@ -16691,7 +16691,7 @@ Time to find who goes, three stored games, before and after, the better of two r
 
 ## A door that others passed in play costs no more than it cost them all (Dec 31, branch played-counts)
 
-**What was wrong**, read from a copy of the natural game 9702 (some 20.7 billion frames, nothing played). All of 1,031,576 goal turns began in the first shaft or farther back, though savers stood up to nine rooms nearer. At one door on the way one in 36 tries had come through in play, all by savers with 64 missiles or more. Amounts count by doublings, so a saver with 57 compares with none of those, and what a passage costs her "at first" was what dreams said, 4,647 or more. So who stood nearest was priced 6,079 and who stood farther back with 66 missiles 1,434.
+**What was wrong**, read from a copy of the natural game 9702 (some 20.7 billion frames, nothing played). All of 1,031,576 goal turns began in the first shaft or farther back, though savers stood nearer: some with the item it takes up to six rooms on, others without it in the hall before the goal. At one door on the way one in 36 tries had come through in play, all by savers with 64 missiles or more. Amounts count by doublings, so a saver with 57 compares with none of those, and what a passage costs her "at first" was what dreams said, 4,647 or more. So who stood nearest was priced 6,079 and who stood farther back with 66 missiles 1,434.
 
 **Now** a passage costs at first what it cost everybody together in play once anybody came through, if that is less than dreams say. Her own vain tries make it dearer as before.
 
@@ -16701,3 +16701,29 @@ Time to find who goes, three stored games, before and after, the better of two r
 | draws that begin past the first shaft | 0% | 91% |
 
 **Weak.** One game, one moment, and draws aren't play: the game got past that door by itself some 150M frames later, when a saver with 64 missiles came by. A door that needs a lot looks cheap to who has little, until her kind has failed there often enough. Whoever lacks an item that four of five dreams took still pays five times as much for the last step there: that is what dreams said, not shown wrong.
+
+## Who holds more is never priced dearer (Dec 31, branch no-dearer)
+
+**What was wrong.** A crossing was priced for each holding anew, by the tries of those who compare with it: who holds no less, or no more. For the stronger of two that is another crowd. So she could pay for the vain tries of somebody with something else, whom the weaker didn't compare with. In a natural game's file (1.96M savers, one goal) 106 of 36,432 pairs in one room were dearer with more, by up to 1.32 times; in an older file up to 6.1 times. The random test for it went red now and then and held up others' landings.
+
+**Now** (`roads.rs`, `Prices`) whoever tried in a room is priced once, as before, but never dearer than somebody who tried there with less. Anybody else pays what the crossing costs at first, but no less than who tried with more and no more than who tried with less. The whole way follows by itself, also through a fight that uses up a supply.
+
+- The simple form, "at most the price of any holding within hers", can't be reckoned as it reads: holdings that nobody tried count too, and there is no end of those. So it isn't always the stronger one's price that falls; the weaker one's can rise.
+- One came through with nothing, 99 with one thing failed, and she holds another thing. She paid 52, now 101: who holds more failed so often that the one was lucky, and that holds for her too.
+- Two rules went, for they follow: whose vain tries tell her how hard a win is no longer hangs on what she holds, and a fight's step needn't be told that it is no easier with less.
+
+The random tests hold without the exceptions they had, 30,000 worlds each. Three stored late games, nothing played, one thread. Counted are the savers from whom a way was found. For the pairs, up to 120 holdings of each room were drawn, and all pairs of those counted where one holds all of the other's and more.
+
+| | A: 186,902 savers, one goal | B: 1,587,544, four goals | C: 897,576, four goals |
+|---|---|---|---|
+| pairs dearer with more, before | 106 of 36,432 | not counted | 485 of 111,911, by up to 1.06 times |
+| the same now | 0 | not counted | 47, by up to 1.01 times |
+| savers priced lower, the same, higher now | 126,819, 13,264, 46,819 | not counted | 319,059, 31,161, 547,356 |
+| of 5,000 draws for each goal, how many send somebody else | 0 | not counted | 0 |
+| finding who goes, before and now | 1.0 to 1.5 s, 1.1 to 1.9 s | 38 s, 20 to 25 s | 36 s, 34 s |
+
+(C: pairs and savers of its first goal; the other three look the same.)
+
+**Why 47 are left in C.** The cheapest way is found with the least of each amount's level: 9 missiles count as 8. By that price 0 of 400,260 pairs are the wrong way round. Only the price that is told afterwards counts what she really has to win still. Whoever has less but is further on in a fight has fewer hits before her; and a way over a supply gets cheaper by the units she has beyond the least of her level, a straight way doesn't.
+
+**Weak:** nothing played. That last bit of a price is so small that no draw changed, so it stays.
