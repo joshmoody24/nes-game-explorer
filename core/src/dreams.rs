@@ -788,6 +788,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn nobody_asks_about_the_stack_a_supply_a_name_that_held_or_one_she_can_win_nothing_by() {
+        const SHE_HAS: usize = 1200;
+        let [supply, held, no_use, other] = [1201, 1202, 1203, 1204].map(|byte| Move { byte, rises: true });
+        let (mut console, states, line) = up_from_the_first_room();
+        let mut player = Dreamer::new(&mut console, &TINY, Vec::new());
+        let start = player.poked(&states[0], [(SHE_HAS, 1)].into_iter());
+        let stack = Move { byte: player.console.stack(&start).start, rises: true };
+        let then = player.poked(&start, [stack, supply, held, no_use, other].iter().map(|way| (way.byte, player.memory_of(&start)[way.byte] + 1)));
+        let mut moves = Moves { names: Leaves::from([(held, Vec::new()), (no_use, vec![(SHE_HAS, 1, 1)])]), again: [(held, [1, 0])].into(), ..Moves::default() };
+        let mut dice = Dice::new(&[0]);
+        let watched = Watched { room: HERE, moments: vec![at(&start, [0, 100]), at(&then, [0, 100])] };
+        moves.see(&player, watched, Rc::new(Try { line, buttons: vec![0] }), &[Thing { byte: supply.byte, bits: 255, least: 1 }], &mut dice);
+        player.frames = 1_000_000;
+        assert!(moves.ask(&mut player, &mut dice).is_none());
+        assert_eq!(moves.asked.into_keys().collect::<Vec<_>>(), [other]);
+    }
+
     /// Of 16 copies only the last was just hurt: that runs off by itself.
     #[test]
     fn what_moves_in_the_last_try_alone_is_asked_about_too() {

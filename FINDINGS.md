@@ -16601,7 +16601,7 @@ Since each way has what its own dreams took, finding who goes took over 6 times 
 A closed red door stops everybody in room [6,-7] of the natural game 9702. It counts her hits (byte 911, five open it), but 179 dreams in that room never named the number, so nobody kept a place for who had hit it. One try in 400 to 600 hits the door.
 
 - **Cause:** each try's questions were asked as soon as it was over, until asking in vain had cost half of all frames. By the time the rare number came, what moves in every try had mostly used that up. "Rarest first" was the order already, but it only ever saw one try.
-- **Now:** all 16 tries of a round first, then the questions, in the same order and with the same half. No new rule. Of a number that moved in several tries the last one is asked about, so that few states are held.
+- **Now:** all 16 tries of a round first, then the questions, in the same order and with the same half, till one wins; the next round goes on from there, and what wasn't asked yet waits. Of a number with a name one question of each try waits, of the others the last.
 - **Four ways beside each other** (a copy of the file at 15,190M; jobs 9992 and 10028, `dreams.rs` with counters; the askings begin alike, two sets of dice). Dream frames: each of the 455 rooms three times. Rarest asked: of the numbers that came in one try only, how many were asked about. The rest: 2,000 askings of [6,-7], the second way 500.
 
 | way | dream frames | rarest asked | tries that hit the door | asked about | askings that named it | askings that came to the room behind |
@@ -16611,10 +16611,23 @@ A closed red door stops everybody in room [6,-7] of the natural game 9702. It co
 | at the end whoever came once, past the half | 74.7M | 100% | 36 | 36 | 13 | 12 |
 | **all tries first, then the rarest** | 67.3M | 98% | 46 | 43 | 13 | 13 |
 
-- **The program itself** (jobs 10094, 10100): 3,000 askings of [6,-7]: 60 tries hit the door, 56 were asked about, 11 askings named it, 16 came to the room behind. A first job of 1,000 askings, with the same dice as the first 1,000 of these, named it once, main beside it three times. So it names less often than the table's last row (11 of 3,000 against 13 of 2,000), and just misses the mark set before it was read, two names in ten asked (11 of 56). What is sure is that the questions are asked; that it names more is likely, not sure. All rooms once: 22.0M frames, main 22.7M; [6,-7] 1,000 times: 53.2M, main 51.9M. Some 5 MB more memory a thread.
-- **Not shown:** that she then opens the door in play. A run asked that room 179 times in 14 billion frames: at 11 of 3,000 that gives one name in half of such runs, and a name counts only once it held again. In the other rooms the numbers the run is sure of are named as often as before (8 of the askings' numbers against 11 of main's; without names given 8 against 5): too few to tell a difference.
-- **Gone with it:** in a round after a win every try goes on from the win. Main's tries that were left over could also go on from a line that had left a mark since. And a round's questions no longer end at its first win, so several wins may each get their 16 tries.
-- **Still so:** of ten times that the door's number is asked about, two or three name it. Why the others don't was not looked at.
+- The table is of a first version that asked all questions of a round and went on from each win. What landed (6dc8a124):
+
+| | main | now |
+|---|---|---|
+| 3,000 askings of [6,-7] (job 10216): tries that hit the door, asked about | | 60, 55 |
+| of these askings: named it, came to the room behind | 3 and 1 of 1,500 | 7 and 14 of 3,000 |
+| tiny/ with two doors whose hits have names, 360 askings (jobs 10199, 10214): first name held, stood behind both | 234, 36 | 286, 75 |
+| dream frames an asking: [6,-7]; rooms with sure numbers (jobs 10200, 10216) | 51.6K; 61.3K | 54.7K; 63.4K |
+| the same rooms, 1,110 times that a sure name was told: it held | 106 | 128 |
+| most memory, 6 threads | 1,717 MB | 1,742 MB |
+
+- **The number is asked about, but hardly named more often:** 7 of 3,000 against 3 of 1,500 shows nothing; the first version had 11 with the same tries. The mark was two names in ten asked, and 7 of 55 miss it. That she comes to the room behind more often (14 of 3,000, main 1 of 1,500 and 2 of 2,000) is likely, not sure.
+- **All rooms once:** 22.2M frames against main's 22.7M in the version before the last (job 10200), which kept a question of each try for every number; not counted again. A fresh game of 60M frames dreamt 31.9M, main 25.7M and 19.8M with the same seed: too few to tell.
+- **Two forms that were worse:** one question of a number a round lost names in tiny/ (first name held 212 of 360, main 252 with the same dice). Questions of every try for all numbers held some 50 MB a thread.
+- **Not shown:** that she then opens the door in play. A run asked that room 179 times in 14 billion frames, and a name counts only once it held again.
+- **Gone with it:** in a round after a win every try goes on from the win. Main's tries that were left over could also go on from a line that had left a mark since.
+- **Still so:** of ten times that the door's number is asked about, one to three name it. Why the others don't was not looked at.
 - Scripts: ~/metroid-work/rare-first/s (arms.py, count.py, probe.rs).
 
 ## While no goal is known, dreams go on in the last room reached (Dec 31, branch front-dreams)
