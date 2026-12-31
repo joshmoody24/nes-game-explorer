@@ -92,6 +92,8 @@ pub struct Segment {
     pub finds: Vec<(Place, Vec<Find>)>,
     pub presses: Vec<u8>,
     pub tried: Tried,
+    /// Where it ended, if she still plays and anybody knows where that is
+    pub end: Option<(Place, Find)>,
 }
 
 /// What a try showed beside its saves. Which start it had, only who chose it can say: start, held and for_a_goal are left to run.rs.
@@ -238,18 +240,21 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
         }
     }
     let (is_beaten, frames) = beaten_at_end(console, &state, at.room(), changed.len(), waits_end)?;
-    if is_beaten {
-        let find = Find { held, length: start.length + steps as u64, position: camera.position, before: rooms.before, look: sprite_look(&memory), state: state.clone() };
-        finds.of.push((Place::Beaten, vec![find]));
-    }
+    let end = Find { held, length: start.length + steps as u64, position: camera.position, before: rooms.before, look: sprite_look(&memory), state: state.clone() };
     let still_plays = is_beaten || !camera.is_lost() || {
         probe_frames += PROBE_FRAMES;
         listens(console, &state)?
     };
+    let end = if is_beaten {
+        finds.of.push((Place::Beaten, vec![end]));
+        None
+    } else {
+        (still_plays && camera.sure() && at.room().is_some()).then_some((at, end))
+    };
     let memories = still_plays.then(|| Memories { before, after: memory, room: at.room().filter(|_| camera.sure()) });
     let frames = steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames;
     let tried = Tried { start: Id::default(), held: Held::new(), for_a_goal: false, before: start.before, frames, came, most, began, landed, memories };
-    Ok(Segment { finds: finds.of, presses, tried })
+    Ok(Segment { finds: finds.of, presses, tried, end })
 }
 
 #[cfg(test)]

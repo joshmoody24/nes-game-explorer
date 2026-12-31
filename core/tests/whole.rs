@@ -359,7 +359,7 @@ fn a_boss_out_of_reach_is_named_and_no_other_byte() {
         all.extend(dreams);
     }
     // One case's askings are too few: of 50 times his health held 3, and luck may do that.
-    assert!(pushed(&all, |_| false).iter().map(|one| (one.room, one.number)).eq([([1, 0], Move::down(HEALTH))]), "another byte may be named by luck, but doesn't hold");
+    assert!(pushed(&all, None, |_| false).iter().map(|one| (one.room, one.number)).eq([([1, 0], Move::down(HEALTH))]), "another byte may be named by luck, but doesn't hold");
 }
 
 /// Every copy holds his kill.
@@ -691,7 +691,7 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
     // Few of these saves lack a thing that a try wins: where she stands across a screen goes up in nearly every one.
     let hoard = Hoard([&world.archive.hoard.0[..], &[Listing { byte: X, mask: 255, kind: Kind::Item }]].concat());
     let listed = Listed { hoard, pushed: world.pushed.clone() };
-    let (mut other_rooms, mut came_from_another, mut wins) = (0, 0, 0);
+    let (mut other_rooms, mut came_from_another, mut wins, mut nowhere) = (0, 0, 0, 0);
     for (_, save) in world.archive.saves() {
         let from = From { place: save.place, position: save.position, before: save.before, length: save.visit.length, state: packer.unpack(&save.state).unwrap() };
         let segment = explore(&mut console, &began.whereabouts, &mut waits_end, &listed, &from, &mut dice).unwrap();
@@ -712,7 +712,12 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
         assert!(kept.flat_map(|find| find.held.iter().zip(&had).zip(&segment.tried.most)).all(|((now, had), most)| now <= had || most & now & !had != 0 || most > now));
         assert!(segment.tried.most.iter().zip(&had).all(|(most, had)| most >= had), "what she had she held");
         wins += usize::from(segment.tried.most != had);
+        let ended_in = segment.tried.memories.as_ref().and_then(|memories| memories.room);
+        assert_eq!(segment.end.as_ref().map(|(place, _)| place.room()), ended_in.map(Some), "where it ended is told if she still plays and anybody knows where that is");
+        assert!(segment.end.is_none_or(|(_, end)| end.length == from.length + segment.presses.len() as u64 && listed.hoard.held(&console.whole_memory(&end.state)) == end.held));
+        nowhere += usize::from(ended_in.is_none());
     }
+    assert!(nowhere > 0);
     assert!(other_rooms > 9 && came_from_another > 9 && wins > 9, "{other_rooms} {came_from_another} {wins}");
     assert!(format!("{:?}", world.roads).replace("returned: {}", "").contains("returned: {"), "tries are noted by where their starts had come from");
     assert_eq!(world.rooms.values().copied().collect::<HashSet<_>>(), (0..world.rooms.len() as u32).collect(), "a number for each room");

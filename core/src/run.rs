@@ -21,12 +21,12 @@ use crate::dreams::{self, Asked, Origin};
 use crate::goals::{self, Aim};
 use crate::keep::shared;
 use crate::file::{self, Began, Stored};
-use crate::game::enter;
+use crate::game::{enter, SETTLE_STEPS};
 use crate::lines::Id;
-use crate::listening::{settled, WaitsEnd};
+use crate::listening::{listens, settled, WaitsEnd, PROBE_FRAMES};
 use crate::packed::{Packed, Packer};
 use crate::place::{sprite_look, Place, Point};
-use crate::play::{explore, Find, Learned, Segment, Start, Tried};
+use crate::play::{explore, Find, Learned, Segment, Start, Tried, FRAMES_PER_STEP};
 use crate::player::Whereabouts;
 use crate::pool::{Game, Player, Pool};
 use crate::supplies;
@@ -226,8 +226,10 @@ impl Round {
         if self.is_over(&run) {
             return Ok(None);
         }
-        let (id, aim) = run.choice.lock().expect("a thread died").pick(&run.world, &mut player.dice);
-        let save = run.world.save(id)?.clone();
+        let mut choice = run.choice.lock().expect("a thread died");
+        let (id, aim) = choice.pick(&run.world, &mut player.dice);
+        let save = if fills_up(&aim) { choice.walk.stands().expect("it starts there") } else { run.world.save(id)? }.clone();
+        drop(choice);
         drop(run);
         let state = player.packer.unpack(&save.state)?;
         let start = Start { place: save.place, position: save.position, before: save.before, length: save.visit.length, state };
@@ -243,10 +245,20 @@ impl Round {
         Ok(())
     }
 
+    /// Where a try ended, by what of it lasts, if she lives on; and the frames that asking took.
+    fn settles(&self, player: &mut Player, parent: Id, (place, find): (Place, Find)) -> Result<(Option<Save>, u64)> {
+        let held = lasting(&mut player.console, &self.learned.hoard, &find.state)?;
+        let later = player.console.now()?;
+        let lives = listens(&mut player.console, &later)?;
+        let find = Find { held, ..find }.with(|state| player.packer.pack(&state))?;
+        Ok((lives.then(|| Save::new(parent, place, find)), u64::from(SETTLE_STEPS * FRAMES_PER_STEP) + PROBE_FRAMES))
+    }
+
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, presses, tried } = segment;
-        let (frames, came) = (tried.frames, tried.came.clone());
+        let Segment { finds, presses, tried, end } = segment;
+        let (end, asked) = end.filter(|_| fills_up(&aim)).map(|end| self.settles(player, id, end)).transpose()?.unwrap_or_default();
+        let (frames, came) = (tried.frames + asked, tried.came.clone());
         let mut wanted: Vec<(Place, Find<Vec<u8>>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
@@ -259,15 +271,24 @@ impl Round {
             Ok((Save::new(id, place, find.with(|state| player.packer.pack(&state))?), now))
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
+        let Run { world, choice, .. } = &mut *run;
+        let choice = choice.get_mut().expect("a thread died");
+        let supplies = choice.supplies();
+        let goes_on = fills_up(&aim) && choice.walk.goes_on(world, &supplies, id, &from, end.as_ref());
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
-        run.world.tried(Tried { start: id, held: from.visit.held.to_vec(), for_a_goal: aim.is_some(), ..tried });
+        world.tried(Tried { start: id, held: from.visit.held.to_vec(), for_a_goal: aim.is_some(), frames, ..tried });
         let mut saves = Vec::new();
         for (save, now) in packed {
             let (place, steps) = (save.place, (save.visit.length - start.length) as usize);
-            if let Some(id) = run.world.found(&from, presses[..steps].to_vec(), save, &now) {
-                run.choice.get_mut().expect("a thread died").found(id);
+            if let Some(id) = world.found(&from, presses[..steps].to_vec(), save, &now) {
+                choice.found(id);
                 saves.push(Made { id, place, steps });
             }
+        }
+        if let Some(end) = end.filter(|_| goes_on) {
+            let (id, end) = world.line_goes_on(&from, presses.clone(), end);
+            saves.push(Made { id, place: end.place, steps: presses.len() });
+            choice.walk.moves(world, &from, id, end);
         }
         let steps = saves.iter().map(|save| save.steps).max().unwrap_or(0);
         run.diary.note(Entry::Tried { start: id, aim, frames, came, presses: presses[..steps].to_vec(), saves })?;
@@ -277,6 +298,10 @@ impl Round {
         }
         Ok(())
     }
+}
+
+fn fills_up(aim: &Option<Aim>) -> bool {
+    aim.as_ref().is_some_and(|aim| aim.fills_up)
 }
 
 fn is_done(run: &Run, limits: &Limits) -> bool {

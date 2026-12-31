@@ -1,7 +1,7 @@
 //! Which of the places' foremost saves is played next: rarely tried ones, with a rare look, on young ground. Every other free turn first draws a room, newer ones more often.
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
@@ -13,11 +13,15 @@ use crate::goals::{going, sure_ends, Aim};
 use crate::lines::Id;
 use crate::place::Point;
 use crate::turns::Toward;
+use crate::walk::Walk;
 use crate::world::World;
 
 const NEWS: u64 = 50; // the saves are weighed anew once one in so many is new or gone: weighing takes 10 ms at 80,000 saves, and all wait
 
 const TOWARD_GOALS: f64 = 0.5; // of the tries while there are goals: with run::DREAMS a third of the frames each for free play, goals and dreaming (Josh, Dec 25)
+
+/// Of the turns toward a new end whose fights use something up: nobody knows whether more of it or going on is worth more. Only for the time being: it goes, and walk.rs with it, once filling up is a goal like any other (Josh, Dec 31).
+const FILL_UP: f64 = 0.5;
 
 const BY_ROOM: f64 = 0.5; // of the free turns: if all went by room, old rooms that need many tries would get too few; if none did, the newest would
 
@@ -73,6 +77,7 @@ pub struct Choice {
     pub turns: [u64; 2],
     /// All that everybody waited for who goes
     pub took: Duration,
+    pub walk: Walk,
 }
 
 /// Tries since the weights were found count at once.
@@ -107,14 +112,15 @@ impl Drawn {
 
 impl Choice {
     pub fn new(threads: usize) -> Self {
-        Choice { threads, crowd: Drawn::default(), rooms: Vec::new(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finder: Finder::new(find_who_goes), finding: None, lost: BTreeMap::new(), priced_at: None, turns: [0; 2], took: Duration::ZERO }
+        Choice { threads, crowd: Drawn::default(), rooms: Vec::new(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finder: Finder::new(find_who_goes), finding: None, lost: BTreeMap::new(), priced_at: None, turns: [0; 2], took: Duration::ZERO, walk: Walk::default() }
     }
 
     /// Saves may have gone, or hold something else, and who goes is asked anew. Call it from one thread always: malloc keeps the room of a freed copy for the thread that
     /// made it.
     pub fn new_round(&mut self, world: &World) {
         self.weighed_at = None;
-        self.leave_out_reached(world);
+        self.walk = Walk::default();
+        self.leave_out_unsought(world);
         let began = Instant::now();
         if self.finding.is_none() && sure_ends(world).next().is_some() {
             self.finding = Some(self.finder.ask(world.for_who_goes()));
@@ -135,12 +141,12 @@ impl Choice {
         (self.finding, self.lost, self.toward, self.priced_at) = (None, lost, toward, priced_at);
         self.newcomers = world.archive.since(newest).collect();
         self.let_join(world);
-        self.leave_out_reached(world);
+        self.leave_out_unsought(world);
         self.took += began.elapsed();
     }
 
     /// Only as who goes is found anew. In between an end that somebody reached keeps its turns: the first there is often weak, and who holds more is still on her way.
-    fn leave_out_reached(&mut self, world: &World) {
+    fn leave_out_unsought(&mut self, world: &World) {
         let sure: Vec<Point> = sure_ends(world).map(|(end, _)| end).collect();
         self.toward.retain(|toward| sure.contains(&toward.end));
         self.lost.retain(|end, _| sure.contains(end));
@@ -151,10 +157,17 @@ impl Choice {
         self.hear_who_goes(world);
         self.let_join(world);
         self.turns[0] += u64::from(!self.lost.is_empty());
+        let supplies = self.supplies();
         let mut toward: Vec<&mut Toward> = self.toward.iter_mut().filter(|toward| !toward.is_empty()).collect();
         let is_for_a_goal = !toward.is_empty() && dice.chance(TOWARD_GOALS);
         while is_for_a_goal && !toward.is_empty() {
             let turn = dice.below(toward.len() as u64) as usize;
+            let end = toward[turn].end;
+            let fills_up = toward[turn].search.fills_up() && dice.chance(FILL_UP);
+            if let Some(id) = fills_up.then(|| self.walk.starts(world, &supplies)).flatten() {
+                self.turns[1] += 1;
+                return (id, Some(Aim { end, fills_up: true, ..Aim::default() }));
+            }
             if let Some((id, aim)) = toward[turn].pick(&world.archive, dice) {
                 self.turns[1] += 1;
                 return (id, Some(aim));
@@ -172,6 +185,11 @@ impl Choice {
                 None => self.gone += 1,
             }
         }
+    }
+
+    /// All that the fights on the way to any end use up
+    pub fn supplies(&self) -> BTreeSet<usize> {
+        self.toward.iter().flat_map(|toward| toward.search.asks.use_up()).collect()
     }
 
     /// Who was made joins those who go before the next is picked, not here: whoever writes a try keeps everybody waiting.
@@ -224,7 +242,6 @@ pub fn rarely_tried(tries: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeSet;
     use std::sync::Arc;
 
     use crate::counts::{Entry, Hoard, Kind};
@@ -285,7 +302,7 @@ mod tests {
         let (world, mut dice) = (world(true), Dice::new(&[1]));
         let mut choice = choice(&world);
         let aims: Vec<Aim> = (0..99).filter_map(|_| choice.pick(&world, &mut dice).1).collect();
-        assert!(aims.iter().all(|aim| *aim == Aim { end: [2, 0], first: None, price: 2, beyond: 0 }), "one try to come through, one to win");
+        assert!(aims.iter().all(|aim| *aim == Aim { end: [2, 0], first: None, price: 2, ..Aim::default() }), "one try to come through, one to win");
     }
 
     /// Of who holds so much and stands next door.
@@ -311,17 +328,17 @@ mod tests {
     }
 
     #[test]
-    fn who_begins_to_use_up_what_she_held_goes_beside_the_others() {
+    fn who_uses_up_half_of_what_she_held_and_comes_no_nearer_leaves_the_turns_to_who_kept_it() {
         let mut world = world_of_a_door();
         let mut choice = choice(&world);
         // One comes next door with all, and one try after another shoots.
         [(13, 9), (14, 4), (15, 3)].into_iter().for_each(|(id, supply)| { let save = next_door(&world, id, [1, 1, supply]); found(&mut world, &mut choice, id, save) });
         let aims = |choice: &mut Choice| {
             let mut dice = Dice::new(&[1]);
-            (0..999).filter_map(|_| { let (id, aim) = choice.pick(&world, &mut dice); Some((id.0, Aim { beyond: 0, ..aim? })) }).collect::<BTreeMap<_, _>>()
+            (0..999).filter_map(|_| { let (id, aim) = choice.pick(&world, &mut dice); Some((id.0, Aim { halvings: 0, ..aim? })) }).collect::<BTreeMap<_, _>>()
         };
         let after = aims(&mut choice);
-        assert_eq!([13, 14, 15].map(|id| &after[&id]), [&Aim { end: [2, 0], first: None, price: 1, beyond: 0 }; 3]);
+        assert_eq!([13, 14, 15].map(|id| after.get(&id)), [Some(&Aim { end: [2, 0], first: None, price: 1, ..Aim::default() }), None, None]);
         choice.new_round(&world);
         assert_eq!(aims(&mut choice), after, "found anew it is the same");
     }
@@ -550,6 +567,11 @@ mod tests {
         assert_eq!(choice.gone, 0);
     }
 
+    fn reached_and_another_dreamt_of(world: &mut World) {
+        world.rooms.insert([2, 0], 2);
+        world.dreams.extend(came(&[]).into_iter().map(|dream| Dream { ends: vec![End { room: [3, 0], took: Vec::new(), at: 1 }], ..dream }));
+    }
+
     #[test]
     fn many_threads_play_on_until_who_goes_is_found() {
         let (mut world, mut choice, mut dice) = (world(true), Choice::new(2), Dice::new(&[1]));
@@ -565,10 +587,10 @@ mod tests {
         choice.finder.ask(world.for_who_goes()).recv().unwrap(); // after the one before it, on the same thread
         let pick = |world: &World, choice: &mut Choice| { let mut dice = Dice::new(&[1]); (0..99).filter(|_| choice.pick(world, &mut dice).1.is_some()).count() };
         assert!(pick(&world, &mut choice) > 0 && choice.finding.is_none(), "heard at once, not a round later");
-        world.rooms.insert([2, 0], 2);
+        reached_and_another_dreamt_of(&mut world);
         assert!(pick(&world, &mut choice) > 0, "somebody stands there, but who holds more is still on her way");
         choice.new_round(&world);
-        assert_eq!(pick(&world, &mut choice), 0);
+        assert!((0..99).all(|_| choice.pick(&world, &mut dice).1.is_none_or(|aim| aim.end != [2, 0])));
     }
 
     #[test]
@@ -590,19 +612,19 @@ mod tests {
     #[test]
     fn nobody_is_looked_for_while_there_is_nowhere_to_go_and_at_once_when_there_is() {
         let (mut world, mut choice) = (world(true), Choice::new(2));
-        world.rooms.insert([2, 0], 2);
+        let dreams = std::mem::take(&mut world.dreams);
         for tries in [0, 1000] {
             world.tries = tries;
             choice.new_round(&world);
             assert!(choice.finding.is_none());
         }
         for _ in 0..2 {
-            world.rooms.remove(&[2, 0]);
+            world.dreams = dreams.clone();
             choice.new_round(&world);
             assert!(choice.finding.is_some() || !choice.toward.is_empty(), "found at once, or soon");
             while choice.finding.is_some() { choice.hear_who_goes(&world); }
             assert_eq!(choice.toward.len(), 1);
-            world.rooms.insert([2, 0], 2);
+            world.dreams.clear();
             choice.new_round(&world);
             choice.pick(&world, &mut Dice::new(&[1]));
             assert!(choice.finding.is_none() && choice.toward.is_empty() && choice.lost.is_empty());
@@ -657,10 +679,10 @@ mod tests {
     }
 
     #[test]
-    fn who_was_found_for_an_end_that_was_reached_meanwhile_stays() {
+    fn who_was_found_for_an_end_that_is_sought_no_more_stays() {
         let (mut world, mut choice, mut dice) = (world(true), Choice::new(2), Dice::new(&[1]));
         choice.finding = Some(choice.finder.ask(world.for_who_goes()));
-        world.rooms.insert([2, 0], 2);
+        reached_and_another_dreamt_of(&mut world);
         while choice.finding.is_some() { choice.hear_who_goes(&world); }
         assert!((0..99).all(|_| choice.pick(&world, &mut dice).1.is_none()));
     }

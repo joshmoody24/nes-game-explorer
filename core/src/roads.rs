@@ -52,7 +52,8 @@ impl Holding {
         Holding::new(things.iter().filter_map(|&thing| Some((thing, self.says(thing)?))))
     }
 
-    fn says(&self, thing: Win) -> Option<u8> {
+    /// None: tries from before it told passages apart don't say.
+    pub fn says(&self, thing: Win) -> Option<u8> {
         self.things.binary_search(&thing).ok().map(|k| self.much[k])
     }
 
@@ -331,6 +332,11 @@ impl Roads {
 
     pub fn times_won(&self, thing: To) -> u64 {
         self.rooms.values().filter_map(|exits| exits.came.get(&thing)).flat_map(|counts| counts.0.values()).sum()
+    }
+
+    /// What those held who came to this room, as they set out
+    pub fn came_to(&self, room: u32) -> impl Iterator<Item = &Holding> {
+        self.rooms.values().filter_map(move |exits| exits.came.get(&To::Room(room))).flat_map(|counts| counts.0.keys()).map(|&number| &self.holdings[number])
     }
 
     /// The rooms where tries that won this began.

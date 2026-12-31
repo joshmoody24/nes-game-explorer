@@ -76,6 +76,11 @@ pub fn least(level: u8) -> u8 {
     level.checked_sub(1).map_or(0, |doublings| 1 << doublings)
 }
 
+/// Of some supplies together: the sum of the parts that she holds of the most anybody does, each given as (hers, the most).
+pub fn fullness(supplies: impl Iterator<Item = (u8, u8)>) -> u64 {
+    supplies.map(|(hers, most)| (u64::from(hers) << 32) / u64::from(most.max(1))).sum()
+}
+
 impl Hoard {
     pub fn held(&self, memory: &[u8]) -> Held {
         self.0.iter().map(|entry| entry.read(memory)).collect()
