@@ -1707,13 +1707,13 @@ mod tests {
 
     #[test]
     fn a_number_is_an_end_until_somebody_there_has_it_at_its_own_or_stands_in_a_newer_room() {
-        let ends = |world: &World| going(&world.for_who_goes()).iter().map(|toward| toward.end).collect::<Vec<_>>();
+        let ends = |world: &World| going(&world.for_who_goes()).iter().map(|toward| (toward.end, toward.search.asks.fights.last().map(|fight| fight.number))).collect::<Vec<_>>();
         let mut world = world_with_hits(&[([8, 0, 1], BEHIND), ([9, 0, 1], START)]);
-        assert_eq!(ends(&world), [BEHIND], "elsewhere the byte tells of something else");
+        assert_eq!(ends(&world), [(BEHIND, Some(HITS))], "elsewhere the byte tells of something else");
         world.pushed.push(Pushed { number: Move::down(1), at: Some(0), ..world.pushed[0].clone() });
         assert_eq!(ends(&world).len(), 1, "that is at its end, here and in no other room");
         world.archive.all_mut().for_each(|(_, save)| save.visit.held = [8, 254, 1].into());
-        assert_eq!(ends(&world), [BEHIND; 2], "they take turns");
+        assert_eq!(ends(&world), [HITS, FALLS].map(|number| (BEHIND, Some(number))), "they take turns");
         world.archive.all_mut().for_each(|(_, save)| save.visit.held = [9, 255, 1].into());
         assert!(ids(goers(&world)).iter().all(Vec::is_empty));
         assert_eq!(to_tell(&world, &Hoard::default()), [HITS, FALLS], "or nobody could see that it is");
