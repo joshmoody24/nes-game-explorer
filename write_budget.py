@@ -152,9 +152,11 @@ def sweep(today=None):
 
 
 def sweep_once_a_day():
-    swept = HOME / "swept"
+    swept = FOLDER / "swept"
+    if not (HOME / "scratch").exists():  # one game's folder (tools/whole): the machine's sweep is still to come
+        return
     if not swept.exists() or swept.read_text() != str(date.today()):
-        HOME.mkdir(parents=True, exist_ok=True)
+        FOLDER.mkdir(parents=True, exist_ok=True)
         swept.write_text(str(date.today()))
         sweep()
 
