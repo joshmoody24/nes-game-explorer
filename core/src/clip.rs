@@ -51,6 +51,7 @@ impl Way {
 
     /// A byte for each frame, a bit for each of the console's switches, if it begins at switching on; returns whether it does.
     pub fn write(&self, file: &Path) -> Result<bool> {
+        let _ = std::fs::remove_file(file); // another win's
         if self.begin.is_none() {
             let frames: Vec<u8> = self.held.iter().flat_map(|&press| frame_by_frame(press)).map(byte).collect();
             std::fs::write(file, frames).with_context(|| format!("{}", file.display()))?;
@@ -73,17 +74,14 @@ pub fn from_switching_on(console: &mut Console, first: &[u8]) -> Result<Option<V
     Ok((moment == first).then_some(way))
 }
 
-/// The last seconds of a way; if it wins, the film goes on after it. Refuses one that ends anywhere but where it should. From switching on, it is played as proof: on a console
-/// that no state was ever loaded into, without translated code.
+/// The last seconds of a way; if it wins, the film goes on after it. Refuses one that ends anywhere but where it should. From switching on, no state is ever loaded into
+/// the console that plays it.
 pub fn film(way: &Way, game: &Game, seconds: f64, video: &Path) -> Result<()> {
     give_back_memory();
     let until_the_end = way.held.iter().rev().scan(0, |frames, press| { *frames += press.1; Some(*frames) });
     let filmed = until_the_end.take_while(|&frames| f64::from(frames) <= seconds * FRAMES_A_SECOND).count();
     let (before, last) = way.held.split_at(way.held.len() - filmed);
-    let console = &mut match &way.begin {
-        None if before.is_empty() => Game { pieces: None, ..game.clone() }.console()?,
-        _ => game.console()?,
-    };
+    let console = &mut game.console()?;
     if let Some(begin) = &way.begin {
         if before.is_empty() {
             crate::tell(std::io::stdout(), "nobody knows the buttons from switching on to where the film begins");

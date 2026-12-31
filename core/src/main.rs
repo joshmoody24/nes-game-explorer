@@ -162,11 +162,11 @@ fn main() -> Result<()> {
                 tell(stdout(), &format!("beaten by save {} at {:.2}M frames", save.0, frames as f64 / 1e6));
                 let way = Way::to(save, &file::Stored::read(&run)?, &made)?;
                 let [video, buttons] = ["mp4", "buttons"].map(|what| file::beside(&run, what));
-                clip::film(&way, &made, f64::INFINITY, &video).context("no film of it, `explorer play` tries again")?;
-                tell(stdout(), &format!("the film of it: {}", video.display()));
                 if way.write(&buttons)? {
                     tell(stdout(), &format!("what was pressed: {}", buttons.display()));
                 }
+                clip::film(&way, &known.plain(), f64::INFINITY, &video).context("no film of it")?;
+                tell(stdout(), &format!("the film of it: {}", video.display()));
             }
         }
         Does::Show { stored: Stored { known, run }, names } => {

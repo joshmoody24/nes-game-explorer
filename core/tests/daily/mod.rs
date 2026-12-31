@@ -82,6 +82,7 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     };
     let play = ["--frames", "3000000", "--threads", "4"];
     let path = std::env::var("PATH").unwrap();
+    std::fs::write(folder.path().join("m.run.buttons"), "another win's").unwrap();
     // 36 of 48 games got home in so many frames, most of them at once
     let (said, world) = (0..8).find_map(|seed| {
         let _ = std::fs::remove_file(&run);
