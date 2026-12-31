@@ -16368,8 +16368,12 @@ An idea of Josh's: how to move is learned once and used in every room. A list of
 - **They come to points nobody taught them.** Points that a save had gone to within one try, in rooms the hands had not learned from: 69.9 in 100 tries of 50 steps, random presses 12.8 (Metroid, 625 points of 214 saves). In the tiny game 99.8 against 2.9 (30 points). They learn from 65,536 steps (job 9668).
 - **Going to one random point near her after the other** finds 1.5 times the squares of random presses from the same saves, 1.4 times a second (tiny: 2.1 and 2.0).
 - **The numbers in `hands.rs`** were tuned on other rooms of Metroid (job 9661). None is sharp: a quarter or 4 times the steps, half as long phrases, half or 4 times the draws change arrivals by 3 to 8 in 100. A run could find the length of a phrase and how long a wish lasts by itself; it doesn't yet.
-- **In play:** half of the free tries, a coin toss each; the run's status line says how many saves either made, its diary which try was which.
-- **Weak:** the squares are those of single tries. Nobody has yet seen a whole game get further by it. Hands know no walls and no enemies, and hold few buttons for a purpose: a shot matters to them only by how it moves her.
+- **In play:** half of the free tries and of those on their way to another room, a coin toss each; the run's status line says how many saves either made and how often either came to the next room on the way, its diary which try was which.
+- **For a goal** she goes as somebody did who came to the next room from hers: first to where the try began that led in, unless she is nearer already, then to where that line stands now. 242 saves on somebody else's way, at least 12 rooms still ahead, tries of 50 steps, 3,000 steps in all (jobs 9719, 9744, 9751). Rooms further: random presses 493; these two points 1,169; a whole line played again, a point of it 2 to 10 squares ahead, 1,343; only where that line stands now 1,055; the next room's middle 926; by a coin toss either random or where it stands now 889; where it stands now and a random point by turns, 30 steps each, 1,000. So nothing is played again. **Weak:** the form was chosen on the same 242 saves.
+- **In whole games, sooner in the tiny one** (jobs 9732 to 9736, 9791 to 9795). M frames till the tiny game is beaten, four dice each: free tries by hands 24.7, 19.1, 20.8, 29.2 against 29.0, 45.9, 30.9, 40.0; then goal tries too: 32.8, 16.8, 23.6, 28.6 against 37.8, 27.3, 44.0, 42.9 (on a later main). Rooms of a fresh Metroid after 300M frames, two dice each: 105, 106 against 100, 111; then 111, 172 against 165, 105: that says nothing but no clear harm. Frames a second as before.
+- **To the next room on her way** came 18.9 and 22.2 in 100 tries by hands, 6.9 and 9.4 at random, in the same two games; 13.4 and 5.4 in a game gone on from 6 billion frames (job 9856). There who arrives has 6 energy less than who set out, by hands as at random.
+- **To let go for a step** where a phrase begins with a fresh press of a button that is still down: 1.01 times the rooms, so no (job 9841). It is so in 1 phrase of 69.
+- **Weak:** two moves don't tell standing from the top of a jump. Hands know no walls and no enemies, and hold few buttons for a purpose: a shot matters to them only by how it moves her.
 
 ## Four faults that other games would show (Dec 31, branch other-games-console)
 
@@ -16395,7 +16399,7 @@ In place of the rule that gives half of the free turns to rooms by newness. Coun
 
 ## What eight threads wait for, late in a game (Dec 31, branch no-waiting)
 
-A game of 10 billion frames and 2.2M saves, played on for 50M frames with a clock around every lock, 8 threads on whole cores of a rented machine, main (d5e7269e) and the change by turns, two plays each (jobs 9803 to 9806).
+A game of 10 billion frames and 2.2M saves, played on for 50M frames with a clock around every lock, 8 threads on whole cores of a rented machine, main (d5e7269e) and the change (d8ad815c) by turns, two plays each (jobs 9803 to 9806).
 
 | | main | change |
 |---|---|---|
@@ -16410,9 +16414,42 @@ A game of 10 billion frames and 2.2M saves, played on for 50M frames with a cloc
 - **Why:** what a find is held against was looked up saver by saver in a map of millions. Now each place has beside each saver's number what she holds. Who plays at a place was told by sorting some 380 numbers that nearly all are the same for everybody there. And the foremost of all places were found three times for one weighing.
 - **Reckoned:** the 928K leave out a round of 19 s in which a new list was learned; with it that play made 685K. Main met no such round in its plays: there it would have been some 42 s.
 - **Not all of it is less waiting:** of 95 thread-seconds saved, waits give 49, and 27 are in playing the console, which wasn't changed. Emptier memory or other cores may be why; two plays can't say. Without them tries go 1.2x as fast, not 1.3x.
-- **Same play:** one thread, both tiny games, new and gone on with: the same files (job 9808). No late game was compared that way.
+- **Same play:** one thread, both tiny games from switching on and gone on with, and 20M frames of a young game of Metroid (9,767 saves, 45,333 tries): the same files (jobs 9870, 9871). No game of millions of saves was compared that way.
 - **Costs:** 24 bytes a saver, and copying the world for who goes takes 0.12 s in place of 0.07, once a round.
 - **Still open:** most of those 11 s goes, as reckoned, into asking for every item of every saver who first brought it to her room, though only new items can change the answer. And saying who plays at a place holds the lock 0.1 ms for each save kept.
+
+## A shot in flight is no supply: a button spends what it takes from, not what it sets anew (Dec 31, branch true-supplies)
+
+Three of the five "supplies" of a 7,014M-frame game of Metroid, and of the 10B game, were none: bytes 986, 1002 and 1018, the state of three shots in flight. More play couldn't correct it: the judge asked only whether B alone makes the byte fall, and of a shot's own state that stays true for ever (it falls from 7 to 0 when B fires the next). "Is less of it worse?" said no as firmly as it can. Dec 23 met the same family (1004, 1020: "one true fact asked 24 times") and had no rule.
+
+**Asked of the game:** up to 120 savers of each byte, just before it falls, the same 100 steps with what she has, and lent the most that anybody holds (first look, both files):
+
+| byte | lent more, she still has more afterwards | and something else in memory went otherwise |
+|---|---|---|
+| energy | 120 of 120; 119 of 119 | 120; 119 |
+| missiles | 116 of 116; 118 of 119 | 108; 113 |
+| 986 | 0 of 54; 0 of 49 | 0 |
+| 1002 | 0 of 44; 0 of 48 | 0 |
+| 1018 | 0 of 36; 0 of 43 | 0 |
+
+**The mend:** a switch spends a byte only if, with one more held, one more is left after it. That no press without the switch lowers it goes on being asked of any fall: a first form asked that, too, only of falls that leave more, and so took in byte 85, which every press lowers. A file from before asks about all of them at its first look, and tells no byte a room number by that look alone: it doesn't say how long ago the last one was.
+
+| | before | mended |
+|---|---|---|
+| both big files, asked anew, two dice each | 263, 986, 1002, 1018, 4217 | 263, 4217 |
+| 14 fresh games of Metroid, 40M frames: energy, missiles, games with junk | 14, 13, 9 (16 bytes) | 14, 11, 8 (8 bytes) |
+| 48 fresh little games (tiny, hungry, forgetful), 10M frames: shots, energy, junk | 48, 26, two bytes | 48, 30, none |
+
+Where missiles are missing nobody had yet been seen to lose one, or it wasn't asked yet: asked at the end, two of the four such games said yes at once (23 of 24 and 15 of 19 moments), and two had no moment to ask about. The junk left is mostly byte 812, by "less of it is worse".
+
+Little games miss energy nearly half the time either way; why wasn't looked into.
+
+**Not taken:**
+- "What is lent stays, and play goes otherwise" as the only question. It would replace all nine, but in young games it calls 976 a supply (27 of 27 moments) and in one an enemy's health.
+- The same at any moment instead of just before a fall: 70, 1456, 1472 and 1579 pass as well.
+
+**Missiles at Kraid are needless, and that is true:** the same 391 savers with the same buttons, 3,128 tries of 50 steps each way: his health fell in 686 with their missiles, in 690 with one, in 689 with none. Her other shots hurt him as often.
+**Still open:** a single step doesn't show what energy is for. Who has little hits Kraid as often as who has much (362 of 1,116 tries against 11,003 of 41,176), so nobody fetches energy for him by that rule.
 
 ## Goals that lost what they take (Dec 31)
 
@@ -16424,3 +16461,15 @@ One natural game (9702), its stored files at 3.4, 6 and 10 billion frames; read,
 - **On the files:** the four go at 10B and [12,-12] becomes the goal; at 6B one of two false ones goes. Every room that was sure and later stood in stays sure. At 3.4B nothing changes.
 - **Played (one look, 100M frames on from 10B, job 9702):** 105,193 of 105,194 goal turns went to [12,-12], 1 to an old goal; free play had 41M frames, goals 28M. No new room. This was an earlier form, which left out each dream nobody can follow, so one odd dream among three ended a goal; on the three files both forms name the same goals. The form that landed wasn't played.
 - **Not mended:** before that, 452M frames went to "win 97&4 first". There the dreams were sure of byte 79, which seems only to say where she is: moved on in play 120,930 times, it never won that bit. The test for bytes that say where she is asks about supplies only, so it never saw this one.
+
+## Who goes for want of room, and where a filling walk begins (Dec 31)
+
+Timed on stored games on the unit, one thread; in play everybody waits meanwhile. Speed only: no change of play was measured.
+
+- **Making room** (3c3bdb02; jobs 9589, 9590): who alone holds something goes last now. 1.51M saves, 88,792 go: 29 to 30 s, before that 9 s. 2.83M saves, 166,725 go: 14.5 s, before that 17 to 21 s. The first is reckoned at some 5% of the time of a game that is always full. A run has room for 3M saves instead of 1M, and its minute line says how many went.
+- **A walk's start, before:** 0.13 to 0.2 s at 1.4M to 1.5M saves, for all of them were read each time (jobs 9713, 9768).
+- **How often:** in the diary of game 9702 up to 10B frames, 1,662 walks began, all between 5.46B and 5.94B, 1,086 of them after 5.8B. Reckoned, not timed in play: over a third of the time from 5.8B to 5.94B, 1 to 2% of the whole game.
+- **Now** (4c41e78f): the first start of a round still reads them all, each later one takes about 0.1 ms. The same 20 starts in a row in both files.
+- **What didn't help:** remembering who stands where something was won, and looking at each of them again: 0.12 to 0.15 s, for nearly all saves stand in such rooms. They have to be kept in order.
+- **Can differ:** if somebody who alone held the most goes within a round, that most counts till the round ends. In made-up worlds 6 of 70,271 starts differed with room for 16 saves, none with room for 40 or 200.
+- **Not checked:** the deliberate breaks of walk.rs. Of the 16 in making room 8 were caught, the other half was never judged.

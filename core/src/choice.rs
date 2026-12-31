@@ -168,7 +168,7 @@ impl Choice {
                 self.turns[1] += 1;
                 return (id, Some(Aim { end, fills_up: true, ..Aim::default() }));
             }
-            if let Some((id, aim)) = toward[turn].pick(&world.archive, dice) {
+            if let Some((id, aim)) = toward[turn].pick(world, dice) {
                 self.turns[1] += 1;
                 return (id, Some(aim));
             }
@@ -300,11 +300,11 @@ mod tests {
     }
 
     #[test]
-    fn who_goes_toward_a_goal_knows_its_end_and_the_price() {
+    fn who_goes_toward_a_goal_knows_its_end_the_room_that_comes_next_and_the_price() {
         let (world, mut dice) = (world(true), Dice::new(&[1]));
         let mut choice = choice(&world);
         let aims: Vec<Aim> = (0..99).filter_map(|_| choice.pick(&world, &mut dice).1).collect();
-        assert!(aims.iter().all(|aim| *aim == Aim { end: [2, 0], first: None, price: 2, ..Aim::default() }), "one try to come through, one to win");
+        assert!(aims.iter().all(|aim| *aim == Aim { end: [2, 0], next: Some([1, 0]), first: None, price: 2, ..Aim::default() }), "one try to come through, one to win");
     }
 
     /// Of who holds so much and stands next door.
@@ -340,7 +340,7 @@ mod tests {
             (0..999).filter_map(|_| { let (id, aim) = choice.pick(&world, &mut dice); Some((id.0, Aim { halvings: 0, ..aim? })) }).collect::<BTreeMap<_, _>>()
         };
         let after = aims(&mut choice);
-        assert_eq!([13, 14, 15].map(|id| after.get(&id)), [Some(&Aim { end: [2, 0], first: None, price: 1, ..Aim::default() }), None, None]);
+        assert_eq!([13, 14, 15].map(|id| after.get(&id)), [Some(&Aim { end: [2, 0], next: Some([2, 0]), first: None, price: 1, ..Aim::default() }), None, None]);
         choice.new_round(&world);
         assert_eq!(aims(&mut choice), after, "found anew it is the same");
     }

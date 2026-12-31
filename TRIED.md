@@ -129,7 +129,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **unclear** · Hold every button for each length (1, 2, 4 ... steps) equally often. 2.6 times the refills, yet barrier 3 in 0 of 4 against 2 of 4 (late; Dec 30, "How long to hold a button"). *Later called too high a bar; the little game took 1.09.*
 - **unclear** · A quarter of the tries presses anew every step. 3 times the refills, barrier 2 in 0 of 3 games; little game 1.20 (late, toy; Dec 30, "How long to hold a button").
 - **never fairly tested** · Never repeat a press this save already held to the end. 4.2 to 4.4% of tries are exact repeats (paper; Dec 31, "Branches cleared out").
-- **yes, in play for half the free tries** · Hands: look up which presses brought her nearest to a wished point when she moved as now, learned from random presses anywhere. New rooms: 70 in 100 arrive against 13; random points as intent: 1.4 times the squares a second (late, toy; Dec 31, "Hands that follow an intent"). *Shown for single tries; a whole game's gain is open.*
+- **yes, in play for half the free tries and those on their way to another room** · Hands: look up which presses brought her nearest to a wished point when she moved as now, learned from random presses anywhere. New rooms: 70 in 100 arrive against 13; random points as intent: 1.4 times the squares a second; on the way somebody went, 2.4 times the rooms; the tiny game is beaten in 0.64 times the frames by free tries, and in 0.67 of those by goal tries too, four dice each (late, toy; Dec 31, "Hands that follow an intent"). *In Metroid a whole game's gain is open.* Out: letting go of a held button before a phrase that presses it anew (1.01 times).
 
 ## How long a try lasts
 - **no** · End a try after 20 steps without news. 5 rooms against 16 (whole, short; Nov 24, "speed levers, round 1").
@@ -197,6 +197,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **yes** · A byte that says where she is is no supply. Room number listed in 0 of 10 games against 7 of 9 (toy (hungry); Dec 30, "Where she is, not what she has").
 - **unclear** · Remember which bytes made a refill possible, as steps. True steps: refilled in 10 of 10, its own names 3 of 10 (toy (hungry); Dec 30, "The steps toward a refill help").
 - **no** · Ask with one left, not none. 9 askings proved junk against 2 (paper; Dec 31, "Branches cleared out").
+- **yes** · A button spends what it takes from, not what it sets anew: lent one more, one more is left. Three false supplies out of two big files, energy and missiles kept; 48 little games find as much as before (paper, whole; Dec 31, "A shot in flight is no supply").
 - **no, three forms** · Two saves at one spot, one gets through: copy what differs, halve it. A red door right in 5 of 6 fresh pairs, then missed bombs and false names; the last form right at 1 of 3 new walls (late; Dec 28). *Limit then: too few separate saves. Before the first red door more missiles take her nowhere, so no pair can show them.*
 
 ## Where she is
@@ -320,6 +321,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **never fairly tested** · Write only what is new to the file. A whole game writes only 5.8 GB as it is (paper; Dec 30, "A run's file says less twice").
 - **yes** · One thread finds who goes, so freed memory comes back. 3.7 GB against 8.7 and rising (late; Dec 30, "A long game died of memory nobody used").
 - **yes** · Less work under the one lock: each place knows what its savers hold. 8 threads play late tries 1.2 to 1.3x as fast, and by another list the saves compete anew in 12 s against 35 (late, 2 plays each; Dec 31, "What eight threads wait for, late in a game").
+- **yes** · Read all saves once a round to begin filling walks, then only new ones. 0.2 s down to 0.1 ms for each later start, the same starts (late files, not timed in play; Dec 31, "Who goes for want of room, and where a filling walk begins"). *Listing them without keeping their order gained little.*
 
 ## Generality: other games, nothing told
 - **yes, it runs** · First runs on Zelda and Super Mario Bros.. Mario to 1-4, Zelda 246 screens, no sword (other games; Dec 20, "2026-12-20: first runs on other games"). *Both needed a start script then.*

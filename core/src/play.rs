@@ -1,4 +1,4 @@
-//! One try: random buttons from a save, or her hands on their way to random points, and what that found.
+//! One try: random buttons from a save, or her hands on their way, and what that found.
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -60,6 +60,8 @@ pub struct Start {
     pub state: Vec<u8>,
     /// None: random presses
     pub hands: Option<Arc<Hands>>,
+    /// Where hands go first, one after the other
+    pub way: Vec<Point>,
 }
 
 /// What the run has learned when a try begins.
@@ -200,7 +202,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     let (mut idle_steps, mut probe_frames) = (0, 0);
     let mut judged: Option<(Place, Held)> = None; // the last visit held against the others
     let mut at = start.place; // the place last stood at
-    let mut roaming = start.hands.as_deref().map(Roaming::new);
+    let mut roaming = start.hands.as_deref().map(|hands| Roaming::new(hands, &start.way));
     let mut stands = Some(whereabouts.stands(camera.position, camera.scroll, &before));
     let mut moves = Vec::with_capacity(steps);
     let mut state = Vec::new();
