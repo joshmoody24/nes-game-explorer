@@ -428,7 +428,7 @@ mod tests {
     }
 
     fn kinds(tally: &Tally, leaves: Vec<Mark>, proven: &[usize]) -> BTreeSet<Kind> {
-        let hoard = learned(tally, &[Pushed { room: [0, 0], number: crate::dreams::Move::down(9), leaves, signs: Vec::new(), at: None }], &proven.iter().copied().collect());
+        let hoard = learned(tally, &[Pushed { room: [0, 0], number: crate::dreams::Move::down(9), leaves, signs: Vec::new(), at: None, anew: None }], &proven.iter().copied().collect());
         hoard.0.iter().map(|entry| entry.kind).collect()
     }
 
@@ -497,7 +497,7 @@ mod tests {
     fn a_supply_is_worth_holding_only_once_it_is_proven_though_dreams_moved_it_on() {
         let mut tally = Tally::new(vec![0], &[]);
         [(100, 11), (300, 9)].iter().for_each(|&(times, now)| (0..times).for_each(|step| tally.count(&[10], &[now], Some([step % 2, 0]))));
-        let moved_on = |byte| [Pushed { room: [0, 0], number: crate::dreams::Move { byte, rises: true }, leaves: Vec::new(), signs: Vec::new(), at: Some(8) }];
+        let moved_on = |byte| [Pushed { room: [0, 0], number: crate::dreams::Move { byte, rises: true }, leaves: Vec::new(), signs: Vec::new(), at: Some(8), anew: None }];
         let told = |byte, proven: &[usize]| learned(&tally, &moved_on(byte), &proven.iter().copied().collect()).0.iter().map(|entry| entry.kind).collect::<Vec<_>>();
         assert_eq!([told(1, &[]), told(0, &[]), told(0, &[0])], [vec![], vec![], vec![Kind::Proven]]);
         [&[][..], &[0]].iter().for_each(|proven| assert_eq!(candidates(&tally, &moved_on(0), &proven.iter().copied().collect()), BTreeSet::from([0]), "it goes on being asked"));
@@ -509,7 +509,7 @@ mod tests {
             let mut tally = Tally::new(vec![0; 2], &[]);
             (0..100_000).for_each(|_| tally.count(&[0; 2], &[0; 2], None));
             [(100, 0, large), (5, large, 0)].iter().for_each(|&(times, was, is)| (0..times).for_each(|step| tally.count(&[was; 2], &[is; 2], Some([step % 2, 0]))));
-            let pushed = [Pushed { room: [0, 0], number: crate::dreams::Move::down(9), leaves, signs: Vec::new(), at: None }];
+            let pushed = [Pushed { room: [0, 0], number: crate::dreams::Move::down(9), leaves, signs: Vec::new(), at: None, anew: None }];
             let held: BTreeSet<_> = learned(&tally, &pushed, &BTreeSet::new()).0.iter().map(|entry| (entry.byte, entry.kind)).collect();
             (held, candidates(&tally, &pushed, &BTreeSet::new()))
         };

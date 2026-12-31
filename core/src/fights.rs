@@ -155,12 +155,12 @@ pub fn fights(world: &World, win: Win) -> Vec<Way> {
 /// None: no dream told where it wins, or the hoard doesn't tell of it.
 pub fn to_its_end(world: &World, one: &Pushed) -> Option<Goal> {
     let (what, least) = line(one)?;
-    world.archive.hoard.0.contains(&what).then_some(Goal::Hold { what, least, only_in: Some(one.room) })
+    world.archive.hoard.0.contains(&what).then_some(Goal::Hold { what, least, only_in: Some(one.room), anew: one.anew.map(|left| !left) })
 }
 
 /// wins: what comes with its end, if that is what it is moved on for. None: nobody stood in its room, or it is no number of one.
 pub fn fight(world: &World, moves: Goal, wins: Option<Win>) -> Option<Way> {
-    let Goal::Hold { what, least, only_in: Some(room) } = moves else { return None };
+    let Goal::Hold { what, least, only_in: Some(room), .. } = moves else { return None };
     let upto = most_often_at_least(first_there(world, room).map(|save| moves.lacks(&world.archive.hoard, save))).unwrap_or(least);
     let mut uses = world.costs.get(&(room, what)).map(Costs::by_a_step).unwrap_or_default();
     // Of anything else roads don't tell what lacking it costs; and who has moved the number on isn't poorer.
@@ -190,7 +190,7 @@ mod tests {
 
     #[test]
     fn each_number_of_a_room_has_as_many_steps_as_it_is_away_from_where_it_wins() {
-        let one = Pushed { room: [0, 0], number: Move::down(1), leaves: vec![(0, 1, 1)], signs: Vec::new(), at: Some(2) };
+        let one = Pushed { room: [0, 0], number: Move::down(1), leaves: vec![(0, 1, 1)], signs: Vec::new(), at: Some(2), anew: None };
         let other = Pushed { number: Move { byte: 0, rises: true }, ..one.clone() };
         let hoard = Hoard([&one, &other].map(|one| line(one).unwrap().0).to_vec());
         let pushed = [one, other];
@@ -237,7 +237,7 @@ mod tests {
     #[test]
     fn presses_are_known_once_enough_tries_made_a_step_by_them_and_only_the_latest() {
         let mut world = World::new(vec![0; 2], &[], 9);
-        let leaves = |byte| Pushed { room: [0, 0], number: Move::down(byte), leaves: vec![(9, 1, 1)], signs: Vec::new(), at: Some(0) };
+        let leaves = |byte| Pushed { room: [0, 0], number: Move::down(byte), leaves: vec![(9, 1, 1)], signs: Vec::new(), at: Some(0), anew: None };
         world.pushed = vec![leaves(0), leaves(1)];
         let [one, other] = [0, 1].map(|k| line(&world.pushed[k]).unwrap().0);
         world.archive.rehoard(Hoard(vec![one, other]), Vec::new());

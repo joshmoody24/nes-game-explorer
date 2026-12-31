@@ -24,14 +24,15 @@ use crate::world::World;
 pub enum Goal {
     /// She stands in this room.
     Stand(Point),
-    /// She holds so much of this. only_in: a number of one room, as a boss's health is; elsewhere its byte may tell of anything
-    Hold { what: Entry, least: u8, only_in: Option<Point> },
+    /// She holds so much of this. only_in: a number of one room, as a boss's health is; elsewhere its byte may tell of anything. anew: who holds no more than this has won,
+    /// for that sets the number anew
+    Hold { what: Entry, least: u8, only_in: Option<Point>, anew: Option<u8> },
 }
 
 impl From<Thing> for Goal {
     fn from(thing: Thing) -> Self {
         let (kind, least) = if thing.is_amount() { (Kind::Proven, thing.least) } else { (Kind::Won, 1) };
-        Goal::Hold { what: Entry { byte: thing.byte, mask: thing.bits, kind }, least, only_in: None }
+        Goal::Hold { what: Entry { byte: thing.byte, mask: thing.bits, kind }, least, only_in: None, anew: None }
     }
 }
 
@@ -69,7 +70,10 @@ impl Goal {
         match *self {
             Goal::Stand(room) => u8::from(save.place.room() != Some(room)),
             Goal::Hold { least, only_in: Some(room), .. } if save.place.room() != Some(room) => least,
-            Goal::Hold { what, least, .. } => least.saturating_sub(hoard.much(&save.visit.held, &what)),
+            Goal::Hold { what, least, anew, .. } => {
+                let much = hoard.much(&save.visit.held, &what);
+                if anew.is_some_and(|anew| much <= anew) { 0 } else { least.saturating_sub(much) }
+            }
         }
     }
 }
@@ -818,7 +822,7 @@ mod tests {
         world.archive.rehoard(Hoard(hoard), Vec::new());
         world.tally = Tally::new(vec![0; 10], &[]);
         world.tally.see(&[255, 255, 255, 0, 0, 0, 0, 0, 0, 0]);
-        world.pushed = vec![Pushed { room: HIS_ROOM, number: crate::dreams::Move::down(9), leaves: vec![(0, 1, 1)], signs: Vec::new(), at: None }, Pushed { room: HER_ROOM, number: crate::dreams::Move::down(9), leaves: vec![(1, 2, 2)], signs: Vec::new(), at: None }];
+        world.pushed = vec![Pushed { room: HIS_ROOM, number: crate::dreams::Move::down(9), leaves: vec![(0, 1, 1)], signs: Vec::new(), at: None, anew: None }, Pushed { room: HER_ROOM, number: crate::dreams::Move::down(9), leaves: vec![(1, 2, 2)], signs: Vec::new(), at: None, anew: None }];
         world.rooms = FxHashMap::from_iter([(START, 0), (STATUES, 1), (HIS_ROOM, 2), (HER_ROOM, 3)]);
         world.roads.things = all();
         world.roads.tried(0, &nothing());
@@ -889,7 +893,7 @@ mod tests {
     fn world_with_a_fight(saves: &[([u8; 3], Point, u8, u8)]) -> World {
         let mut world = world(&saves.iter().map(|&(memory, ..)| memory).collect::<Vec<_>>());
         world.roads.things.insert((3, 4));
-        world.pushed.push(Pushed { room: STATUES, number: Move { byte: 4, rises: true }, leaves: vec![(3, 4, 4)], signs: vec![(3, 4, 4)], at: Some(9) });
+        world.pushed.push(Pushed { room: STATUES, number: Move { byte: 4, rises: true }, leaves: vec![(3, 4, 4)], signs: vec![(3, 4, 4)], at: Some(9), anew: None });
         dream(&mut world, &[Thing { byte: 3, bits: 4, least: 4 }], 3);
         let told = tell_of_fights(&mut world, saves.iter().map(|&(_, room, won, steps)| (room, vec![won, steps])).collect());
         assert_eq!(told.iter().map(|entry| (entry.byte, entry.mask, entry.kind)).collect::<Vec<_>>(), [(3, 4, Kind::Won), (4, 255, Kind::Up)]);
@@ -991,10 +995,10 @@ mod tests {
 
         fn world(&self) -> World {
             let mut world = world(&vec![[0; 3]; self.saves.len()]);
-            let fight = |room, byte, leaves| Pushed { room, number: Move { byte, rises: true }, leaves: vec![(3, leaves, leaves)], signs: Vec::new(), at: Some(9) };
+            let fight = |room, byte, leaves| Pushed { room, number: Move { byte, rises: true }, leaves: vec![(3, leaves, leaves)], signs: Vec::new(), at: Some(9), anew: None };
             world.pushed = vec![fight(STATUES, 4, 4), fight(ROOMS[self.second], 5, 8)];
             let unfought: Vec<(usize, Thing)> = self.unfought.into_iter().flat_map(|rooms| rooms.into_iter().zip([HIS, HERS])).collect();
-            world.pushed.extend(unfought.iter().map(|&(room, one)| Pushed { room: ROOMS[room], number: Move::down(1), leaves: vec![(one.byte, one.bits, one.least)], signs: Vec::new(), at: None }));
+            world.pushed.extend(unfought.iter().map(|&(room, one)| Pushed { room: ROOMS[room], number: Move::down(1), leaves: vec![(one.byte, one.bits, one.least)], signs: Vec::new(), at: None, anew: None }));
             let took: Vec<Thing> = [4, 8].map(|bits| Thing { byte: 3, bits, least: bits }).into_iter().chain(unfought.iter().map(|(_, one)| *one)).collect();
             for from in [STATUES, ROOMS[self.second]] {
                 (0..3).for_each(|_| world.dreams.push(Dream { tries: Some(0), ..came(from, BEHIND, &took) }));
@@ -1294,7 +1298,7 @@ mod tests {
     #[test]
     fn a_fight_is_told_by_what_it_alone_leaves() {
         let mut world = world_with_a_fight(&[]);
-        let other = |leaves| Pushed { room: STATUES, number: Move::down(5), leaves, signs: Vec::new(), at: Some(3) };
+        let other = |leaves| Pushed { room: STATUES, number: Move::down(5), leaves, signs: Vec::new(), at: Some(3), anew: None };
         let won = Thing { byte: 3, bits: 4, least: 4 };
         dream(&mut world, &[won, HIS], 9);
         assert_eq!(takes(&world), [HIS, won].map(win));
@@ -1311,7 +1315,7 @@ mod tests {
     fn the_same_win_noted_at_another_place_each_time_is_fought_for() {
         let places = [4, 8, 16].map(|bits| Thing { byte: 3, bits, least: bits });
         let mut world = world(&[]);
-        world.pushed.push(Pushed { room: STATUES, number: Move { byte: 4, rises: true }, leaves: places.map(|won| (won.byte, won.bits, won.least)).to_vec(), signs: Vec::new(), at: Some(9) });
+        world.pushed.push(Pushed { room: STATUES, number: Move { byte: 4, rises: true }, leaves: places.map(|won| (won.byte, won.bits, won.least)).to_vec(), signs: Vec::new(), at: Some(9), anew: None });
         world.roads.things.extend(places.map(win));
         [&places[..1], &places[1..2], &[]].into_iter().for_each(|took| dream(&mut world, took, 1));
         let won_told = |world: &mut World| tell_of_fights(world, Vec::new()).into_iter().filter(|entry| entry.kind == Kind::Won).count();
@@ -1390,7 +1394,7 @@ mod tests {
     #[test]
     fn a_number_of_one_room_is_lacked_whole_elsewhere() {
         let hoard = Hoard([(2, 255, Kind::Proven), (3, 255, Kind::Down), (0, 128, Kind::Item)].map(|(byte, mask, kind)| Entry { byte, mask, kind }).to_vec());
-        let hold = |k: usize, least, only_in| Goal::Hold { what: hoard.0[k], least, only_in };
+        let hold = |k: usize, least, only_in| Goal::Hold { what: hoard.0[k], least, only_in, anew: None };
         let goals = [Goal::Stand(START), Goal::Stand(STATUES), hold(0, 5, None), hold(1, 255, Some(START)), hold(1, 255, Some(STATUES)), hold(2, 1, None)];
         let lacks = |memory: [u8; 4]| goals.map(|goal| goal.lacks(&hoard, &saver(START, hoard.held(&memory))));
         assert_eq!([lacks([0, 0, 3, 7]), lacks([128, 0, 9, 0])], [[0, 1, 2, 7, 255, 1], [0, 1, 0, 0, 255, 0]]);
@@ -1476,7 +1480,7 @@ mod tests {
     fn where_it_was_not_won_nobody_could_come_and_that_tells_nothing_of_the_way_on() {
         let mut world = world_with_a_fight(&[]);
         (world.frames, world.tries) = (10_000, 100);
-        let won = Found { number: Move { byte: 4, rises: true }, marks: Vec::new(), wins: 1, tries: 1, at: Some(9), before: None };
+        let won = Found { number: Move { byte: 4, rises: true }, marks: Vec::new(), wins: 1, tries: 1, at: Some(9), before: None, began: None };
         let asked = |found: Vec<Found>| Dream { room: STATUES, tries: Some(30), found, ..Dream::default() };
         let price = |world: &World| doors_behind(world)[0].1;
         let at_first = price(&world);
@@ -1544,7 +1548,7 @@ mod tests {
     #[test]
     fn people_are_told_which_number_is_moved_on_for_a_need_and_as_a_goal_of_its_own() {
         let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 2), ([0; 3], STATUES, 0, 0)]);
-        let number = Goal::Hold { what: Entry { byte: 4, mask: 255, kind: Kind::Up }, least: 9, only_in: Some(STATUES) };
+        let number = Goal::Hold { what: Entry { byte: 4, mask: 255, kind: Kind::Up }, least: 9, only_in: Some(STATUES), anew: None };
         let told_now = told(&world).remove(0);
         assert_eq!(told_now.goal, Goal::Stand(BEHIND));
         assert_eq!(told_now.needs.iter().map(|need| need.ways[0].moves).collect::<Vec<_>>(), [Some(number)]);
@@ -1556,7 +1560,7 @@ mod tests {
     fn a_try_tells_which_new_room_thing_or_step_of_a_number_it_won() {
         let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 2)]);
         world.roads.things.remove(&(0, 128));
-        let (his, step) = (Goal::from(HIS), Goal::Hold { what: Entry { byte: 4, mask: 255, kind: Kind::Up }, least: 5, only_in: Some(STATUES) });
+        let (his, step) = (Goal::from(HIS), Goal::Hold { what: Entry { byte: 4, mask: 255, kind: Kind::Up }, least: 5, only_in: Some(STATUES), anew: None });
         let mut won = |began: [u8; 6], most: [u8; 6], landed: [u8; 6], came: Vec<Point>| {
             world.tried(Tried { began: began.to_vec(), held: began.to_vec(), most: most.to_vec(), landed: [(5, landed.to_vec())].into(), came, ..Tried::default() })
         };
@@ -1566,7 +1570,7 @@ mod tests {
         let five = [1, 0, 0, 0, 0, 5];
         assert_eq!(won(two, five, five, vec![STATUES, BEHIND]), [Goal::Stand(BEHIND), his, step]);
         assert_eq!(won(five, five, two, vec![STATUES, BEHIND]), [], "she had it, and the room is new no more");
-        assert_eq!(won(two, [0, 0, 0, 0, 4, 5], [0; 6], vec![STATUES]), [Goal::from(Thing { byte: 3, bits: 4, least: 4 }), Goal::Hold { what: Entry { byte: 4, mask: 255, kind: Kind::Up }, least: 9, only_in: Some(STATUES) }], "who has won came to the end, seen or not");
+        assert_eq!(won(two, [0, 0, 0, 0, 4, 5], [0; 6], vec![STATUES]), [Goal::from(Thing { byte: 3, bits: 4, least: 4 }), Goal::Hold { what: Entry { byte: 4, mask: 255, kind: Kind::Up }, least: 9, only_in: Some(STATUES), anew: None }], "who has won came to the end, seen or not");
         assert_eq!(won([0, 0, 0, 0, 0, 9], [0, 0, 0, 0, 4, 9], [0; 6], vec![STATUES]), [Goal::from(Thing { byte: 3, bits: 4, least: 4 })], "it was at its end before");
     }
 
@@ -1764,7 +1768,7 @@ mod tests {
         world.roads.things.insert((4, 255));
         let taking = |bytes: &[usize]| Costs { supplies: bytes.iter().map(|&byte| (byte, Taken { gone: 9, steps: 9, ..Taken::default() })).collect(), ..Costs::default() };
         world.costs = [((STATUES, number), taking(&[4])), ((HER_ROOM, number), taking(&[2, 4]))].into();
-        let used_up = |only_in| fight(&world, Goal::Hold { what: number, least: 9, only_in: Some(only_in) }, None).unwrap().uses_up().collect::<Vec<_>>();
+        let used_up = |only_in| fight(&world, Goal::Hold { what: number, least: 9, only_in: Some(only_in), anew: None }, None).unwrap().uses_up().collect::<Vec<_>>();
         assert_eq!([STATUES, HER_ROOM].map(used_up), [vec![], vec![2]]);
     }
 
@@ -2098,7 +2102,7 @@ mod tests {
         world.archive.rehoard(hoard, held);
         world.dreams.clear();
         world.rooms.insert(BEHIND, 4);
-        world.pushed = vec![Pushed { room: BEHIND, number: Move { byte: 0, rises: true }, leaves: vec![(9, 1, 1)], signs: Vec::new(), at: Some(9) }];
+        world.pushed = vec![Pushed { room: BEHIND, number: Move { byte: 0, rises: true }, leaves: vec![(9, 1, 1)], signs: Vec::new(), at: Some(9), anew: None }];
         world.tried(Tried { held: world.archive.hoard.held(&[0, 0, 8]), came: vec![STATUES, BEHIND], ..Tried::default() });
         world
     }
@@ -2240,6 +2244,23 @@ mod tests {
         assert_eq!(ends_wanted(&world).map(|(end, _)| end).collect::<Vec<_>>(), [ELSEWHERE]);
         world.rooms.remove(&ELSEWHERE);
         assert_eq!(wanted(&world, ELSEWHERE), [Goal::Stand(ELSEWHERE)], "a dream saw its number, but nobody stood there yet");
+    }
+
+    /// A door stood open for one who had shot it, its number at 80 again: shooting it stayed the goal, and seemed 80 shots long.
+    #[test]
+    fn who_stands_there_with_the_number_set_anew_has_won() {
+        let world = |saves: &[_]| {
+            let mut world = world_with_hits(saves);
+            world.pushed[0] = Pushed { number: Move::down(1), at: Some(0), anew: Some(43), ..world.pushed[0].clone() };
+            world
+        };
+        let [fresh, hit, won] = [5, 2, 80].map(|left| ([0, left, 1], BEHIND));
+        let fighting = world(&[fresh, hit]);
+        let number = wanted(&fighting, BEHIND)[0];
+        assert!(matches!(number, Goal::Hold { .. }));
+        assert_eq!(wanted(&world(&[fresh, hit, won]), BEHIND), [Goal::Stand(BEHIND)]);
+        let upto = |world: &World| fight(world, number, None).unwrap().last.upto;
+        assert_eq!([upto(&fighting), upto(&world(&[fresh, won]))], [5, 5], "who comes in by the opened door has nothing to go");
     }
 
     #[test]

@@ -246,14 +246,14 @@ mod tests {
     /// One of each kind, and in them something of all that they can tell.
     fn entries() -> [Entry; 3] {
         let numbers = [Move::down(300), Move { byte: 300, rises: true }];
-        let found = numbers.map(|number| Found { number, marks: vec![(1, 2, 2)], wins: 7, tries: 8, at: Some(3), before: None }).to_vec();
+        let found = numbers.map(|number| Found { number, marks: vec![(1, 2, 2)], wins: 7, tries: 8, at: Some(3), before: None, began: None }).to_vec();
         let took = vec![Thing { byte: 300, bits: 255, least: 4 }];
         let ends = vec![End { room: [0, 0], took, at: 2, through: vec![[-1, 2]] }];
         let dream = Dream { room: [-1, 2], asked_at: 3, ends, found, again: vec![Again { number: numbers[0], held: 5, failed: 6 }], tries: Some(16), frames: 9, seed: -5 };
         let there = Place::Scroll { room: [1, 2], cell: [3, 4], pushed: Some((numbers[1], 5)) };
         let saves = [(1, there), (3, Place::Beaten)].map(|(id, place)| Made { id: Id(id), place, steps: 1 }).to_vec();
         let aim = Some(Aim { end: [7, 8], next: Some([6, 8]), first: Some((300, 2)), price: 400, halvings: 5, fills_up: true });
-        let number = Goal::Hold { what: counts::Entry { byte: 300, mask: 255, kind: Kind::Down }, least: 9, only_in: Some([1, 2]) };
+        let number = Goal::Hold { what: counts::Entry { byte: 300, mask: 255, kind: Kind::Down }, least: 9, only_in: Some([1, 2]), anew: None };
         let way = KnownWay { room: [7, 7], moves: Some(number), took: vec![Took { items: [number].into(), dreams: 3, held_by: 400 }] };
         let saver = Saver { id: Id(3), room: [6, 7], price: 400, lacks: [number].into() };
         let goal = Progress { goal: Goal::Stand([7, 8]), ways: vec![way.clone()], needs: vec![Need { goal: number, held_by: 400, ways: vec![way] }], going: 300, lost: 2, left_out: Some(500), foremost: Some(saver.clone()), fullest: Some(saver) };
@@ -264,7 +264,7 @@ mod tests {
     fn diaries_hold_what_this_format_says() {
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &postcard::to_stdvec(&entries()).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3595758699, "what a diary holds changed, and it is read by position, whatever a field's default: raise FORMAT, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3259315410, "what a diary holds changed, and it is read by position, whatever a field's default: raise FORMAT, and then put this number here");
     }
 
     #[test]

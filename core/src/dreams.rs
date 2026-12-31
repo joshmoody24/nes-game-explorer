@@ -172,6 +172,9 @@ pub struct Found {
     /// And before the step that won; None: dreams of before Dec 31, 2026, don't say
     #[serde(default)]
     pub before: Option<u8>,
+    /// And as the dream first saw it move; None: as above
+    #[serde(default)]
+    pub began: Option<u8>,
 }
 
 /// What an asking tells of a room.
@@ -498,6 +501,7 @@ impl<'a> Dreamer<'a> {
     /// Or how often it lost by the time it was not sure to win.
     fn surely_won(&mut self, step: &Question, (way, number, then): (Move, u8, u8), dice: &mut Dice) -> Result<Found, u32> {
         let byte = way.byte;
+        let began = self.memory_of(&step.before.state)[byte];
         let after = self.after(&step.before.state, step.button());
         let there = self.poked(&step.before.state, [(byte, number)]);
         let (moved_there, only_there) = (self.after(&there, step.button()), self.poked(&after, [(byte, then)]));
@@ -520,7 +524,7 @@ impl<'a> Dreamer<'a> {
                 return Err(losses);
             }
         }
-        Ok(Found { number: way, marks: always.unwrap_or_default(), wins, tries: wins + losses, at: Some(then), before: Some(number) })
+        Ok(Found { number: way, marks: always.unwrap_or_default(), wins, tries: wins + losses, at: Some(then), before: Some(number), began: Some(began) })
     }
 
     /// Whether the byte goes from the same number to the same though nothing is pressed from where the try began on: then it is a clock.
@@ -584,6 +588,8 @@ pub struct Pushed {
     pub signs: Vec<Mark>,
     /// The value at which it wins, if a dream told
     pub at: Option<u8>,
+    /// How far from its end nobody is but who won, if a win sets it anew
+    pub anew: Option<u8>,
 }
 
 impl Pushed {
@@ -649,7 +655,7 @@ pub fn pushed(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> Vec<Pushed> {
         for number in found.into_iter().map(|found| found.number) {
             let left = &leaves[&dream.room][&number];
             if !left.is_empty() && !pushed.iter().any(|one| (one.room, one.number) == (dream.room, number)) {
-                pushed.push(Pushed { room: dream.room, number, leaves: left.clone(), signs: signs(left, &counts), at: wins_at(dreams, dream.room, number) });
+                pushed.push(Pushed { room: dream.room, number, leaves: left.clone(), signs: signs(left, &counts), at: wins_at(dreams, dream.room, number), anew: set_anew(dreams, dream.room, number) });
             }
         }
     }
@@ -659,7 +665,7 @@ pub fn pushed(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> Vec<Pushed> {
 /// The numbers that ever won something in this room, though it may have been luck. Nobody knows what their wins leave.
 pub fn ever_won(dreams: &[Dream], room: Point) -> Vec<Pushed> {
     let numbers: BTreeSet<Move> = dreams.iter().filter(|dream| dream.room == room).flat_map(|dream| &dream.found).map(|found| found.number).collect();
-    numbers.into_iter().map(|number| Pushed { room, number, leaves: Vec::new(), signs: Vec::new(), at: wins_at(dreams, room, number) }).collect()
+    numbers.into_iter().map(|number| Pushed { room, number, leaves: Vec::new(), signs: Vec::new(), at: wins_at(dreams, room, number), anew: set_anew(dreams, room, number) }).collect()
 }
 
 /// The rooms where some number surely won something after one dream or another, whatever later ones said, if any told at which value.
@@ -675,8 +681,19 @@ pub fn once_sure(dreams: &[Dream], may_count: impl Fn(Move) -> bool) -> BTreeSet
     sure.intersection(&told).map(|(room, _)| *room).collect()
 }
 
+fn found_there(dreams: &[Dream], room: Point, number: Move) -> impl Iterator<Item = &Found> {
+    dreams.iter().filter(move |dream| dream.room == room).flat_map(|dream| &dream.found).filter(move |found| found.number == number)
+}
+
+/// Where a win sets it anew: how far from its end nobody is but who won. Halfway from where fights began to there, for they may begin further off than any dream saw.
+fn set_anew(dreams: &[Dream], room: Point, number: Move) -> Option<u8> {
+    let left = |value: fn(&Found) -> Option<u8>| found_there(dreams, room, number).filter_map(move |found| value(found).map(|value| number.left(value)));
+    let (began, anew) = (left(|found| found.began).max()?, left(|found| found.at.filter(|_| found.before.is_some())).filter(|left| *left > 0).min()?);
+    (anew > began).then(|| anew - (anew - began) / 2)
+}
+
 fn wins_at(dreams: &[Dream], room: Point, number: Move) -> Option<u8> {
-    let found = || dreams.iter().filter(|dream| dream.room == room).flat_map(|dream| &dream.found).filter(|found| found.number == number);
+    let found = || found_there(dreams, room, number);
     let mut at: Vec<u8> = found().filter_map(|found| Some(number.came_to(found.before?, found.at?))).collect();
     if at.is_empty() {
         at = found().filter_map(|found| found.at).collect();
@@ -737,7 +754,7 @@ mod tests {
     const RIDLEY: Mark = (FLAGS, 2, 2);
 
     fn dream(room: Point, number: Move, mark: Mark) -> Dream {
-        Dream { room, found: vec![Found { number, marks: vec![mark], wins: 7, tries: 40, at: None, before: None }], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }
+        Dream { room, found: vec![Found { number, marks: vec![mark], wins: 7, tries: 40, at: None, before: None, began: None }], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }
     }
 
     fn rooms(pushed: &[Pushed]) -> Vec<Point> {
@@ -883,12 +900,12 @@ mod tests {
 
     #[test]
     fn a_number_leaves_whatever_it_left_at_any_time() {
-        assert_eq!(pushed(&[dream(HERE, NUMBER, KRAID), dream(HERE, NUMBER, RIDLEY)]), [Pushed { room: HERE, number: NUMBER, leaves: vec![KRAID, RIDLEY], signs: vec![KRAID, RIDLEY], at: None }]);
+        assert_eq!(pushed(&[dream(HERE, NUMBER, KRAID), dream(HERE, NUMBER, RIDLEY)]), [Pushed { room: HERE, number: NUMBER, leaves: vec![KRAID, RIDLEY], signs: vec![KRAID, RIDLEY], at: None, anew: None }]);
     }
 
     #[test]
     fn a_number_wins_at_the_middle_of_where_dreams_saw_it_win() {
-        let at = |at| Dream { found: vec![Found { number: NUMBER, marks: vec![KRAID], wins: 7, tries: 40, at, before: None }], ..dream(HERE, NUMBER, KRAID) };
+        let at = |at| Dream { found: vec![Found { number: NUMBER, marks: vec![KRAID], wins: 7, tries: 40, at, before: None, began: None }], ..dream(HERE, NUMBER, KRAID) };
         let of = |ats: &[Option<u8>]| pushed(&ats.iter().map(|&one| at(one)).collect::<Vec<_>>())[0].at;
         assert_eq!([of(&[None]), of(&[None, Some(8)]), of(&[Some(200), Some(8), Some(9)])], [None, Some(8), Some(9)]);
         let beside = Dream { room: BESIDE, ..at(Some(1)) };
@@ -907,9 +924,18 @@ mod tests {
     }
 
     #[test]
+    fn further_off_than_fights_begin_is_only_who_won_where_that_sets_the_number_anew() {
+        let won = |began, before, at| Dream { found: vec![Found { at: Some(at), before: Some(before), began: Some(began), ..dream(HERE, NUMBER, KRAID).found[0].clone() }], ..dream(HERE, NUMBER, KRAID) };
+        let anew = |dreams: &[Dream]| pushed(dreams)[0].anew;
+        assert_eq!(anew(&[won(4, 1, 80), won(5, 1, 80)]), Some(43), "between 5 and 80");
+        assert_eq!([anew(&[won(5, 1, 0)]), anew(&[won(5, 1, 5)]), anew(&[won(5, 1, 3)])], [None; 3], "whoever is there may not have begun");
+        assert_eq!(anew(&[dream(HERE, NUMBER, KRAID)]), None);
+    }
+
+    #[test]
     fn a_count_that_each_win_raises_is_no_sign_of_one_unless_there_is_nothing_else() {
         const ROOM_FOR_MISSILES: usize = 8;
-        let won = |marks: &[Mark]| Dream { found: vec![Found { number: NUMBER, marks: marks.to_vec(), wins: 7, tries: 40, at: None, before: None }], ..dream(HERE, NUMBER, KRAID) };
+        let won = |marks: &[Mark]| Dream { found: vec![Found { number: NUMBER, marks: marks.to_vec(), wins: 7, tries: 40, at: None, before: None, began: None }], ..dream(HERE, NUMBER, KRAID) };
         let killed = [won(&[(ROOM_FOR_MISSILES, 85, 80), KRAID]), won(&[(ROOM_FOR_MISSILES, 127, 101), KRAID])];
         let copies_held_his_kill = won(&[(ROOM_FOR_MISSILES, 203, 139)]);
         let signs = |dreams: &[Dream]| super::pushed(dreams, |byte| byte == ROOM_FOR_MISSILES).remove(0).signs;
@@ -950,7 +976,7 @@ mod tests {
 
     fn asked(room: Point, asked_at: u64, ends: &[Point], numbers: &[Move]) -> Dream {
         let ends = ends.iter().map(|&room| End { room, took: Vec::new(), at: 1, through: Vec::new() }).collect();
-        let found = numbers.iter().map(|&number| Found { number, marks: Vec::new(), wins: 7, tries: 7, at: None, before: None }).collect();
+        let found = numbers.iter().map(|&number| Found { number, marks: Vec::new(), wins: 7, tries: 7, at: None, before: None, began: None }).collect();
         Dream { room, asked_at, ends, found, ..Dream::default() }
     }
 
