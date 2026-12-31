@@ -145,7 +145,7 @@ impl Toward {
             let nearer = std::iter::repeat_with(|| dice.chance(0.5)).take_while(|passes| *passes).count();
             let mut theirs: Vec<_> = self.teams.iter_mut().filter(|(means, _)| means.halvings <= halvings).map(|(_, team)| &mut team.rooms).collect();
             let foremost: BTreeSet<Stand> = theirs.iter().flat_map(|rooms| rooms.keys().take(nearer + 1)).copied().collect();
-            let stand = *foremost.iter().take(nearer + 1).last()?;
+            let stand = *foremost.iter().take(nearer + 1).next_back()?;
             theirs.retain(|rooms| rooms.contains_key(&stand));
             let at = dice.below(theirs.len() as u64) as usize;
             let rooms = &mut theirs[at];
