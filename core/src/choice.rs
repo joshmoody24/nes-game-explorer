@@ -204,13 +204,16 @@ impl Choice {
 
     fn weigh(&mut self, world: &World) {
         let weight = weights(&world.archive);
-        let weighed = |(id, save): &(Id, &Save)| ((*id, save.tries), weight(save));
-        let mut rooms: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        world.archive.foremost().for_each(|(id, save)| rooms.entry(save.place.room()).or_default().push((id, save)));
+        let mut rooms: BTreeMap<_, (Id, Vec<_>)> = BTreeMap::new();
+        for (id, save) in world.archive.foremost() {
+            let (youngest, those) = rooms.entry(save.place.room()).or_default();
+            *youngest = save.ground.max(*youngest);
+            those.push(((id, save.tries), weight(save)));
+        }
         let mut rooms: Vec<_> = rooms.into_values().collect();
-        rooms.sort_by_key(|those| Reverse(those.iter().map(|(_, save)| save.ground).max()));
-        self.crowd = Drawn::of(rooms.iter().flatten().map(weighed));
-        self.rooms = rooms.iter().map(|those| Drawn::of(those.iter().map(weighed))).collect();
+        rooms.sort_by_key(|(youngest, _)| Reverse(*youngest));
+        self.crowd = Drawn::of(rooms.iter().flat_map(|(_, those)| those).copied());
+        self.rooms = rooms.into_iter().map(|(_, those)| Drawn::of(those.into_iter())).collect();
         (self.weighed_at, self.gone) = (Some((world.made, world.rooms.len())), 0);
     }
 }
@@ -647,7 +650,7 @@ mod tests {
         }
     }
 
-    /// Three rooms found one after the other, the oldest with two hundred savers, the newest with one who was tried a lot. Then somebody finds a new place in the oldest.
+    /// Three rooms found one after the other, the oldest with two hundred savers, the newest with one who was tried a lot. Then the oldest brings something.
     #[test]
     fn half_of_the_free_turns_go_by_room_the_one_with_the_youngest_ground_most_and_the_oldest_never_nothing() {
         let (mut world, mut dice) = (many(), Dice::new(&[1]));
@@ -665,11 +668,13 @@ mod tests {
         let [youngest, oldest] = [201, 3].map(|id| picked.iter().filter(|picked| **picked == Id(id)).count());
         assert!(youngest > 5 * oldest, "{youngest} {oldest}: the ground counts inside a room too");
 
-        let at = |x| Place::Scroll { room: [0, 0], cell: [x, 0], pushed: None };
-        world.archive.offer(Id(400), Save { place: at(999), look: Some(400), ..one.clone() });
-        choice.new_round(&world);
-        let share = (0..20_000).filter(|_| choice.pick(&world, &mut dice).0 == Id(302)).count() as f64 / 20_000.0;
-        assert!((share - 3.0 / 22.0).abs() < 0.02, "{share}: half of 3/11, now that the oldest room brought something last");
+        for (id, cell, first, why) in [(350, 3, 6.0, "a better save at an old place is nothing new"), (400, 999, 3.0, "a new place is")] {
+            let fuller = Visit { held: [1, 2, 9].into(), length: 1 };
+            assert!(world.archive.offer(Id(id), Save { place: Place::Scroll { room: [0, 0], cell: [cell, 0], pushed: None }, visit: fuller, look: Some(id as i64), ..one.clone() }));
+            choice.new_round(&world);
+            let share = (0..20_000).filter(|_| choice.pick(&world, &mut dice).0 == Id(302)).count() as f64 / 20_000.0;
+            assert!((share - first / 22.0).abs() < 0.02, "{share}: {why}");
+        }
 
         world.rooms.insert([3, 0], 3);
         world.archive.offer(Id(303), Save { place: Place::Scroll { room: [3, 0], cell: [0, 0], pushed: None }, look: Some(303), ..one });
