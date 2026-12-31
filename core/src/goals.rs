@@ -49,6 +49,10 @@ impl Goal {
         if let Goal::Hold { what, .. } = self { Some((what.byte, what.mask)) } else { None }
     }
 
+    pub fn is_amount(&self) -> bool {
+        matches!(self, Goal::Hold { what, .. } if what.is_amount())
+    }
+
     /// Whether who holds this has it, whatever its byte is taken for.
     pub fn is_held(&self, hoard: &Hoard, held: &[u8]) -> bool {
         let Goal::Hold { what, least, .. } = *self else { return false };
@@ -150,12 +154,12 @@ impl Asks {
 
     /// What she goes there with. What she gave where dreams used it counts as held: the step that takes it is behind her, and the way on is hers.
     pub fn goes_with<'a>(&self, hoard: &Hoard, save: &'a Save) -> Cow<'a, [u8]> {
-        let held = &save.visit.held[..];
-        let done: BTreeSet<Win> = save.gave.intersection(&self.used).map(|(thing, _)| *thing).collect();
-        if done.is_empty() {
-            return held.into();
-        }
-        hoard.0.iter().zip(held).map(|(entry, held)| if done.contains(&(entry.byte, entry.mask)) { entry.mask } else { *held }).collect::<Vec<_>>().into()
+        with_given(hoard, &save.visit.held, &self.given(save))
+    }
+
+    /// What she gave where dreams used it
+    pub fn given(&self, save: &Save) -> BTreeSet<Win> {
+        save.gave.intersection(&self.used).map(|(thing, _)| *thing).collect()
     }
 
     /// Her first step on a way, and how much she has still to win by it. None: there is no way from that room, or she has all that is to be won.
@@ -328,6 +332,13 @@ pub fn holding(things: &BTreeSet<Win>, hoard: &Hoard, held: &[u8]) -> Holding {
         let (mask, value) = *told.get(&byte)?;
         (mask & bits == bits).then(|| ((byte, bits), if bits == 255 { level(value) } else { value & bits }))
     }))
+}
+
+pub fn with_given<'a>(hoard: &Hoard, held: &'a [u8], given: &BTreeSet<Win>) -> Cow<'a, [u8]> {
+    if given.is_empty() {
+        return held.into();
+    }
+    hoard.0.iter().zip(held).map(|(entry, held)| if given.contains(&(entry.byte, entry.mask)) { entry.mask } else { *held }).collect::<Vec<_>>().into()
 }
 
 /// What is won when an entry rises from held to most: each unit of an amount, and each bit of the rest, or that some dream took.
@@ -1273,10 +1284,21 @@ mod tests {
         assert_eq!(told.ways, [KnownWay { room: STATUES, moves: None, took: took.to_vec() }]);
         assert_eq!(told.needs.iter().map(|need| (need.goal, need.held_by)).collect::<BTreeSet<_>>(), [(his, 2), (hers, 1), (some(4), 1)].into());
         let won_in = |goal| told.needs.iter().find(|need| need.goal == goal).unwrap().ways.iter().map(|way| way.room).collect::<Vec<_>>();
-        assert_eq!([his, hers].map(won_in), [[HIS_ROOM], [HER_ROOM]]);
+        assert_eq!([his, hers, some(4)].map(won_in), [vec![HIS_ROOM], vec![HER_ROOM], vec![]]);
         let [foremost, fullest] = [told.foremost, told.fullest].map(Option::unwrap);
         assert_eq!([(foremost.id, foremost.room, foremost.lacks), (fullest.id, fullest.room, fullest.lacks)], [(Id(1), START, [hers].into()), (Id(3), START, [his].into())]);
         assert!(foremost.price < fullest.price);
+    }
+
+    #[test]
+    fn who_gave_a_thing_where_dreams_took_it_is_told_to_have_it() {
+        let mut world = world(&[[0, 2, 0], [0, 2, 0], [1, 0, 0]]);
+        dream(&mut world, &[HIS, HERS], 3);
+        let held_by = |world: &World| told(world).remove(0).ways[0].took[0].held_by;
+        assert_eq!(held_by(&world), 0);
+        world.archive.all_mut().zip([STATUES, HER_ROOM]).for_each(|((_, save), room)| save.gave = [((HIS.byte, HIS.bits), room)].into());
+        assert_eq!(held_by(&world), 1);
+        assert_eq!(told(&world).remove(0).needs.iter().map(|need| need.held_by).collect::<Vec<_>>(), [2, 2]);
     }
 
     #[test]
@@ -1293,12 +1315,14 @@ mod tests {
     #[test]
     fn a_try_tells_which_new_room_thing_or_step_of_a_number_it_won() {
         let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 2)]);
+        world.roads.things.remove(&(0, 128));
         let [his, step] = [(world.archive.hoard.0[0], 1, None), (Entry { byte: 4, mask: 255, kind: Kind::Up }, 5, Some(STATUES))].map(|(what, least, only_in)| Goal::Hold { what, least, only_in });
         let mut won = |began: [u8; 6], most: [u8; 6], landed: [u8; 6], came: Vec<Point>| {
             world.tried(Tried { began: began.to_vec(), held: began.to_vec(), most: most.to_vec(), landed: [(5, landed.to_vec())].into(), came, ..Tried::default() })
         };
         let two = [0, 0, 0, 0, 0, 2];
         assert_eq!(won(two, two, two, vec![STATUES, START]), []);
+        assert_eq!(won(two, [0, 128, 0, 0, 0, 2], two, vec![STATUES]), [], "no dream took it");
         let five = [1, 0, 0, 0, 0, 5];
         assert_eq!(won(two, five, five, vec![STATUES, BEHIND]), [Goal::Stand(BEHIND), his, step]);
         assert_eq!(won(five, five, two, vec![STATUES, BEHIND]), [], "she had it, and the room is new no more");

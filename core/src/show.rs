@@ -58,15 +58,25 @@ fn at([x, y]: Point) -> String {
 
 /// How far she is with a goal and what stands in the way.
 pub fn say(Progress { goal, ways, needs, going, lost, foremost, fullest }: &Progress, names: &Names) -> [String; 6] {
-    let is_amount = |need: &&Need| matches!(need.goal, Goal::Hold { what, .. } if what.is_amount());
-    let (amounts, items): (Vec<&Need>, Vec<&Need>) = needs.iter().partition(is_amount);
-    let of_each: BTreeMap<_, _> = amounts.into_iter().map(|need| (need.goal.wins(), need)).collect(); // the most that any dream took: they come in order
-    let takes: Vec<String> = items.iter().chain(of_each.values()).map(|need| format!("{} (held by {})", names.goal(&need.goal), need.held_by)).collect();
-    let nobodys: Vec<&Goal> = items.iter().filter(|need| need.held_by == 0).map(|need| &need.goal).collect();
-    let in_the_way = match ways.iter().flat_map(|way| &way.took).map(|took| took.held_by).max() {
-        Some(0) if nobodys.is_empty() => "each is held by somebody, but nobody holds all that one dream took".into(),
-        Some(0) => format!("nobody has {}", names.goals(nobodys)),
-        Some(saves) => format!("only the way, for {saves} saves hold all that some dream took"),
+    let (amounts, items): (Vec<&Need>, Vec<&Need>) = needs.iter().partition(|need| need.goal.is_amount());
+    let the_most: BTreeMap<_, _> = amounts.into_iter().map(|need| (need.goal.wins(), need)).collect(); // that any dream took: they come in order
+    let held_by = |need: &&Need| format!("{} (held by {})", names.goal(&need.goal), need.held_by);
+    let takes: Vec<String> = items.iter().chain(the_most.values()).map(held_by).collect();
+    let took = || ways.iter().flat_map(|way| &way.took);
+    let in_the_way = match took().map(|took| took.held_by).max() {
+        Some(0) => {
+            let nobodys: BTreeSet<Goal> = items.iter().filter(|need| need.held_by == 0).map(|need| need.goal).collect();
+            let lacks: BTreeSet<BTreeSet<Goal>> = took().map(|took| &took.items & &nobodys).collect();
+            let least = lacks.iter().filter(|lack| !lacks.iter().any(|other| other != *lack && other.is_subset(lack)));
+            match least.map(|lack| names.goals(lack)).collect::<Vec<_>>().join("; or ") {
+                none if none.is_empty() => "each item is held by somebody, but nobody holds all that one dream took".into(),
+                lacks => format!("nobody has {lacks}"),
+            }
+        }
+        Some(saves) => {
+            let rarer: Vec<String> = the_most.values().filter(|need| need.held_by < saves).map(held_by).collect();
+            format!("only the way, for {saves} saves hold all items of some dream{}", if rarer.is_empty() { String::new() } else { format!("; fewer hold the most that a dream took: {}", rarer.join(", ")) })
+        }
         None => "no dream tells what it takes".into(),
     };
     let saver = |saver: &Option<Saver>| saver.as_ref().map_or("nobody".into(), |Saver { id, room, price, lacks }| {
@@ -167,9 +177,11 @@ mod tests {
         };
         let both = |held_by| vec![took(&[his, hers], held_by)];
         let one = told(Goal::Stand([-1, 9]), both(0), [2, 1]);
-        assert_eq!(one, "to stand in -1,9; in the way: each is held by somebody, but nobody holds all that one dream took; 3 go there, 2 know no way; foremost: save 7 in 1,0, some 30 tries away, without kraid killed; fullest: nobody; takes kraid killed (held by 2), 3&4 (held by 1), 8 missiles (held by 5)");
+        assert_eq!(one, "to stand in -1,9; in the way: each item is held by somebody, but nobody holds all that one dream took; 3 go there, 2 know no way; foremost: save 7 in 1,0, some 30 tries away, without kraid killed; fullest: nobody; takes kraid killed (held by 2), 3&4 (held by 1), 8 missiles (held by 5)");
         assert!(told(Goal::Stand([0, 0]), both(0), [0, 1]).contains("in the way: nobody has kraid killed;"));
-        assert!(told(Goal::Stand([0, 0]), vec![took(&[his, hers], 0), took(&[hers], 6)], [0, 6]).contains("in the way: only the way, for 6 saves hold all"));
+        assert!(told(Goal::Stand([0, 0]), vec![took(&[his, hers], 0), took(&[hers], 6)], [0, 6]).contains("in the way: only the way, for 6 saves hold all items of some dream; fewer hold the most that a dream took: 8 missiles (held by 5);"));
+        assert!(told(Goal::Stand([0, 0]), vec![took(&[hers], 4)], [0, 4]).contains("4 saves hold all items of some dream; 3 go there"));
+        assert!(told(Goal::Stand([0, 0]), vec![took(&[his, hers], 0), took(&[his], 0), took(&[hers], 0)], [0, 0]).contains("in the way: nobody has kraid killed; or 3&4;"), "who wins one of them needn't the other");
         assert!(told(hold(5, 255, Kind::Down, 255, Some([1, 2])), Vec::new(), [0, 0]).starts_with("to move byte 5 down to 0 in 1,2;"));
         assert!(told(hold(5, 255, Kind::Up, 7, Some([1, 2])), Vec::new(), [0, 0]).starts_with("to move byte 5 up to 7 in 1,2;"));
     }

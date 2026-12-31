@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
-use crate::goals::{Goal, Way};
+use crate::counts::{Entry, Hoard};
+use crate::dreams::Win;
+use crate::goals::{with_given, Asks, Goal, Way};
 use crate::lines::Id;
 use crate::place::Point;
 use crate::turns::{Goer, Toward};
@@ -41,7 +43,7 @@ pub struct KnownWay {
 pub struct Took {
     pub items: BTreeSet<Goal>,
     pub dreams: u64,
-    /// How many saves hold them all
+    /// How many saves hold them all, or gave them for the way on
     pub held_by: u64,
 }
 
@@ -49,7 +51,7 @@ pub struct Took {
 pub struct Need {
     pub goal: Goal,
     pub held_by: u64,
-    /// To win it: none has a dream's items
+    /// To win it: none has a dream's items. An amount has none here, for it is won nearly everywhere
     pub ways: Vec<KnownWay>,
 }
 
@@ -73,6 +75,22 @@ impl From<Goer<'_>> for Saver {
 struct Holders(BTreeMap<BTreeSet<Goal>, u64>);
 
 impl Holders {
+    fn new(world: &World, asks: &Asks, needs: &BTreeSet<Goal>) -> Self {
+        let bytes: BTreeSet<usize> = needs.iter().filter_map(Goal::wins).map(|(byte, _)| byte).collect();
+        let (places, asked): (Vec<usize>, Vec<Entry>) = world.archive.hoard.0.iter().copied().enumerate().filter(|(_, entry)| bytes.contains(&entry.byte)).unzip();
+        let hoard = Hoard(asked);
+        let mut alike: FxHashMap<(Vec<u8>, BTreeSet<Win>), u64> = FxHashMap::default(); // saves are many, what they hold of what is asked for is mostly the same
+        for (_, save) in world.archive.saves() {
+            *alike.entry((places.iter().map(|&k| save.visit.held[k]).collect(), asks.given(save))).or_default() += 1;
+        }
+        let mut holders = BTreeMap::new();
+        for ((held, given), many) in alike {
+            let held = with_given(&hoard, &held, &given);
+            *holders.entry(needs.iter().filter(|need| need.is_held(&hoard, &held)).copied().collect()).or_default() += many;
+        }
+        Holders(holders)
+    }
+
     fn of(&self, all: &BTreeSet<Goal>) -> u64 {
         self.0.iter().filter(|(held, _)| all.is_subset(held)).map(|(_, many)| many).sum()
     }
@@ -80,8 +98,6 @@ impl Holders {
 
 /// With each goal of those who go.
 pub fn progress(world: &World, going: &[Toward]) -> Vec<Progress> {
-    let mut alike: FxHashMap<&[u8], u64> = FxHashMap::default(); // saves are many, what they hold is mostly the same
-    world.archive.saves().for_each(|(_, save)| *alike.entry(&save.visit.held).or_default() += 1);
     let rooms = rooms(world);
     let known = |way: &Way, holders: &Holders| {
         let mut times: BTreeMap<&BTreeSet<Goal>, u64> = BTreeMap::new();
@@ -91,11 +107,11 @@ pub fn progress(world: &World, going: &[Toward]) -> Vec<Progress> {
     };
     going.iter().map(|toward| {
         let (asks, needs) = (&toward.search.asks, toward.search.needs());
-        let mut holders = Holders(BTreeMap::new());
-        for (held, many) in &alike {
-            *holders.0.entry(needs.iter().filter(|need| need.is_held(&world.archive.hoard, held)).copied().collect()).or_default() += many;
-        }
-        let need = |goal: &Goal| Need { goal: *goal, held_by: holders.of(&[*goal].into()), ways: asks.ways_to(goal).iter().map(|way| known(way, &holders)).collect() };
+        let holders = Holders::new(world, asks, &needs);
+        let need = |goal: &Goal| {
+            let ways = if goal.is_amount() { &[] } else { asks.ways_to(goal) };
+            Need { goal: *goal, held_by: holders.of(&[*goal].into()), ways: ways.iter().map(|way| known(way, &holders)).collect() }
+        };
         let [foremost, fullest] = toward.foremost_and_fullest().map(|goer| goer.map(Saver::from));
         Progress { goal: toward.goal(), ways: asks.last.iter().map(|way| known(way, &holders)).collect(), needs: needs.iter().map(need).collect(), going: toward.going(), lost: toward.lost, foremost, fullest }
     }).collect()

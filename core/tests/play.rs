@@ -86,8 +86,8 @@ fn each_goal_is_told_with_the_tries_that_went_for_it_so_far() {
         assert!(done.status.success(), "{options}: {}", String::from_utf8_lossy(&done.stderr));
         String::from_utf8(done.stdout).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect()
     };
-    let tries = |options: &str| lines(options).iter().filter(|line| !line["tries"].is_null()).map(|line| (line["frames"].clone(), line["tries"].clone())).collect::<Vec<_>>();
-    assert_eq!(tries(""), [(0.into(), vec![0, 0].into()), (20.into(), vec![2, 0].into())]);
-    assert_eq!(tries("--room 2,0 --after 1"), [(20.into(), vec![2, 0].into())], "those left out count too");
+    let tries = |options: &str| lines(options).iter().filter(|line| !line["tries"].is_null()).map(|line| (line["frames"].clone(), line["tries"].clone(), line["since"].clone())).collect::<Vec<_>>();
+    assert_eq!(tries(""), [(0.into(), vec![0, 0].into(), 0.into()), (20.into(), vec![2, 0].into(), 0.into())]);
+    assert_eq!(tries("--room 2,0 --after 1"), [(20.into(), vec![2, 0].into(), 0.into())], "those left out count too");
     assert_eq!(tries("--room -9,0"), []);
 }

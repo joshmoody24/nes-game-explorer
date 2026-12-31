@@ -68,7 +68,7 @@ enum Does {
         to: PathBuf,
     },
     /// What a run did, a line of JSON for each try, for the dreams of each round and whenever its goals changed, with the run's frames after it. To the goals it adds how many
-    /// tries went for each until then; numbers of one room share theirs.
+    /// tries went for each since the diary began, and since when that is; numbers of one room share theirs.
     Diary {
         run: PathBuf,
         /// Tries from this save
@@ -194,16 +194,17 @@ fn main() -> Result<()> {
         }
         Does::Diary { run, start, room, after, until } => {
             let mut out = BufWriter::new(stdout().lock());
-            let mut tries: BTreeMap<Point, u64> = BTreeMap::new();
+            let (mut tries, mut since) = (BTreeMap::<Point, u64>::new(), None);
             for entry in diary::read(&run)? {
                 let (frames, entry) = entry?;
+                let since = *since.get_or_insert(frames);
                 if let Entry::Tried { aim: Some(aim), .. } = &entry {
                     *tries.entry(aim.end).or_default() += 1;
                 }
                 let from_there = start.is_none_or(|save| matches!(entry, Entry::Tried { start, .. } if start == Id(save)));
                 if from_there && (after..=until).contains(&frames) && room.is_none_or(|room| entry.is_of(room)) {
                     let line = match &entry {
-                        Entry::Goals(goals) => json!({"frames": frames, "did": entry, "tries": goals.iter().map(|one| one.goal.room().and_then(|end| tries.get(&end)).unwrap_or(&0)).collect::<Vec<_>>()}),
+                        Entry::Goals(goals) => json!({"frames": frames, "did": entry, "tries": goals.iter().map(|one| one.goal.room().and_then(|end| tries.get(&end)).unwrap_or(&0)).collect::<Vec<_>>(), "since": since}),
                         _ => json!({"frames": frames, "did": entry}),
                     };
                     writeln!(out, "{line}")?;

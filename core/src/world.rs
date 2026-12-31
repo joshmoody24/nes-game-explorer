@@ -81,7 +81,7 @@ impl World {
         }
     }
 
-    /// What it came to of all that can be wished for: rooms where nobody stood, things she hadn't, and how far on she moved the numbers of the room.
+    /// What it came to of all that can be wished for: rooms where nobody stood, things she hadn't and some dream took, and how far on she moved the numbers of the room.
     pub fn tried(&mut self, tried: Tried) -> Vec<Goal> {
         self.frames += tried.frames;
         self.tries += 1;
@@ -101,7 +101,8 @@ impl World {
             let fought = fought(&self.pushed, hoard, tried.came[0], &won, &tried.began, &tried.landed);
             fought.iter().for_each(|step| self.costs.entry((tried.came[0], step.number)).or_default().tried(hoard, &tried, step));
             let steps = fought.iter().flat_map(|one| std::iter::once(To::Watched(one.number)).chain(std::iter::repeat_n(To::Step(one.number), one.steps().into())));
-            let things = hoard.0.iter().zip(tried.began.iter().zip(&tried.most)).filter(|(what, (began, most))| !what.is_number() && most > began);
+            let is_wished_for = |byte, rose| self.roads.things.range((byte, 0)..=(byte, 255)).any(|(_, bits)| rose & bits != 0);
+            let things = hoard.0.iter().zip(tried.began.iter().zip(&tried.most)).filter(|(what, (began, most))| !what.is_number() && is_wished_for(what.byte, *most & !*began));
             all_won.extend(things.map(|(&what, (_, &least))| Goal::Hold { what, least, only_in: None }));
             let moved_on = fought.iter().filter(|one| one.steps() > 0);
             all_won.extend(moved_on.map(|one| Goal::Hold { what: one.number, least: hoard.much(&tried.began, &one.number).saturating_add(one.steps()), only_in: Some(tried.came[0]) }));
