@@ -48,7 +48,10 @@ she goes and wins first, if she lacks it. The other tries are free play (`goals.
 - `tools/dev <command>`: runs anything in the flake's shell without `nix develop`'s wait.
 - `tools/dev $(tools/built) play ...`: the program of this checkout. Each source is built once on a machine and kept; `cargo build` in a job's own checkout costs
   40 s and 1 GB each time.
-- `tools/capped 4G <command>`: every job on our machines runs in it. It keeps the budgets of memory and disk in `write_budget.py`. These two are the last Python.
+- `tools/capped 4G <command>`: every job on our machines runs in it. It keeps the budgets of memory and disk in `write_budget.py`.
+- `tools/job`: the queue that says which job runs where and when (`job_queue.py`); `cloud` rents machines for it (`rented.py`, `machine.sh`, `guard.py`).
+  This is the last Python. Its tests aren't in `tools/test`: `nix shell --inputs-from . nixpkgs#python3Packages.pytest -c pytest tests`.
+- `tools/land <answer>`: tests a reviewed branch together with main and pushes it there.
 - `tools/worktree <name>`: a checkout in `~/explorer/worktrees`, with the ROMs. Everything of ours goes in `~/explorer`.
 - In a new clone, once: `for hook in pre-commit pre-push; do cp tools/no-conflict-markers "$(git rev-parse --git-common-dir)/hooks/$hook"; done`. Git then
   refuses a commit or push with merge conflict markers in it.

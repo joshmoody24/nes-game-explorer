@@ -7,7 +7,7 @@ Runs a command under three caps, so a runaway experiment ends instead of the mac
 - time: 4 minutes (a 3-minute exploration plus startup and saving), because long runs are usually waste when a
   seconds-long probe from a saved state would answer the question. A longer run needs LONG="why this can't be a short
   probe" (optionally LONG_MINUTES, default 30); each one is logged to runs/long-runs.log;
-- disk writes: 1 GB, or WRITE_GB=N. That much is held of the machine's daily budget while the job runs, and a job that
+- disk writes: 0.2 GB, or WRITE_GB=N. That much is held of the machine's daily budget while the job runs, and a job that
   doesn't fit is refused (exit 75). write_budget.py holds the budgets; `python3 write_budget.py` shows today's writes. A
   job started inside another capped job counts as part of it. First see whether the job can write less.
 A job stopped by a cap or refused says so on stderr and, when REPORT_TO names a file (a bench's results, a run's MARK),
@@ -129,7 +129,7 @@ def main(limit, *command):
     # unseen for 4 hours). A memory kill of any process in the scope stops the whole scope (OOMPolicy=stop).
     # The machine's own OOM killer reads as a memory kill too (systemd can't tell them apart once the scope is gone).
     if over:
-        say(f"stopped past its write budget of {write_gb:g} GB; make it write less, or set WRITE_GB", label)
+        say(f"stopped past its write budget of {write_gb:g} GB; write to memory ($JOB_OUT in the queue, /dev/shm), or ask for more: WRITE_GB=N, in the queue --write-gb N", label)
     elif result == "timeout":
         say(f"stopped at the {minutes}-minute cap; set LONG and LONG_MINUTES for a longer job", label)
     elif result == "oom-kill":
