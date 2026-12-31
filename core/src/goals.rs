@@ -1364,7 +1364,7 @@ mod tests {
     fn a_try_tells_which_new_room_thing_or_step_of_a_number_it_won() {
         let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 2)]);
         world.roads.things.remove(&(0, 128));
-        let [his, step] = [(world.archive.hoard.0[0], 1, None), (Entry { byte: 4, mask: 255, kind: Kind::Up }, 5, Some(STATUES))].map(|(what, least, only_in)| Goal::Hold { what, least, only_in });
+        let (his, step) = (Goal::from(HIS), Goal::Hold { what: Entry { byte: 4, mask: 255, kind: Kind::Up }, least: 5, only_in: Some(STATUES) });
         let mut won = |began: [u8; 6], most: [u8; 6], landed: [u8; 6], came: Vec<Point>| {
             world.tried(Tried { began: began.to_vec(), held: began.to_vec(), most: most.to_vec(), landed: [(5, landed.to_vec())].into(), came, ..Tried::default() })
         };
@@ -1374,7 +1374,7 @@ mod tests {
         let five = [1, 0, 0, 0, 0, 5];
         assert_eq!(won(two, five, five, vec![STATUES, BEHIND]), [Goal::Stand(BEHIND), his, step]);
         assert_eq!(won(five, five, two, vec![STATUES, BEHIND]), [], "she had it, and the room is new no more");
-        assert_eq!(won(two, [0, 0, 0, 0, 4, 5], [0; 6], vec![STATUES]), [Goal::Hold { what: Entry { byte: 3, mask: 4, kind: Kind::Won }, least: 4, only_in: None }, Goal::Hold { what: Entry { byte: 4, mask: 255, kind: Kind::Up }, least: 9, only_in: Some(STATUES) }], "who has won came to the end, seen or not");
+        assert_eq!(won(two, [0, 0, 0, 0, 4, 5], [0; 6], vec![STATUES]), [Goal::from(Thing { byte: 3, bits: 4, least: 4 }), Goal::Hold { what: Entry { byte: 4, mask: 255, kind: Kind::Up }, least: 9, only_in: Some(STATUES) }], "who has won came to the end, seen or not");
     }
 
     fn win(thing: Thing) -> Win {
@@ -1753,6 +1753,14 @@ mod tests {
         let full = ([0, 8, 64], START); // the most of both, but she lacks his kill
         assert_eq!(goes(&[[1, 4, 16], [1, 1, 32]], &[full, ([1, 1, 32], START), ([1, 2, 32], START), ([1, 2, 63], START), ([1, 2, 64], STATUES)]), [5], "one level less of one, two more of the other");
         assert_eq!(goes(&[[1, 0, 1]], &[full, ([1, 8, 64], BEHIND)]), [0u64; 0], "she is there");
+    }
+
+    #[test]
+    fn of_a_room_that_somebody_came_to_people_are_told_how_many_are_left_out() {
+        let saves = [([1, 1, 32], START), ([1, 2, 64], STATUES), ([1, 8, 64], BEHIND)];
+        let counts = |came: &[[u8; 3]]| told(&world_reached(came, &saves)).into_iter().map(|told| (told.going, told.lost, told.left_out)).collect::<Vec<_>>();
+        assert_eq!(counts(&[[1, 1, 32]]), [(1, 0, Some(2))]);
+        assert_eq!(counts(&[])[0].2, None);
     }
 
     #[test]

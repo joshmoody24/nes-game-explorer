@@ -23,6 +23,8 @@ pub struct Progress {
     pub going: usize,
     /// How many more know no way
     pub lost: usize,
+    /// Of a room that somebody came to: how many are left out, for they stand there already or hold no more than the fullest who came. None: nobody came yet
+    pub left_out: Option<usize>,
     pub foremost: Option<Saver>,
     /// Of those who hold the most of the amounts, the foremost
     pub fullest: Option<Saver>,
@@ -113,7 +115,9 @@ pub fn progress(world: &World, going: &[Toward]) -> Vec<Progress> {
             Need { goal: *goal, held_by: holders.of(&[*goal].into()), ways: ways.iter().map(|way| known(way, &holders)).collect() }
         };
         let [foremost, fullest] = toward.foremost_and_fullest().map(|goer| goer.map(Saver::from));
-        Progress { goal: toward.goal(), ways: asks.last.iter().map(|way| known(way, &holders)).collect(), needs: needs.iter().map(need).collect(), going: toward.going(), lost: toward.lost, foremost, fullest }
+        let (going, lost) = (toward.going(), toward.lost);
+        let left_out = world.rooms.contains_key(&toward.end).then(|| world.archive.len() - going - lost);
+        Progress { goal: toward.goal(), ways: asks.last.iter().map(|way| known(way, &holders)).collect(), needs: needs.iter().map(need).collect(), going, lost, left_out, foremost, fullest }
     }).collect()
 }
 

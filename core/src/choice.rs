@@ -112,7 +112,7 @@ impl Drawn {
 
 impl Choice {
     pub fn new(threads: usize) -> Self {
-        Choice { threads, crowd: Drawn::default(), rooms: Vec::new(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finder: Finder::new(find_who_goes), finding: None, progress: Vec::new(), has_news: false, priced_at: None, turns: [0; 2], took: Duration::ZERO, walk: Walk::default() }
+        Choice { threads, crowd: Drawn::default(), rooms: Vec::new(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finder: Finder::new(find_who_goes), finding: None, progress: Vec::new(), has_news: true, priced_at: None, turns: [0; 2], took: Duration::ZERO, walk: Walk::default() }
     }
 
     /// Saves may have gone, or hold something else, and who goes is asked anew. Call it from one thread always: malloc keeps the room of a freed copy for the thread that
