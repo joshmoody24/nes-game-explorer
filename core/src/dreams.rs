@@ -794,7 +794,7 @@ mod tests {
         let [supply, held, no_use, other] = [1201, 1202, 1203, 1204].map(|byte| Move { byte, rises: true });
         let (mut console, states, line) = up_from_the_first_room();
         let mut player = Dreamer::new(&mut console, &TINY, Vec::new());
-        let start = player.poked(&states[0], [(SHE_HAS, 1)].into_iter());
+        let start = player.poked(&states[0], [(SHE_HAS, 1)]);
         let stack = Move { byte: player.console.stack(&start).start, rises: true };
         let then = player.poked(&start, [stack, supply, held, no_use, other].iter().map(|way| (way.byte, player.memory_of(&start)[way.byte] + 1)));
         let mut moves = Moves { names: Leaves::from([(held, Vec::new()), (no_use, vec![(SHE_HAS, 1, 1)])]), again: [(held, [1, 0])].into(), ..Moves::default() };
