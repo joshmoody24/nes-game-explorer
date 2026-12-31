@@ -260,7 +260,7 @@ fn a_boss_out_of_reach_is_named_and_no_other_byte() {
         all.extend(dreams);
     }
     // One case's askings are too few: of 50 times his health held 3, and luck may do that.
-    assert!(pushed(&all, None, |_| false).iter().map(|one| (one.room, one.number)).eq([([1, 0], Move::down(HEALTH))]), "another byte may be named by luck, but doesn't hold");
+    assert!(pushed(&all, |_| false).iter().map(|one| (one.room, one.number)).eq([([1, 0], Move::down(HEALTH))]), "another byte may be named by luck, but doesn't hold");
 }
 
 /// Every copy holds his kill.
