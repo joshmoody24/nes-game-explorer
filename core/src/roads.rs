@@ -188,7 +188,7 @@ impl LastStep {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct InDreams {
     pub tries: u64,
-    /// In play somebody tried there with all that some dream took. Then more than the most that anybody had there tells nothing new: the way there uses it up, so whoever sets out with more
+    /// In play somebody tried there with all that some dream took of what is asked for. Then more than the most that anybody had there tells nothing new: the way there uses it up, so whoever sets out with more
     /// arrives with no more than they had.
     pub was_tried: bool,
 }

@@ -16529,8 +16529,8 @@ The hands missed two of their marks (travel 2.72 instead of 3; the form that pla
 
 At 15 billion frames of the natural game three dreams had come to the last goal, [7,-7]. All began two rooms before it, in [5,-7], and went through [6,-7], where 914 savers stood. No goal turn began in either.
 
-- **The way was told from where a dream began,** not from where it made its last step. So who stood in [6,-7] was to walk back first. Now a dream says which rooms it was in, and the way begins in the last of them that somebody stood in. It is priced by all askings there and in the rooms those dreams began in, those in vain too. How sure an end is counts by that room as well, as the audit asked.
-- **Who set out with more missiles than anybody ever had at the door** was priced as if nobody like her had failed there. The way uses missiles up: she would have arrived with no more than they had. Now, where somebody tried the door with as much as a dream took, she counts as holding the most that anybody had there.
+- **The way was told from where a dream began,** not from where it made its last step. So who stood in [6,-7] was to walk back first. Now a dream says which rooms it was in, and the way begins in the last of them that somebody stood in. It is priced by all askings there and in the rooms those dreams began in, those in vain too. How sure an end is counts by that room as well, as the audit asked. Where dreams passed between two rooms on the way that nobody passed in play, that is a passage too, at the price of the last step.
+- **Who set out with more missiles than anybody ever had at the door** was priced as if nobody like her had failed there. The way uses missiles up: she would have arrived with no more than they had. Now, where somebody tried the door with all that a dream took of what is asked for, she counts as holding the most that anybody had there.
 - **Prices and draws there** (jobs 10012, 10013; nothing played; tries to the end for the best of each room, then turns of 20,000 drawn):
 
 | | [6,-7] | [5,-7] | [0,-7] |
