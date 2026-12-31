@@ -8,11 +8,12 @@ use std::process::{Child, Command, Stdio};
 use anyhow::{ensure, Context, Result};
 use tempfile::TempDir;
 
-use crate::console::{Console, Press, FRAMES_A_SECOND, PICTURE_WIDTH, SAMPLES_A_SECOND};
+use crate::console::{frame_by_frame, Console, Press, FRAMES_A_SECOND, PICTURE_WIDTH, SAMPLES_A_SECOND, SWITCHES};
 use crate::file::Stored;
 use crate::game::{buttons, way_in};
 use crate::lines::Id;
-use crate::packed::Packer;
+use crate::listening::game_ends;
+use crate::packed;
 use crate::play::FRAMES_PER_STEP;
 use crate::pool::Game;
 
@@ -20,28 +21,82 @@ const LARGER: usize = 3; // times the console's own picture
 /// Our choice for every game, as nobody can tell when an ending is over: credits may go round for ever. The last words of Metroid's stand after 2 minutes.
 const AFTER_THE_END: Press = (0, 5 * 60 * 60);
 
-/// save: a living one, or one on the way to one; if it beat the game, the film goes on after it. Refuses a replay that ends anywhere but in a living save.
-pub fn film(stored: Stored, game: &Game, save: Id, seconds: f64, video: &Path) -> Result<()> {
-    let console = &mut game.console()?;
-    let Way { begin, held: way, switched_on } = way(&stored, console, save)?;
-    let mut packer = Packer::new(&stored.began.first)?;
-    let (comes_to, beat_the_game) = (stored.sum(save), stored.world.beaten == Some(save));
-    drop(stored);
-    give_back_memory();
+/// What to hold from some moment of the game on, and what is known of where that leads.
+pub struct Way {
+    /// None: the game just switched on
+    begin: Option<Vec<u8>>,
+    held: Vec<Press>,
+    /// The state's sum, if anybody wrote it down
+    ends_in: Option<u32>,
+    wins: bool,
+}
 
-    let until_the_save = way.iter().rev().scan(0, |frames, press| { *frames += press.1; Some(*frames) });
-    let filmed = until_the_save.take_while(|&frames| f64::from(frames) <= seconds * FRAMES_A_SECOND).count();
-    let (before, last) = way.split_at(way.len() - filmed);
-    if before.is_empty() && !switched_on {
-        crate::tell(std::io::stdout(), "nobody knows the buttons from switching on to where the film begins");
+impl Way {
+    /// The earliest that is known to a save: a living one, or one on the way to one.
+    pub fn to(save: Id, stored: &Stored, game: &Game) -> Result<Self> {
+        let first = &stored.began.first;
+        let before_play = from_switching_on(&mut game.console()?, first)?;
+        let begin = before_play.is_none().then(|| first.clone());
+        let play = stored.world.lines.way(save)?.into_iter().map(|press| (buttons(press), FRAMES_PER_STEP));
+        let held = before_play.into_iter().flatten().chain(play).collect();
+        Ok(Way { begin, held, ends_in: stored.sum(save), wins: stored.world.beaten == Some(save) })
     }
-    console.load(&begin)?;
+
+    /// A win that write wrote: whoever doubts it needs only the game and that file.
+    pub fn read(file: &Path) -> Result<Self> {
+        let frames = std::fs::read(file).with_context(|| format!("{}", file.display()))?;
+        let held = frames.chunk_by(|a, b| a == b).map(|same| (switches(same[0]), same.len() as u32)).collect();
+        Ok(Way { begin: None, held, ends_in: None, wins: true })
+    }
+
+    /// A byte for each frame, a bit for each of the console's switches, if it begins at switching on; returns whether it does.
+    pub fn write(&self, file: &Path) -> Result<bool> {
+        if self.begin.is_none() {
+            let frames: Vec<u8> = self.held.iter().flat_map(|&press| frame_by_frame(press)).map(byte).collect();
+            std::fs::write(file, frames).with_context(|| format!("{}", file.display()))?;
+        }
+        Ok(self.begin.is_none())
+    }
+}
+
+fn byte(held: u16) -> u8 {
+    SWITCHES.iter().rev().fold(0, |byte, switch| byte << 1 | u8::from(held & switch != 0))
+}
+
+fn switches(byte: u8) -> u16 {
+    (0..).zip(SWITCHES).filter(|(bit, _)| byte >> bit & 1 != 0).fold(0, |held, (_, switch)| held | switch)
+}
+
+/// What to hold from switching the game on to play's first moment, if that is first.
+pub fn from_switching_on(console: &mut Console, first: &[u8]) -> Result<Option<Vec<Press>>> {
+    let (moment, way) = way_in(console)?;
+    Ok((moment == first).then_some(way))
+}
+
+/// The last seconds of a way; if it wins, the film goes on after it. Refuses one that ends anywhere but where it should. From switching on, it is played as proof: on a console
+/// that no state was ever loaded into, without translated code.
+pub fn film(way: &Way, game: &Game, seconds: f64, video: &Path) -> Result<()> {
+    give_back_memory();
+    let until_the_end = way.held.iter().rev().scan(0, |frames, press| { *frames += press.1; Some(*frames) });
+    let filmed = until_the_end.take_while(|&frames| f64::from(frames) <= seconds * FRAMES_A_SECOND).count();
+    let (before, last) = way.held.split_at(way.held.len() - filmed);
+    let console = &mut match &way.begin {
+        None if before.is_empty() => Game { pieces: None, ..game.clone() }.console()?,
+        _ => game.console()?,
+    };
+    if let Some(begin) = &way.begin {
+        if before.is_empty() {
+            crate::tell(std::io::stdout(), "nobody knows the buttons from switching on to where the film begins");
+        }
+        console.load(begin)?;
+    }
     before.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
     let mut reel = Reel::new()?;
     last.iter().try_for_each(|&press| reel.take(console, press))?;
-    let came_to = packer.pack(&console.now()?)?.sum();
-    ensure!(comes_to.is_none_or(|sum| sum == came_to), "the buttons of save {} led somewhere else", save.0);
-    if beat_the_game {
+    let end = console.now()?;
+    ensure!(way.ends_in.is_none_or(|sum| sum == packed::sum(&end)), "the buttons led somewhere else");
+    if way.wins {
+        ensure!(game_ends(&mut game.console()?, &end)?, "the game doesn't end where these buttons lead");
         reel.take(console, AFTER_THE_END)?;
     }
     reel.join(video)
@@ -54,34 +109,6 @@ fn give_back_memory() {
         fn malloc_trim(keep: usize) -> std::ffi::c_int;
     }
     unsafe { malloc_trim(0) };
-}
-
-struct Way {
-    /// The earliest state from which it is known
-    begin: Vec<u8>,
-    held: Vec<Press>,
-    /// Whether it begins there
-    switched_on: bool,
-}
-
-/// console: just switched on.
-fn way(stored: &Stored, console: &mut Console, save: Id) -> Result<Way> {
-    let first = &stored.began.first;
-    let from_there = from_switching_on(console, first)?;
-    let switched_on = from_there.is_some();
-    let (begin, before_play) = from_there.unwrap_or_else(|| (first.clone(), Vec::new()));
-    let presses = stored.world.lines.way(save)?;
-    let play = presses.iter().map(|&press| (buttons(press), FRAMES_PER_STEP));
-    Ok(Way { begin, held: before_play.into_iter().chain(play).collect(), switched_on })
-}
-
-/// The game just switched on and what to hold from there to play's first moment, if that leads to first.
-pub fn from_switching_on(console: &mut Console, first: &[u8]) -> Result<Option<(Vec<u8>, Vec<Press>)>> {
-    let switched_on = console.now()?;
-    let (_, way) = way_in(console)?;
-    console.load(&switched_on)?;
-    way.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
-    Ok((console.now()? == first).then_some((switched_on, way)))
 }
 
 /// Pictures and sound as they come, each in a file of its own until both are there.

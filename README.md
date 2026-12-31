@@ -23,8 +23,9 @@ is written every 800 million frames, some twenty minutes, and at the end. Stop i
 copy its file. The diary beside it, `m.run.diary`, tells every try, save and dream; the run never reads it, so delete it if you like, and then only the
 living saves can be shown and filmed.
 
-When a run beats the game it says by which save, and films the whole way from switching on to the last words, into `m.run.mp4` beside it. That takes some 5 GB of
-memory and a tenth to a fifth of the time that the way takes to play; `clip` makes it again.
+When a run beats the game it says by which save, and films the whole way from switching on to the last words, into `m.run.mp4` beside it. The film is the proof:
+its buttons are pressed on a console just switched on, into which no state is ever loaded. They stand beside it in `m.run.buttons`, a byte a frame, with a bit for A,
+B, SELECT, START, up, down, left and right, the lowest first; whoever doubts needs only the game and that file: `explorer clip roms/metroid.nes m.run.buttons`.
 
 The first run of a game turns the ROM's own code into machine code, which takes a minute or two on each machine and plays it several times faster. What only
 later rooms play joins it by itself while a run plays on. All that goes to `~/explorer/translated`, and never into this repo.

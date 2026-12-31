@@ -10,8 +10,8 @@ use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
 
 use explorer_core::archive::Save;
-use explorer_core::clip::{film, from_switching_on};
-use explorer_core::console::{Console, Press, A, B, DOWN, FRAMES_A_SECOND, LEFT, RIGHT, START, UP};
+use explorer_core::clip::{film, from_switching_on, Way};
+use explorer_core::console::{Console, Press, A, B, DOWN, FRAMES_A_SECOND, LEFT, RIGHT, START, SWITCHES, TURBO, UP};
 use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Diary, Entry};
 use explorer_core::dice::Dice;
@@ -146,7 +146,7 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     let explorer = |path: &str, does: &str, told: &[&str]| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_explorer"));
         command.current_dir(folder.path()).env("EXPLORER_HOME", folder.path()).env("PATH", path).arg(does).arg(game().rom).arg("m.run").args(told);
-        String::from_utf8(output(&mut command)).unwrap()
+        command
     };
     let play = ["--frames", "3000000", "--threads", "4"];
     let path = std::env::var("PATH").unwrap();
@@ -154,7 +154,7 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     let (said, world) = (0..8).find_map(|seed| {
         let _ = std::fs::remove_file(&run);
         begin_at(&run, whereabouts(), BUDGET, &game(), home.clone()).unwrap();
-        let said = explorer(&path, "play", &[&play[..], &["--seed", &seed.to_string()]].concat());
+        let said = String::from_utf8(output(&mut explorer(&path, "play", &[&play[..], &["--seed", &seed.to_string()]].concat()))).unwrap();
         println!("{said}");
         assert!(said.contains("K a processor second, ") && said.contains("% of 4 threads' time busy"));
         let world = Stored::read(&run).unwrap().world;
@@ -168,8 +168,9 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     let presses = world.lines.way(beaten).unwrap();
     let begins_late = "nobody knows the buttons";
     let another = world.archive.saves().filter(|&(id, _)| id != beaten).max_by_key(|(_, save)| save.visit.length).unwrap().0;
-    assert!(said.contains(begins_late));
-    assert!(!explorer(&path, "clip", &[&another.0.to_string(), "--last", "0.1"]).contains(begins_late), "a clip of the last moments never begins there");
+    assert!(said.contains(begins_late) && !folder.path().join("m.run.buttons").exists());
+    let last_moments = output(&mut explorer(&path, "clip", &[&another.0.to_string(), "--last", "0.1"]));
+    assert!(!String::from_utf8(last_moments).unwrap().contains(begins_late), "a clip of the last moments never begins there");
     let (pictures, seconds, of_sound) = measured(&video);
     assert_eq!(pictures, presses.len() as u32 * FRAMES_PER_STEP + FRAMES_AFTER_THE_END, "nobody knows the way home, so it begins there");
     assert!((seconds - of_sound).abs() < 0.03, "{seconds} s of pictures, {of_sound} s of sound");
@@ -184,9 +185,46 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     assert!(10 * apart(&last, &last_words) < apart(&last, &before_the_end));
 
     let was = std::fs::read(&video).unwrap();
-    let said = explorer("without ffmpeg", "play", &play);
-    assert!(said.contains(&news) && said.contains("no film of it"), "{said}");
+    let done = explorer("without ffmpeg", "play", &play).output().unwrap();
+    assert!(!done.status.success(), "whoever started it knows to start it again");
+    assert!(String::from_utf8(done.stdout).unwrap().contains(&news) && String::from_utf8(done.stderr).unwrap().contains("no film of it"));
     assert!(std::fs::read(&video).unwrap() == was && Stored::read(&run).unwrap().world == world);
+}
+
+#[test]
+fn the_buttons_alone_show_the_win_and_too_few_are_refused() {
+    let folder = tempfile::tempdir().unwrap();
+    let [all, too_few, tapped, video] = ["all", "few", "tapped", "m.mp4"].map(|name| folder.path().join(name));
+    let switch = |held: u16| (0..).zip(SWITCHES).map(|(bit, switch)| if held & switch != 0 { 1 << bit } else { 0 }).sum::<u8>();
+    let frames = |presses: &[Press]| presses.iter().flat_map(|&(held, frames)| vec![switch(held); frames as usize]).collect::<Vec<_>>();
+    std::fs::write(&all, frames(&win())).unwrap();
+    std::fs::write(&too_few, frames(&almost_home())).unwrap();
+
+    film(&Way::read(&all).unwrap(), &game(), f64::INFINITY, &video).unwrap();
+    assert_eq!(measured(&video).0, win().iter().map(|press| press.1).sum::<u32>() + FRAMES_AFTER_THE_END);
+    let mut console = game().console().unwrap();
+    win().iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
+    let before_the_end = console.picture();
+    console.hold(0, FRAMES_AFTER_THE_END - 2);
+    let (last, last_words) = (shown(&video, &["-sseof", "-0.02"]), console.picture());
+    assert!(10 * apart(&last, &last_words) < apart(&last, &before_the_end));
+    assert!(film(&Way::read(&too_few).unwrap(), &game(), 1.0, &video).unwrap_err().to_string().contains("doesn't end"));
+
+    let path = folder.path().join("m.run");
+    begin(&path, whereabouts(), BUDGET, &game()).unwrap();
+    let world = go_on(&path, &game(), &limits(100_000, 4)).unwrap();
+    let mut console = game().console().unwrap();
+    let title = from_switching_on(&mut console, &Stored::read(&path).unwrap().began.first).unwrap().unwrap();
+    let id = world.archive.saves().max_by_key(|(_, save)| save.visit.length).unwrap().0;
+    let presses = world.lines.way(id).unwrap();
+    assert!(presses.iter().any(|&press| buttons_of(press) & TURBO != 0));
+    let half = FRAMES_PER_STEP / 2;
+    let play = presses.iter().map(|&press| buttons_of(press)).flat_map(|held| {
+        let rest = held & !TURBO & if held & TURBO != 0 { !(A | B) } else { !0 };
+        [(held & !TURBO, half), (rest, half)]
+    });
+    assert!(Way::to(id, &Stored::read(&path).unwrap(), &game()).unwrap().write(&tapped).unwrap());
+    assert_eq!(std::fs::read(&tapped).unwrap(), frames(&title.into_iter().chain(play).collect::<Vec<_>>()));
 }
 
 #[test]
@@ -217,11 +255,11 @@ fn a_film_of_all_there_is_begins_at_switching_on_and_one_of_the_last_seconds_end
     let (id, save) = world.archive.saves().max_by_key(|(_, save)| save.visit.length).unwrap();
     let length = save.visit.length as u32 * FRAMES_PER_STEP;
     let mut console = game().console().unwrap();
-    let (switched_on, before_play) = from_switching_on(&mut console, &Stored::read(&path).unwrap().began.first).unwrap().unwrap();
+    let before_play = from_switching_on(&mut console, &Stored::read(&path).unwrap().began.first).unwrap().unwrap();
     let title = before_play.iter().map(|press| press.1).sum::<u32>();
     let video = folder.path().join("m.mp4");
     let filmed = |seconds: f64| {
-        film(Stored::read(&path).unwrap(), &game(), id, seconds, &video).unwrap();
+        film(&Way::to(id, &Stored::read(&path).unwrap(), &game()).unwrap(), &game(), seconds, &video).unwrap();
         measured(&video)
     };
 
@@ -230,9 +268,8 @@ fn a_film_of_all_there_is_begins_at_switching_on_and_one_of_the_last_seconds_end
     let (pictures, seconds, of_sound) = filmed(f64::INFINITY);
     assert_eq!(pictures, title + length);
     assert!((seconds - of_sound).abs() < 0.03, "{seconds} s of pictures, {of_sound} s of sound");
-    console.load(&switched_on).unwrap();
-    let title_shown = console.picture();
-    console.load(&switched_on).unwrap();
+    let title_shown = game().console().unwrap().picture();
+    let mut console = game().console().unwrap();
     before_play.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
     let play_begins = console.picture();
     let then = shown(&video, &["-ss", &((f64::from(title) - 0.5) / FRAMES_A_SECOND).to_string()]);
@@ -244,10 +281,9 @@ fn a_film_of_all_there_is_begins_at_switching_on_and_one_of_the_last_seconds_end
 fn what_was_pressed_before_play_counts_only_if_it_leads_to_the_runs_first_moment() {
     let first = enter(&mut game().console().unwrap()).unwrap();
     let mut console = game().console().unwrap();
-    let (switched_on, before_play) = from_switching_on(&mut console, &first).unwrap().unwrap();
-    console.load(&switched_on).unwrap();
+    let before_play = from_switching_on(&mut game().console().unwrap(), &first).unwrap().unwrap();
     before_play.iter().for_each(|&(buttons, frames)| console.hold(buttons, frames));
-    assert!(console.now().unwrap() == first && switched_on == game().console().unwrap().now().unwrap());
+    assert!(console.now().unwrap() == first);
     console.hold(0, 1);
     let later = console.now().unwrap();
     assert!(from_switching_on(&mut game().console().unwrap(), &later).unwrap().is_none());
