@@ -335,8 +335,8 @@ pub fn rooms_wanted(world: &World) -> Ends {
     last_reached(world, numbers).map(|room| (room, reached.get(&room).cloned().unwrap_or_default())).into_iter().collect()
 }
 
-/// Where dreams look for a goal while there is none, of these rooms: where all goals so far end, and the last that somebody first came to. Not one of the two: into the last she may have
-/// walked before any dream told of it, and it may lie elsewhere than what she is stuck at.
+/// Where dreams look for a goal while there is none, of these rooms: the last end reached, where turns go meanwhile, and the last that somebody first came to. Not one of the two: into
+/// the last she may have walked before any dream told of it, and it may lie elsewhere than what she is stuck at.
 pub fn fronts(world: &World, rooms: &[Point]) -> Vec<Point> {
     let wanted = rooms_wanted(world);
     let has_goal = wanted.keys().any(|room| !world.rooms.contains_key(room));

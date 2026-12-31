@@ -16676,6 +16676,10 @@ Status: counted in the twin game's diary; the change not played yet.
 - **The case** (dice 22 played anew, 10.4 to 11.45 billion frames): the room at the wall, [3,-3], had 25 askings at 10,430M, all in vain. At 10,470M free play came to [12,-12] and the varia beyond it, with which alone dreams came through that wall in the natural game. But the last room reached was [12,-12] now: 524 askings in the next billion frames, 29M frames, none of which showed a new room. [3,-3] had one.
 - **Now** both are asked: the rooms that turns go to while there is no other goal (`rooms_wanted`: the last that dreams told of or where numbers win), and the last room anybody first came to. Each until its dreams took as many frames as the tries begun there.
 - **Weak:** [3,-3] had 711 askings already, 33M frames of 39M played from there, so some 130 are left at once and then only as play adds. That may do at 1 in 15, where three must tell the same. What was asked in vain before anybody held the thing counts against it all the same.
+- **Weak, not mended:** the wall can still be dropped. There is only one such last end, and in the natural game it was [4,-3], next to the wall and not the wall. Had [12,-12] been found then, [3,-3] would wait again. The same if a number wins in the newest room. Next form to count: the dead ends as fronts, in place of both.
+- **Each room has its own allowance.** They don't share one, which the task had named: simpler, and what one room's dreams took says nothing about the other.
+- **What it may cost (reckoned, not played):** in the natural game at 24 billion frames 138M were played from [4,-3] and 1M dreamt: at most 137M more, 0.6% of all.
+- The twin's program asks nobody anew the moment something is held ("Who gets something new .." came later the same day). If [3,-3] is a dead end, main would have asked it once more; at 1 in 15 the case stands.
 
 ## A fight's supplies are goals like any other (Dec 31, branch supplies-as-needs)
 
