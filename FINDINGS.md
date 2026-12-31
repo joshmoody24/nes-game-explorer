@@ -16712,7 +16712,7 @@ Time to find who goes, three stored games, before and after, the better of two r
 - One came through with nothing, 99 with one thing failed, and she holds another thing. She paid 52, now 101: who holds more failed so often that the one was lucky, and that holds for her too.
 - Two rules went, for they follow: whose vain tries tell her how hard a win is no longer hangs on what she holds, and a fight's step needn't be told that it is no easier with less.
 
-The random tests hold without the exceptions they had, 30,000 worlds each. Three stored late games, nothing played, one thread. Counted are the savers from whom a way was found. For the pairs, up to 120 holdings of each room were drawn, and all pairs of those counted where one holds all of the other's and more.
+The random tests hold without the exceptions they had, 30,000 worlds each; nobody wins a supply in those, so they can't show the case of C below. Three stored late games, nothing played, one thread. Counted are the savers from whom a way was found. For the pairs, up to 120 holdings of each room were drawn, and all pairs of those counted where one holds all of the other's and more.
 
 | | A: 186,902 savers, one goal | B: 1,587,544, four goals | C: 897,576, four goals |
 |---|---|---|---|
@@ -16726,4 +16726,4 @@ The random tests hold without the exceptions they had, 30,000 worlds each. Three
 
 **Why 47 are left in C.** The cheapest way is found with the least of each amount's level: 9 missiles count as 8. By that price 0 of 400,260 pairs are the wrong way round. Only the price that is told afterwards counts what she really has to win still. Whoever has less but is further on in a fight has fewer hits before her; and a way over a supply gets cheaper by the units she has beyond the least of her level, a straight way doesn't.
 
-**Weak:** nothing played. That last bit of a price is so small that no draw changed, so it stays.
+**Weak:** nothing played. That last bit of a price is so small in C that no draw changed, so it stays. Elsewhere it can be as much as the units within a level cost.
