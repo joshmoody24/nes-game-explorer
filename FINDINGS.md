@@ -16847,6 +16847,29 @@ Byte 79 is one up in each room further down. Dreams see something follow when it
   - Tries count as if each were by itself. Seven in a row from one save could take a fight out in a game that hardly crossed a screen before.
 - Scripts: ~/metroid-work/place-not-fight/s (told.rs counts it in any file).
 
+## Half of a goal's turns go to anybody next door (Dec 31, branch half-next-door)
+At the first red door of fresh game 9702 the prices sent nobody in 200,000 draws who could open it. Who can stands beside it with missiles; full ones without were priced nearer. A price is a guess, so every second turn toward a goal now goes to whoever stands in one of the last rooms before it, whatever she holds, evenly over spots.
+
+The bench of who gets through, at its four moments with known answers: 200,000 draws by `Choice::pick` on each side, the same program but for this rule (main 8b844fcc). Share: her chance of getting through, on average, as part of the best group's.
+
+| moment | main | half next door |
+|---|---|---|
+| tiny, water | 0.81 | 0.41 |
+| tiny, wall | 0.40 | 0.40 |
+| first red door, 9702 | 0.00 | 0.03 |
+| door [1,13], 9702 | 0.02 | 0.07 |
+| time over all four, best 4 (middle nine tenths) | at least 188 (129-251) | 52 (41-67) |
+
+- **The price:** where the prices were right, a goal takes twice as long. That is the bargain: at most twice as long, against never.
+- **For a number of a room** (a boss's health) the last room is that room.
+- **A room somebody came to already** stays a goal only for who comes fuller (`Fuller`), and next door too only they are sent: anybody else would bring nothing new. So at the tiny wall nothing changes.
+- **It comes before filling up.** Filling up rests on the reckoning that she needs more, and this is there for when the reckoning is wrong. So where fights use something up, a goal's turns go half next door, a quarter to filling up, a quarter by the prices; while nobody stands there, as before.
+- **Whether filling up is needless now, the bench can't say:** at none of the four does `FILL_UP` have a turn, for no fight there is known to use anything up.
+- **The diary** tells who sent her: `NextDoor`, `FillsUp` or `Nearest` with price and halvings (format 13).
+- **Cost:** none seen (who goes 1.6 to 1.8 s on both sides at 153,000 savers, a draw 1 to 2 µs).
+- **Weak:** the rule was made on two of these moments, and few wins stand behind each answer. Many saves in a last room can still hide the few who can: at the red door 0.03 is one in thirty. Nothing here was played.
+- Scripts: ~/metroid-work/half-next-door/s (draws.rs, score.py).
+
 ## Code review (Dec 31, 13:13; main 4e4359cb, what changed since d8fdaf69)
 Read above all for what goes wrong where landings meet: some twenty changes of play in twelve hours. Each claim has a test that fails; none was counted in a stored game. Being mended, each by its own commit:
 
