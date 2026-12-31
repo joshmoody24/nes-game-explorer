@@ -416,6 +416,11 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
             break;
         }
         learn(&pool, whereabouts, &run, &mut dice)?;
+        {
+            let world = &mut run.write().expect("a thread died").world;
+            let things = goals::to_lend(world);
+            world.lent.see(&things, world.played()); // once a round: what its dreams make lendable is new after them, or who was asked before that would miss it
+        }
         while !is_done(&run.read().expect("a thread died"), limits) && dream(&pool, whereabouts, &run, &mut dice)? {}
         if let Some(Err(error)) = translated.as_mut().map(|translated| translate_on(&pool, game, translated)) {
             tell(stdout(), &format!("code that is played by now stays untranslated, the run goes on: {error:#}"));
@@ -551,12 +556,10 @@ fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) 
 /// Asks them; false: there were none.
 fn dream(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<bool> {
     let (tasks, never_changed, lasting, things, stood_in) = {
-        let world = &mut run.write().expect("a thread died").world;
-        let things = goals::to_lend(world);
-        world.lent.see(&things, world.played());
+        let world = &run.read().expect("a thread died").world;
         let saves = by_room(world);
         let stood_in: FxHashSet<Point> = saves.keys().chain(world.rooms.keys()).copied().collect();
-        (askings(world, saves, dice)?, world.tally.never_changed(), world.tally.lasting(), things, stood_in)
+        (askings(world, saves, dice)?, world.tally.never_changed(), world.tally.lasting(), goals::to_lend(world), stood_in)
     };
     if tasks.is_empty() {
         return Ok(false);
