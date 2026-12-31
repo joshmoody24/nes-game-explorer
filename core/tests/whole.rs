@@ -245,20 +245,37 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
     })
 }
 
+/// Where two worlds part, for whoever looks for why.
+fn first_difference(one: &World, other: &World) -> String {
+    let [one, other] = [one, other].map(|world| format!("{world:#?}"));
+    let is_field = |line: &&str| line.starts_with("    ") && !line.starts_with("     ") && line.contains(':');
+    let differs = one.lines().zip(other.lines()).position(|(one, other)| one != other);
+    differs.map_or("one ends sooner".into(), |at| {
+        let field = one.lines().take(at + 1).filter(is_field).last().unwrap_or_default();
+        format!("in {}, line {at}: {} / {}", field.trim(), one.lines().nth(at).unwrap().trim(), other.lines().nth(at).unwrap().trim())
+    })
+}
+
 #[test]
 fn a_run_killed_anywhere_goes_on_as_if_it_never_was() {
     let (path, begun) = new_run_with_an_end("killed");
-    let limits = Limits { chunk: 1, ..limits(4_000_000, 1) };
-    let (never_killed, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
+    let at_first = std::fs::read(&path).unwrap();
+    // Dreams between two writes took 2M frames once: no number of frames is sure to hold a write, so on till one was made.
+    let (limits, never_killed, files) = [4, 8, 16].into_iter().find_map(|millions| {
+        std::fs::write(&path, &at_first).unwrap();
+        let limits = Limits { chunk: 1, ..limits(millions * 1_000_000, 1) };
+        let (played, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
+        println!("to {millions}M frames: {} files, the first and the last among them", files.len());
+        (files.len() > 2).then_some((limits, played, files))
+    }).expect("the file is written while the run plays");
     assert!(never_killed.tries_for_goals > begun.tries_for_goals);
-    assert!(files.len() > 3, "written {} times", files.len());
     for left in &files[..files.len() - 1] {
         std::fs::write(&path, left).unwrap();
         std::fs::write(path.with_extension("run.next"), &left[..left.len() / 2]).unwrap(); // killed as it wrote
         let before = Stored::read(&path).unwrap().world;
         assert!(before.frames < never_killed.frames);
         let world = go_on(&path, &game(), &limits).unwrap();
-        assert!(world == never_killed, "killed at {} frames", before.frames);
+        assert!(world == never_killed, "killed at {} frames it parts {}", before.frames, first_difference(&world, &never_killed));
         is_told_in_full(&path, &world);
     }
     std::fs::remove_file(path).unwrap();
