@@ -19,7 +19,7 @@ use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, names, Asked, Pushed, Dream, Learned, Leaves, Mark, Move, Origin};
 use explorer_core::file::{self, Stored};
 use explorer_core::game::{buttons as buttons_of, enter, PRESSES};
-use explorer_core::goals::Aim;
+use explorer_core::goals::{Aim, Goal};
 use explorer_core::hands::{Hands, Lesson};
 use explorer_core::lend::{End, Thing};
 use explorer_core::lines::{Id, Leg, Lines};
@@ -318,6 +318,8 @@ fn is_told_in_full(run: &Path, world: &World) {
     }
     let of = |told: &dyn Fn(&Entry) -> usize| entries.iter().map(|(_, entry)| told(entry)).sum::<usize>();
     assert_eq!(of(&|entry| usize::from(matches!(entry, Entry::Tried { aim: Some(_), .. }))) as u64, world.tries_for_goals);
+    let new_rooms = |won: &[Goal]| won.iter().filter(|goal| matches!(goal, Goal::Stand(_))).count();
+    assert_eq!(of(&|entry| if let Entry::Tried { won, .. } = entry { new_rooms(won) } else { 0 }), world.rooms.len(), "each is new once");
     assert_eq!(of(&|entry| if let Entry::Dreamt(dreams) = entry { dreams.len() } else { 0 }), world.dreams.len());
 }
 
@@ -794,6 +796,13 @@ fn goals_go_on_over_every_write_of_the_file() {
     let played = go_on(&path, &game(), &Limits { chunk: 1, ..limits(5_000_000, 4) }).unwrap();
     let (tries, for_goals) = (played.tries - world.tries, played.tries_for_goals - world.tries_for_goals);
     assert!(for_goals * 10 > tries, "{for_goals} of {tries}");
+    let wished: Vec<Entry> = diary::read(&path).unwrap().map(|told| told.unwrap().1).filter(|entry| matches!(entry, Entry::Goals(_))).collect();
+    assert!(wished.iter().any(|entry| entry.is_of([1 << 40, 0]) && matches!(entry, Entry::Goals(goals) if goals[0].going > 0 && goals[0].foremost.is_some())), "{wished:?}");
+    let (began, world) = read(&path, &game()).unwrap();
+    let mut out = Vec::new();
+    show::write(&mut out, &began.first, &world, &game().console().unwrap(), &Names::default()).unwrap();
+    let told = String::from_utf8(out).unwrap();
+    assert!(told.contains(&format!("goal: to stand in {},0\n    in the way: only the way, for {} saves", 1_u64 << 40, world.archive.len())), "{told}");
     std::fs::remove_file(path).unwrap();
 }
 
@@ -844,9 +853,11 @@ fn show_tells_the_most_of_a_byte_who_has_it_and_the_shortest_way_there() {
     show::write(&mut out, &began.first, &world, &console, &Names::read(&file).unwrap()).unwrap();
     let told = String::from_utf8(out).unwrap();
     let rooms = world.archive.saves().filter_map(|(_, save)| save.place.room()).collect::<HashSet<_>>();
+    let newest = *world.rooms.iter().max_by_key(|(_, number)| **number).unwrap().0;
+    let there: Vec<u64> = world.archive.saves().filter(|(_, save)| save.place.room() == Some(newest)).map(|(_, save)| save.at).collect();
     let ((count, shortest), (_, shortest_to_most)) = (with(&saves, &|value| value & mask != 0, byte), with(&saves, &|value| value == mask, byte));
     for line in [
-        format!("live saves: {}", saves.len()), format!("rooms: {}", rooms.len()), "saves with nothing: 0".to_string(),
+        format!("live saves: {}", saves.len()), format!("rooms: {}", rooms.len()), format!("newest room: {},{}, of {} that anybody came to; {} saves are there, the oldest made {} frames ago", newest[0], newest[1], world.rooms.len(), there.len(), world.frames - there.iter().min().unwrap()), "saves with nothing: 0".to_string(),
         format!("saves with it: {count}  (save {})", shortest.unwrap()), format!("most of it: {mask}  (save {})", shortest_to_most.unwrap()),
     ] {
         assert!(told.lines().any(|told| told == line), "{line} is not in\n{told}");

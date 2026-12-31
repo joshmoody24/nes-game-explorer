@@ -24,6 +24,7 @@ pub mod place;
 pub mod play;
 pub mod player;
 pub mod pool;
+pub mod progress;
 pub mod roads;
 pub mod run;
 mod shared;

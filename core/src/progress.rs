@@ -1,0 +1,107 @@
+//! How far she is with each goal, as people are told: by the diary whenever who goes was found anew, by the run's log and by `explorer show`. Nothing here steers play.
+#![forbid(unsafe_code)]
+use std::collections::{BTreeMap, BTreeSet};
+
+use rustc_hash::FxHashMap;
+use serde::{Deserialize, Serialize};
+
+use crate::goals::{Goal, Way};
+use crate::lines::Id;
+use crate::place::Point;
+use crate::turns::{Goer, Toward};
+use crate::world::World;
+
+/// A goal, what it takes, and who is on the way
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Progress {
+    pub goal: Goal,
+    pub ways: Vec<KnownWay>,
+    /// What any way takes, an amount by its levels
+    pub needs: Vec<Need>,
+    pub going: usize,
+    /// How many more know no way
+    pub lost: usize,
+    pub foremost: Option<Saver>,
+    /// Of those who hold the most of the amounts, the foremost
+    pub fullest: Option<Saver>,
+}
+
+/// What is known of a way (goals.rs)
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KnownWay {
+    /// The room where its last step is made
+    pub room: Point,
+    /// The number that is moved on there
+    pub moves: Option<Goal>,
+    pub took: Vec<Took>,
+}
+
+/// The same items that some dreams took this way
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Took {
+    pub items: BTreeSet<Goal>,
+    pub dreams: u64,
+    /// How many saves hold them all
+    pub held_by: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Need {
+    pub goal: Goal,
+    pub held_by: u64,
+    /// To win it: none has a dream's items
+    pub ways: Vec<KnownWay>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Saver {
+    pub id: Id,
+    pub room: Point,
+    /// How many tries her way is reckoned to cost
+    pub price: u64,
+    /// The items that some dream took and she hasn't
+    pub lacks: BTreeSet<Goal>,
+}
+
+impl From<Goer<'_>> for Saver {
+    fn from(Goer { id, stand: (price, _, room), means }: Goer) -> Self {
+        Saver { id, room, price, lacks: means.lacks.clone() }
+    }
+}
+
+/// How many saves hold the same of what is asked for
+struct Holders(BTreeMap<BTreeSet<Goal>, u64>);
+
+impl Holders {
+    fn of(&self, all: &BTreeSet<Goal>) -> u64 {
+        self.0.iter().filter(|(held, _)| all.is_subset(held)).map(|(_, many)| many).sum()
+    }
+}
+
+/// With each goal of those who go.
+pub fn progress(world: &World, going: &[Toward]) -> Vec<Progress> {
+    let mut alike: FxHashMap<&[u8], u64> = FxHashMap::default(); // saves are many, what they hold is mostly the same
+    world.archive.saves().for_each(|(_, save)| *alike.entry(&save.visit.held).or_default() += 1);
+    let rooms = rooms(world);
+    let known = |way: &Way, holders: &Holders| {
+        let mut times: BTreeMap<&BTreeSet<Goal>, u64> = BTreeMap::new();
+        way.took.iter().for_each(|took| *times.entry(took).or_default() += 1);
+        let took = times.into_iter().map(|(items, dreams)| Took { items: items.clone(), dreams, held_by: holders.of(items) }).collect();
+        KnownWay { room: rooms[way.last.room as usize], moves: way.moves, took }
+    };
+    going.iter().map(|toward| {
+        let (asks, needs) = (&toward.search.asks, toward.search.needs());
+        let mut holders = Holders(BTreeMap::new());
+        for (held, many) in &alike {
+            *holders.0.entry(needs.iter().filter(|need| need.is_held(&world.archive.hoard, held)).copied().collect()).or_default() += many;
+        }
+        let need = |goal: &Goal| Need { goal: *goal, held_by: holders.of(&[*goal].into()), ways: asks.ways_to(goal).iter().map(|way| known(way, &holders)).collect() };
+        let [foremost, fullest] = toward.foremost_and_fullest().map(|goer| goer.map(Saver::from));
+        Progress { goal: toward.goal(), ways: asks.last.iter().map(|way| known(way, &holders)).collect(), needs: needs.iter().map(need).collect(), going: toward.going(), lost: toward.lost, foremost, fullest }
+    }).collect()
+}
+
+/// Every room a try came to, the newest last.
+pub fn rooms(world: &World) -> Vec<Point> {
+    world.rooms.iter().map(|(room, number)| (number, *room)).collect::<BTreeMap<_, _>>().into_values().collect()
+}

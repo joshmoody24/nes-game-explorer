@@ -8,8 +8,13 @@ use anyhow::{Context, Result};
 use serde::Deserialize;
 
 use crate::console::Console;
+use crate::counts::{Entry, Kind};
+use crate::goals::Goal;
 use crate::lines::Id;
 use crate::packed::Packer;
+use crate::place::Point;
+use crate::progress::{progress, rooms, Need, Progress, Saver};
+use crate::turns::who_goes;
 use crate::world::World;
 
 #[derive(Default, Deserialize)]
@@ -28,6 +33,47 @@ impl Names {
         let file = || format!("{}", path.display());
         toml::from_str(&std::fs::read_to_string(path).with_context(file)?).with_context(file)
     }
+
+    fn goal(&self, goal: &Goal) -> String {
+        match *goal {
+            Goal::Stand(room) => format!("to stand in {}", at(room)),
+            Goal::Hold { what: Entry { byte, kind, .. }, least, only_in: Some(room) } => {
+                format!("to move byte {byte} {} in {}", if kind == Kind::Down { format!("down to {}", !least) } else { format!("up to {least}") }, at(room))
+            }
+            Goal::Hold { what, least, .. } if what.is_amount() => {
+                format!("{least} {}", self.most.iter().find(|(_, byte)| **byte == what.byte).map_or(format!("of byte {}", what.byte), |(name, _)| name.clone()))
+            }
+            Goal::Hold { what, .. } => self.has.iter().find(|(_, (byte, mask))| *byte == what.byte && mask & what.mask != 0).map_or(format!("{}&{}", what.byte, what.mask), |(name, _)| name.clone()),
+        }
+    }
+
+    fn goals<'a>(&self, goals: impl IntoIterator<Item = &'a Goal>) -> String {
+        goals.into_iter().map(|goal| self.goal(goal)).collect::<Vec<_>>().join(", ")
+    }
+}
+
+fn at([x, y]: Point) -> String {
+    format!("{x},{y}")
+}
+
+/// How far she is with a goal and what stands in the way.
+pub fn say(Progress { goal, ways, needs, going, lost, foremost, fullest }: &Progress, names: &Names) -> [String; 6] {
+    let is_amount = |need: &&Need| matches!(need.goal, Goal::Hold { what, .. } if what.is_amount());
+    let (amounts, items): (Vec<&Need>, Vec<&Need>) = needs.iter().partition(is_amount);
+    let of_each: BTreeMap<_, _> = amounts.into_iter().map(|need| (need.goal.wins(), need)).collect(); // the most that any dream took: they come in order
+    let takes: Vec<String> = items.iter().chain(of_each.values()).map(|need| format!("{} (held by {})", names.goal(&need.goal), need.held_by)).collect();
+    let nobodys: Vec<&Goal> = items.iter().filter(|need| need.held_by == 0).map(|need| &need.goal).collect();
+    let in_the_way = match ways.iter().flat_map(|way| &way.took).map(|took| took.held_by).max() {
+        Some(0) if nobodys.is_empty() => "each is held by somebody, but nobody holds all that one dream took".into(),
+        Some(0) => format!("nobody has {}", names.goals(nobodys)),
+        Some(saves) => format!("only the way, for {saves} saves hold all that some dream took"),
+        None => "no dream tells what it takes".into(),
+    };
+    let saver = |saver: &Option<Saver>| saver.as_ref().map_or("nobody".into(), |Saver { id, room, price, lacks }| {
+        format!("save {} in {}, some {price} tries away, {}", id.0, at(*room), if lacks.is_empty() { "with all items".into() } else { format!("without {}", names.goals(lacks)) })
+    });
+    let takes = if takes.is_empty() { "nothing that is known".into() } else { takes.join(", ") };
+    [names.goal(goal), format!("in the way: {in_the_way}"), format!("{going} go there, {lost} know no way"), format!("foremost: {}", saver(foremost)), format!("fullest: {}", saver(fullest)), format!("takes {takes}")]
 }
 
 /// The highest value of something that any of some saves has, how many have it, and the shortest way to one.
@@ -65,10 +111,14 @@ pub fn programs(world: &World) -> String {
 pub fn write(out: &mut impl Write, first: &[u8], world: &World, console: &Console, names: &Names) -> Result<()> {
     let mut packer = Packer::new(first)?;
     let (mut has, mut most) = (vec![Most::default(); names.has.len()], vec![Most::default(); names.most.len()]);
-    let mut rooms = BTreeSet::new();
+    let (mut lived_in, mut in_newest) = (BTreeSet::new(), Vec::new());
+    let newest = rooms(world).last().copied();
     // One memory at a time: a million live saves' would be 10 GB.
     for (id, save) in world.archive.saves() {
-        rooms.extend(save.place.room());
+        lived_in.extend(save.place.room());
+        if newest.is_some() && save.place.room() == newest {
+            in_newest.push(save.at);
+        }
         let memory = console.whole_memory(&packer.unpack(&save.state)?);
         let save = (save.visit.length, id);
         has.iter_mut().zip(names.has.values()).for_each(|(has, (byte, mask))| has.see((memory[*byte] & mask != 0).into(), save));
@@ -77,9 +127,16 @@ pub fn write(out: &mut impl Write, first: &[u8], world: &World, console: &Consol
     writeln!(out, "frames: {}", world.frames)?;
     writeln!(out, "tries: {}", world.tries)?;
     writeln!(out, "live saves: {}", world.archive.len())?;
-    writeln!(out, "rooms: {}", rooms.len())?;
+    writeln!(out, "rooms: {}", lived_in.len())?;
     writeln!(out, "places: {}", world.archive.places())?;
     writeln!(out, "dreams: {}", world.dreams.len())?;
+    let since = in_newest.iter().min().map_or("nobody is there now".into(), |at| format!("{} saves are there, the oldest made {} frames ago", in_newest.len(), world.frames - at));
+    writeln!(out, "newest room: {}, of {} that anybody came to; {since}", newest.map_or("none".into(), at), world.rooms.len())?;
+    let goals = progress(world, &who_goes(world));
+    goals.iter().try_for_each(|one| writeln!(out, "goal: {}", say(one, names).join("\n    ")))?;
+    if goals.is_empty() {
+        writeln!(out, "goal: none, for no dream surely showed a way on")?;
+    }
     writeln!(out, "beaten: {}{}", u8::from(world.beaten.is_some()), world.beaten.map_or(String::new(), |id| format!("  (save {})", id.0)))?;
     writeln!(out, "{}", programs(world))?;
     for (name, has) in names.has.keys().zip(&has) {
@@ -89,4 +146,31 @@ pub fn write(out: &mut impl Write, first: &[u8], world: &World, console: &Consol
         writeln!(out, "most {name}: {}{}", most.value, most.save())?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::progress::{KnownWay, Took};
+
+    #[test]
+    fn what_stands_in_the_way_is_told_in_the_words_of_names() {
+        let names = Names { has: [("kraid killed".to_string(), (1, 0x83))].into(), most: [("missiles".to_string(), 2)].into() };
+        let hold = |byte, mask, kind, least, only_in| Goal::Hold { what: Entry { byte, mask, kind }, least, only_in };
+        let [his, hers] = [hold(1, 2, Kind::Won, 1, None), hold(3, 4, Kind::Won, 1, None)];
+        let took = |items: &[Goal], held_by| Took { items: items.iter().copied().collect(), dreams: 3, held_by };
+        let told = |goal, took: Vec<Took>, held_by: [u64; 2]| {
+            let ways = vec![KnownWay { room: [1, 0], moves: None, took }];
+            let needs = [(his, held_by[0]), (hers, held_by[1]), (hold(2, 255, Kind::Proven, 4, None), 9), (hold(2, 255, Kind::Proven, 8, None), 5)].map(|(goal, held_by)| Need { goal, held_by, ways: Vec::new() });
+            let foremost = Some(Saver { id: Id(7), room: [1, 0], price: 30, lacks: [his].into() });
+            say(&Progress { goal, ways, needs: needs.to_vec(), going: 3, lost: 2, foremost, fullest: None }, &names).join("; ")
+        };
+        let both = |held_by| vec![took(&[his, hers], held_by)];
+        let one = told(Goal::Stand([-1, 9]), both(0), [2, 1]);
+        assert_eq!(one, "to stand in -1,9; in the way: each is held by somebody, but nobody holds all that one dream took; 3 go there, 2 know no way; foremost: save 7 in 1,0, some 30 tries away, without kraid killed; fullest: nobody; takes kraid killed (held by 2), 3&4 (held by 1), 8 missiles (held by 5)");
+        assert!(told(Goal::Stand([0, 0]), both(0), [0, 1]).contains("in the way: nobody has kraid killed;"));
+        assert!(told(Goal::Stand([0, 0]), vec![took(&[his, hers], 0), took(&[hers], 6)], [0, 6]).contains("in the way: only the way, for 6 saves hold all"));
+        assert!(told(hold(5, 255, Kind::Down, 255, Some([1, 2])), Vec::new(), [0, 0]).starts_with("to move byte 5 down to 0 in 1,2;"));
+        assert!(told(hold(5, 255, Kind::Up, 7, Some([1, 2])), Vec::new(), [0, 0]).starts_with("to move byte 5 up to 7 in 1,2;"));
+    }
 }

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::io::{stdout, BufWriter, Write};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -10,6 +11,7 @@ use explorer_core::dice::Dice;
 use explorer_core::{file, game};
 use explorer_core::lines::Id;
 use explorer_core::packed::Packer;
+use explorer_core::place::Point;
 use explorer_core::run::{self, Limits, Replayed};
 use explorer_core::show::{self, Names};
 use explorer_core::clip::{self, Way};
@@ -65,15 +67,16 @@ enum Does {
         #[arg(long, default_value = "clip.mp4")]
         to: PathBuf,
     },
-    /// What a run did, a line of JSON for each try and for the dreams of each round, with the run's frames after it.
+    /// What a run did, a line of JSON for each try, for the dreams of each round and whenever its goals changed, with the run's frames after it. To the goals it adds how many
+    /// tries went for each until then; numbers of one room share theirs.
     Diary {
         run: PathBuf,
         /// Tries from this save
         #[arg(long)]
         start: Option<u64>,
-        /// Tries that came to this room and dreams of it: x,y
-        #[arg(long, value_delimiter = ',', num_args = 2, allow_hyphen_values = true)]
-        room: Option<Vec<i64>>,
+        /// Tries that came to this room, dreams of it and goals there: x,y
+        #[arg(long, value_parser = room, allow_hyphen_values = true)]
+        room: Option<Point>,
         /// In frames of the run
         #[arg(long, default_value_t = 0)]
         after: u64,
@@ -97,6 +100,11 @@ enum Does {
         #[arg(long, default_value_t = 1.25)]
         within: f64,
     },
+}
+
+fn room(told: &str) -> Result<Point> {
+    let (x, y) = told.split_once(',').context("a room is x,y")?;
+    Ok([x.parse()?, y.parse()?])
 }
 
 /// All that a run is told: a game and the program that plays it.
@@ -186,11 +194,19 @@ fn main() -> Result<()> {
         }
         Does::Diary { run, start, room, after, until } => {
             let mut out = BufWriter::new(stdout().lock());
+            let mut tries: BTreeMap<Point, u64> = BTreeMap::new();
             for entry in diary::read(&run)? {
                 let (frames, entry) = entry?;
+                if let Entry::Tried { aim: Some(aim), .. } = &entry {
+                    *tries.entry(aim.end).or_default() += 1;
+                }
                 let from_there = start.is_none_or(|save| matches!(entry, Entry::Tried { start, .. } if start == Id(save)));
-                if from_there && (after..=until).contains(&frames) && room.as_ref().is_none_or(|room| entry.is_of([room[0], room[1]])) {
-                    writeln!(out, "{}", json!({"frames": frames, "did": entry}))?;
+                if from_there && (after..=until).contains(&frames) && room.is_none_or(|room| entry.is_of(room)) {
+                    let line = match &entry {
+                        Entry::Goals(goals) => json!({"frames": frames, "did": entry, "tries": goals.iter().map(|one| one.goal.room().and_then(|end| tries.get(&end)).unwrap_or(&0)).collect::<Vec<_>>()}),
+                        _ => json!({"frames": frames, "did": entry}),
+                    };
+                    writeln!(out, "{line}")?;
                 }
             }
             out.flush()?;

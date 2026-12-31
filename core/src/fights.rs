@@ -77,6 +77,12 @@ pub struct Fought<'a> {
     landed: &'a [u8],
 }
 
+impl Fought<'_> {
+    pub fn steps(&self) -> u8 {
+        if self.has_won { self.to_go } else { self.made }
+    }
+}
+
 /// Of a try from this room, by what it won, what she held as it began, and at the last step of each number, by its place in the hoard.
 pub fn fought<'a>(pushed: &[Pushed], hoard: &Hoard, room: Point, won: &[To], began: &[u8], landed: &'a BTreeMap<usize, Held>) -> Vec<Fought<'a>> {
     numbers(pushed, hoard, room).map(|(k, one, end)| {

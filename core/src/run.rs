@@ -32,6 +32,7 @@ use crate::place::{middle, sprite_look, Place, Point, SCREEN};
 use crate::play::{explore, Find, Learned, Segment, Start, Tried, FRAMES_PER_STEP};
 use crate::player::Whereabouts;
 use crate::pool::{Game, Player, Pool};
+use crate::show::{self, Names};
 use crate::supplies;
 use crate::tell;
 use crate::translate::Growth;
@@ -189,7 +190,7 @@ impl Run {
         let supplies: Vec<usize> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.0[k].byte).collect();
         let pushed: Vec<String> = pushed.iter().map(|one| format!("{},{}: {}", one.room[0], one.room[1], one.number)).collect();
         let choice = self.choice.lock().expect("a thread died");
-        let goals = goals::told(&self.world, &choice.lost);
+        let goals: Vec<String> = choice.progress.iter().map(|one| show::say(one, &Names::default()).join("; ")).collect();
         let [[random_tries, random_saves], [tries_by_hands, saves_by_hands]] = self.free;
         let [[random_on, random_came], [on_by_hands, came_by_hands]] = self.on;
         format!(
@@ -301,12 +302,15 @@ impl Round {
             Ok((Save::new(id, place, find.with(|state| player.packer.pack(&state))?), now))
         }).collect::<Result<Vec<_>>>()?;
         let mut run = self.run.write().expect("a thread died");
-        let Run { world, choice, .. } = &mut *run;
+        let Run { world, choice, diary, .. } = &mut *run;
         let choice = choice.get_mut().expect("a thread died");
+        if std::mem::take(&mut choice.has_news) {
+            diary.note(Entry::Goals(choice.progress.clone()))?;
+        }
         let supplies = choice.supplies();
         let goes_on = fills_up(&aim) && choice.walk.goes_on(world, &supplies, id, &from, end.as_ref());
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
-        world.tried(Tried { start: id, held: from.visit.held.to_vec(), for_a_goal: aim.is_some(), frames, ..tried });
+        let won = world.tried(Tried { start: id, held: from.visit.held.to_vec(), for_a_goal: aim.is_some(), frames, ..tried });
         let mut saves = Vec::new();
         for (save, now) in packed {
             let (place, steps) = (save.place, (save.visit.length - start.length) as usize);
@@ -330,7 +334,7 @@ impl Round {
         }
         let lesson = if by_hands { None } else { run.lesson.add(&presses, &moves) };
         let steps = saves.iter().map(|save| save.steps).max().unwrap_or(0);
-        run.diary.note(Entry::Tried { start: id, aim, by_hands, frames, came, presses: presses[..steps].to_vec(), saves })?;
+        run.diary.note(Entry::Tried { start: id, aim, by_hands, frames, came, presses: presses[..steps].to_vec(), saves, won })?;
         if run.said.elapsed() > Duration::from_secs(60) {
             run.said = Instant::now();
             tell(stdout(), &run.line());

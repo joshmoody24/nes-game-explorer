@@ -38,6 +38,7 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | `goals.rs` | what an end is: the step into a new room that somebody could make, or while none is known one that moves a number on in the last end reached; what each way there takes, by the dreams that came that way | how a thing is lent and played on with (`lend.rs` says what came of it); who goes there (`turns.rs`) |
 | `fights.rs` | which number is to be moved on, step by step, and whether her supplies last | what a room or a monster is; how dear a step is (`roads.rs`) |
 | `turns.rs` | who goes toward an end and with what, and who of them is next: the nearest, by turns of those who hold much and little | how a price is reckoned (`goals.rs`, `roads.rs`) |
+| `progress.rs` | how far she is with each goal, as people are told: the diary, the log and `show` | who goes, and what steers play |
 | `walk.rs` | where a try to fill up for fights starts, and when it goes back or begins anew | which turns fill up (`choice.rs`) |
 | `roads.rs` | how many tries a room or a win lies away, by what she holds | why anybody wants to go there |
 | `world.rs` | what a run knows. What it doesn't keep, nobody knows later | threads |
@@ -46,7 +47,7 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | `file.rs` | how a run's file is written and read, and which programs can go on with it | what the world is made of |
 | `lines.rs`, `packed.rs` | what she pressed to each living save, and its state from that; how small a state is held | why a save lives |
 | `shared.rs` | that equal lists are in memory once | what they are lists of |
-| `diary.rs` | what is told of every try and dream to people. The run never reads it | |
+| `diary.rs` | what is told of every try, dream and goal to people. The run never reads it | |
 | `console.rs`, `translate.rs` | playing the console; the ROM's code as machine code, which changes no state | places, saves |
 | `dice.rs` | every draw that steers play, in whole numbers | what is drawn |
 | `show.rs`, `clip.rs` | what people see of a run. Nothing here steers play | |

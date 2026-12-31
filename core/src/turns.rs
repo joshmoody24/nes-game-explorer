@@ -47,8 +47,7 @@ pub struct Means {
 impl Means {
     pub fn of(asks: &Asks, hoard: &Hoard, save: &Save) -> Self {
         let held = &asks.goes_with(hoard, save);
-        let holds = |(byte, bits): Win| hoard.of_byte(held, byte) & bits == bits;
-        let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| !item.wins().is_some_and(holds)).copied().collect();
+        let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| !item.is_held(hoard, held)).copied().collect();
         let fights = lacks.iter().flat_map(|item| asks.ways_to(item)).filter(|way| way.moves.is_some());
         let short = fights.filter_map(|fight| Some((fight.last.passage(), gives_out(fight, fight.to_go(hoard, save), hoard, held, &asks.most)?))).collect();
         let amounts = asks.amounts.iter().copied().chain(asks.use_up());
@@ -261,6 +260,30 @@ impl Toward {
     pub fn is_empty(&self) -> bool {
         self.teams.values().all(|team| team.rooms.is_empty())
     }
+
+    /// What is wished for at the end: to stand there, or a number of that room at its own end
+    pub fn goal(&self) -> Goal {
+        self.search.asks.last.iter().find_map(|way| way.moves).unwrap_or(Goal::Stand(self.end))
+    }
+
+    pub fn going(&self) -> usize {
+        self.teams.values().flat_map(|team| team.rooms.values()).flat_map(|spots| spots.values()).map(Vec::len).sum()
+    }
+
+    /// The nearest of all, and the nearest of those who hold the most
+    pub fn foremost_and_fullest(&self) -> [Option<Goer<'_>>; 2] {
+        let nearest = || self.teams.iter().filter_map(|(means, team)| {
+            let (&stand, spots) = team.rooms.first_key_value()?;
+            Some(Goer { id: *spots.values().flatten().next()?, stand, means })
+        });
+        [nearest().min_by_key(|goer| goer.stand), nearest().min_by_key(|goer| (goer.means.halvings, goer.stand))]
+    }
+}
+
+pub struct Goer<'a> {
+    pub id: Id,
+    pub stand: Stand,
+    pub means: &'a Means,
 }
 
 #[cfg(test)]
