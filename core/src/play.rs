@@ -1,14 +1,15 @@
-//! One try: random buttons from a save, or her hands on their way, and what that found.
+//! One try: random buttons from a save, her hands on their way, or what has helped there before, and what that found.
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use anyhow::Result;
 use rustc_hash::FxHashMap;
+use serde::{Deserialize, Serialize};
 
 use crate::console::{Console, START, TURBO};
 use crate::dice::Dice;
-use crate::counts::{Held, Hoard, Memories};
+use crate::counts::{Entry, Held, Hoard, Memories};
 use crate::dreams::Pushed;
 use crate::fights;
 use crate::game::{buttons, IDLE_STEPS, LONG_TRY_FACTOR, LONG_TRY_SHARE, PRESSES, REPEAT_PROBABILITY, REPEAT_SPREAD};
@@ -34,10 +35,13 @@ pub fn briefly_held(dice: &mut Dice, steps: usize, buttons: usize) -> Vec<u8> {
 }
 
 /// The presses of a try. Half of all tries hold one button to the end: that wins fights, and changing them opens doors.
-fn of_a_try(dice: &mut Dice) -> Vec<u8> {
+fn of_a_try(dice: &mut Dice, by: &By) -> Vec<u8> {
     let steps = STEPS_PER_TRY * if dice.chance(LONG_TRY_SHARE) { LONG_TRY_FACTOR } else { 1 };
     let stay = if dice.chance(0.5) { 1.0 } else { REPEAT_PROBABILITY - dice.share() * REPEAT_SPREAD };
-    drawn(dice, steps, PRESSES.len() - 1, stay)
+    match by {
+        By::Random | By::Hands(_) => drawn(dice, steps, PRESSES.len() - 1, stay),
+        By::Known(known) => drawn(dice, steps, known.len(), stay).into_iter().map(|k| known[usize::from(k)]).collect(),
+    }
 }
 
 /// A button for each step, each of buttons as likely; stay: the odds that the last one is held on.
@@ -51,6 +55,43 @@ fn drawn(dice: &mut Dice, steps: usize, buttons: usize, stay: f64) -> Vec<u8> {
     }).collect()
 }
 
+/// The press that most of these steps were, but for START, which play never presses at random.
+fn held_longest(presses: &[u8]) -> Option<u8> {
+    let steps = |press: &u8| presses.iter().filter(|its| *its == press).count();
+    (0..PRESSES.len() as u8 - 1).filter(|press| steps(press) > 0).max_by_key(steps)
+}
+
+/// How a try chooses its presses.
+pub enum By {
+    /// At random from them all. Only these tries teach: what the others seldom press would be lost if they did (FINDINGS, "Lines stop pressing SELECT by drift").
+    Random,
+    Hands(Arc<Hands>),
+    /// At random from these, the likelier the oftener they are there
+    Known(Vec<u8>),
+}
+
+impl By {
+    pub fn teaches(&self) -> bool {
+        self.how() == How::Random
+    }
+
+    pub fn how(&self) -> How {
+        match self {
+            By::Random => How::Random,
+            By::Hands(_) => How::Hands,
+            By::Known(_) => How::Known,
+        }
+    }
+}
+
+/// By's name alone, for diaries. Those of Dec 31 have a false and a true for the first two, which are written alike.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum How {
+    Random,
+    Hands,
+    Known,
+}
+
 pub struct Start {
     pub place: Place,
     pub position: Point,
@@ -58,8 +99,7 @@ pub struct Start {
     pub before: Option<Point>,
     pub length: u64,
     pub state: Vec<u8>,
-    /// None: random presses
-    pub hands: Option<Arc<Hands>>,
+    pub by: By,
     /// Where hands go first, one after the other
     pub way: Vec<Point>,
 }
@@ -125,6 +165,8 @@ pub struct Tried {
     pub began: Held,
     /// Of each number of the room where it began, by its place in the hoard: what it held when that was last further on than ever before
     pub landed: BTreeMap<usize, Held>,
+    /// Of each of those, the press she held longest until then, if the try teaches
+    pub landed_by: BTreeMap<Entry, u8>,
     /// None: the game waited at its end and hears no button, so nobody played there
     pub memories: Option<Memories>,
 }
@@ -193,16 +235,16 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     let mut is_held = vec![false; before.len()];
     hoard.0.iter().for_each(|entry| is_held[entry.byte] = true);
     let numbers: Vec<usize> = start.place.room().into_iter().flat_map(|room| fights::numbers(&learned.pushed, hoard, room)).map(|(k, ..)| k).collect();
-    let mut landed: BTreeMap<usize, Held> = BTreeMap::new();
+    let (mut landed, mut landed_after) = (BTreeMap::<usize, Held>::new(), BTreeMap::new());
     let mut refills = Refills { trusted: began.clone(), probe_frames: 0 };
-    let mut presses = of_a_try(dice);
+    let mut presses = of_a_try(dice, &start.by);
     let steps = presses.len();
     let mut camera = Camera::new(console, start_state, start.position);
     let mut finds = Finds::default();
     let (mut idle_steps, mut probe_frames) = (0, 0);
     let mut judged: Option<(Place, Held)> = None; // the last visit held against the others
     let mut at = start.place; // the place last stood at
-    let mut roaming = start.hands.as_deref().map(|hands| Roaming::new(hands, &start.way));
+    let mut roaming = if let By::Hands(hands) = &start.by { Some(Roaming::new(hands, &start.way)) } else { None };
     let mut stands = Some(whereabouts.stands(camera.position, camera.scroll, &before));
     let mut moves = Vec::with_capacity(steps);
     let mut state = Vec::new();
@@ -250,6 +292,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
             for &k in numbers.iter().filter(|_| place.room() == start.place.room()) {
                 if held[k] > landed.get(&k).unwrap_or(&began)[k] {
                     landed.insert(k, held.clone());
+                    landed_after.insert(k, step + 1);
                 }
             }
             let visit = Visit { held: held[..].into(), length };
@@ -268,9 +311,10 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     } else {
         (still_plays && camera.sure() && at.room().is_some()).then_some((at, end))
     };
+    let landed_by = landed_after.into_iter().filter(|_| start.by.teaches()).filter_map(|(k, steps)| Some((hoard.0[k], held_longest(&presses[..steps])?))).collect();
     let memories = still_plays.then(|| Memories { before, after: memory, room: at.room().filter(|_| camera.sure()) });
     let frames = steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames;
-    let tried = Tried { start: Id::default(), held: Held::new(), for_a_goal: false, before: start.before, frames, came, most, began, landed, memories };
+    let tried = Tried { start: Id::default(), held: Held::new(), for_a_goal: false, before: start.before, frames, came, most, began, landed, landed_by, memories };
     Ok(Segment { finds: finds.of, presses, moves, tried, end })
 }
 
@@ -310,6 +354,12 @@ mod tests {
         };
         assert_eq!([(1, 1, 3), (1, 1, 5), (1, 2, 9), (2, 1, 5), (1, 1, 1)].map(|(cell, amount, length)| keep(cell, amount, length)), [true, false, true, true, false]);
         assert_eq!(finds.of.iter().map(|(_, finds)| finds.iter().map(|find| find.length).collect()).collect::<Vec<Vec<u64>>>(), [vec![9], vec![5]]);
+    }
+
+    #[test]
+    fn what_she_held_longest_is_told_whether_or_not_she_let_go_of_it_and_never_start() {
+        let start = PRESSES.len() as u8 - 1;
+        assert_eq!([&[][..], &[start, start], &[start, start, 0], &[3, 7, 7, 3, 3], &[3, 7, 7, 7, 3]].map(held_longest), [None, None, Some(0), Some(3), Some(7)]);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! A run: threads choose saves and play tries from them, round after round; between rounds the run learns what is worth holding, and dreams.
 #![forbid(unsafe_code)]
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fs::File;
 use std::io::{stderr, stdout, BufRead, BufReader};
 use std::path::Path;
@@ -19,6 +19,7 @@ use crate::diary::{self, Diary, Entry, Made};
 use crate::dice::Dice;
 use crate::dreams::{self, Asked, Origin};
 use crate::drift;
+use crate::fights;
 use crate::goals::{self, Aim};
 use crate::hands::{way_by, Hands, Lesson};
 use crate::keep::shared;
@@ -29,7 +30,7 @@ use crate::listening::{listens, settled, WaitsEnd, PROBE_FRAMES};
 use crate::memory::Memory;
 use crate::packed::{Packed, Packer};
 use crate::place::{middle, sprite_look, Place, Point, SCREEN};
-use crate::play::{explore, Find, Learned, Segment, Start, Tried, FRAMES_PER_STEP};
+use crate::play::{explore, By, Find, How, Learned, Segment, Start, Tried, FRAMES_PER_STEP};
 use crate::player::Whereabouts;
 use crate::pool::{Game, Player, Pool};
 use crate::supplies;
@@ -38,7 +39,6 @@ use crate::translate::Growth;
 use crate::world::World;
 
 const CLOCK_FRAMES: u32 = 1_000; // left alone longer, some games kill her: her lives would be a clock's
-const BY_HANDS: f64 = 0.5; // of the tries: whether these or random presses come further, nobody knows, and the run tells (Run::free, Run::on)
 
 /// How far to go on this time.
 #[derive(Clone)]
@@ -146,10 +146,12 @@ struct Run {
     /// Not in its file: they are learned again (begin_anew)
     hands: Option<Arc<Hands>>,
     lesson: Lesson,
-    /// Free tries since it went on, by random presses and by hands, and the saves they made: of the time when she had hands, for early on nearly every place is new
-    free: [[u64; 2]; 2],
+    /// Free tries since it went on, and the saves they made: of the time when she had hands, for early on nearly every place is new
+    free: ByHow,
     /// As that, of tries toward a goal in another room, and how many of them came to the next room on their way
-    on: [[u64; 2]; 2],
+    on: ByHow,
+    /// Tries since it went on from where presses are known, and how many of them moved a number on
+    fought: ByHow,
     /// Of its file, in bytes
     size: u64,
     began: Moment,
@@ -157,6 +159,9 @@ struct Run {
     /// When it last said how it goes
     said: Instant,
 }
+
+/// How many tries, and what came of them, by play.rs's How
+type ByHow = [[u64; 2]; 3];
 
 struct Moment {
     clock: Instant,
@@ -190,10 +195,9 @@ impl Run {
         let pushed: Vec<String> = pushed.iter().map(|one| format!("{},{}: {}", one.room[0], one.room[1], one.number)).collect();
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);
-        let [[random_tries, random_saves], [tries_by_hands, saves_by_hands]] = self.free;
-        let [[random_on, random_came], [on_by_hands, came_by_hands]] = self.on;
+        let [free, on, fought] = [self.free, self.on, self.fought].map(|told| told.map(|[tries, came]| format!("{came} by {tries}")).join(", "));
         format!(
-            "{:.0} s, {:.2}M frames ({}), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live saves ({} gone for want of room), {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, won {:?}, goals {goals:?}, {} of {} turns toward them since it went on, by {}, {random_tries} free tries at random made {random_saves} saves and {tries_by_hands} by hands {saves_by_hands}, {random_came} of {random_on} at random came to the next room on their way and {came_by_hands} of {on_by_hands} by hands, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
+            "{:.0} s, {:.2}M frames ({}), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live saves ({} gone for want of room), {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, won {:?}, goals {goals:?}, {} of {} turns toward them since it went on, by {}, by tries at random, by hands and by known presses: {free} free ones' saves, {on} came to the next room on their way, {fought} moved a number on, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
             self.began.clock.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             Moment::now(*frames).speed_since(&self.began, self.threads),
@@ -245,13 +249,18 @@ impl Round {
         let save = if fills_up(&aim) { choice.walk.stands().expect("it starts there") } else { run.world.save(id)? }.clone();
         drop(choice);
         let next = aim.as_ref().and_then(|aim| aim.next);
-        let hands = run.hands.clone().filter(|_| (aim.is_none() || next.is_some()) && player.dice.chance(BY_HANDS));
-        let next = next.filter(|_| hands.is_some());
+        let hands = run.hands.clone().filter(|_| aim.is_none() || next.is_some());
+        let mut known = known(&run.world, &save, &aim);
+        let known = (!known.is_empty()).then(|| known.swap_remove(player.dice.below(known.len() as u64) as usize).iter().copied().collect());
+        // As many turns for each that she has: which comes further nobody knows, and the run tells (Run::free, on and fought)
+        let mut ways: Vec<By> = [hands.map(By::Hands), known.map(By::Known)].into_iter().flatten().chain([By::Random]).collect();
+        let by = ways.swap_remove(player.dice.below(ways.len() as u64) as usize);
+        let next = next.filter(|_| by.how() == How::Hands);
         let known = next.and_then(|next| run.world.way_into(next, save.place.room()?, &mut player.dice)).map(|(entrance, cell)| (entrance.clone(), cell));
         drop(run);
         let way = next.map(|next| self.way(player, &save, next, known)).transpose()?.unwrap_or_default();
         let state = player.packer.unpack(&save.state)?;
-        let start = Start { place: save.place, position: save.position, before: save.before, length: save.visit.length, state, hands, way };
+        let start = Start { place: save.place, position: save.position, before: save.before, length: save.visit.length, state, by, way };
         Ok(Some((Chosen { id, save, aim }, start)))
     }
 
@@ -286,7 +295,7 @@ impl Round {
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
         let Segment { finds, presses, moves, tried, end } = segment;
-        let by_hands = start.hands.is_some();
+        let (how, moved_on) = (start.by.how(), !tried.landed.is_empty());
         let (end, asked) = end.filter(|_| fills_up(&aim)).map(|end| self.settles(player, id, end)).transpose()?.unwrap_or_default();
         let (frames, came) = (tried.frames + asked, tried.came.clone());
         let mut wanted: Vec<(Place, Find<Vec<u8>>)> = {
@@ -320,17 +329,20 @@ impl Round {
             saves.push(Made { id, place: end.place, steps: presses.len() });
             choice.walk.moves(world, &from, id, end);
         }
+        let count = |told: &mut ByHow, came| told[how as usize].iter_mut().zip([1, came]).for_each(|(sum, more)| *sum += more);
+        if !known(&run.world, &from, &aim).is_empty() {
+            count(&mut run.fought, moved_on.into());
+        }
         if run.hands.is_some() {
-            let tell = |told: &mut [[u64; 2]; 2], came| told[usize::from(by_hands)].iter_mut().zip([1, came]).for_each(|(sum, more)| *sum += more);
             match &aim {
-                None => tell(&mut run.free, saves.len() as u64),
-                Some(Aim { next: Some(next), .. }) => tell(&mut run.on, came.contains(next).into()),
+                None => count(&mut run.free, saves.len() as u64),
+                Some(Aim { next: Some(next), .. }) => count(&mut run.on, came.contains(next).into()),
                 Some(_) => {}
             }
         }
-        let lesson = if by_hands { None } else { run.lesson.add(&presses, &moves) };
+        let lesson = if start.by.teaches() { run.lesson.add(&presses, &moves) } else { None };
         let steps = saves.iter().map(|save| save.steps).max().unwrap_or(0);
-        run.diary.note(Entry::Tried { start: id, aim, by_hands, frames, came, presses: presses[..steps].to_vec(), saves })?;
+        run.diary.note(Entry::Tried { start: id, aim, how, frames, came, presses: presses[..steps].to_vec(), saves })?;
         if run.said.elapsed() > Duration::from_secs(60) {
             run.said = Instant::now();
             tell(stdout(), &run.line());
@@ -341,6 +353,11 @@ impl Round {
         }
         Ok(())
     }
+}
+
+/// What a try from there may draw from, unless it is to fetch something.
+fn known<'a>(world: &'a World, from: &Save, aim: &Option<Aim>) -> Vec<&'a VecDeque<u8>> {
+    from.place.room().filter(|_| !fills_up(aim)).map_or_else(Vec::new, |room| fights::known(world, room))
 }
 
 fn fills_up(aim: &Option<Aim>) -> bool {
@@ -374,7 +391,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
         let some: Vec<u64> = gone.iter().take(10).map(|id| id.0).collect();
         tell(stdout(), &format!("among them {some:?}; the file with them: {}", file.set_aside(at_first)?.display()));
     }
-    let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), hands: None, lesson: Lesson::default(), free: Default::default(), on: Default::default(), size: file.size, began: Moment::now(at_first), threads: limits.threads, said: Instant::now() }));
+    let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), hands: None, lesson: Lesson::default(), free: Default::default(), on: Default::default(), fought: Default::default(), size: file.size, began: Moment::now(at_first), threads: limits.threads, said: Instant::now() }));
     let mut dice = begin_anew(&pool, &run, limits.seed, at_first)?;
     let mut written = at_first;
     let mut translated = game.pieces.as_ref().map(|file| Growth::of(&game.core, &game.rom, file)).transpose()?;

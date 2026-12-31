@@ -219,7 +219,7 @@ mod tests {
         world.judged(evidence, Some((hoard, Vec::new())));
         let first = save(Id(0), 1, 9, vec![0, 0]);
         world.begin(first.clone(), &[0, 0, 9, 0]);
-        world.tried(Tried { start: Id(1), before: None, held: vec![0, 0], for_a_goal: true, frames: 27, came: vec![[1, 0], [0, 0]], began: vec![0, 0], most: vec![1, 2], landed: Default::default(), memories: Some(Memories { before: vec![0, 0, 9, 0], after: vec![1, 2, 8, 0], room: Some([0, 0]) }) });
+        world.tried(Tried { start: Id(1), before: None, held: vec![0, 0], for_a_goal: true, frames: 27, came: vec![[1, 0], [0, 0]], began: vec![0, 0], most: vec![1, 2], landed: Default::default(), landed_by: Default::default(), memories: Some(Memories { before: vec![0, 0, 9, 0], after: vec![1, 2, 8, 0], room: Some([0, 0]) }) });
         let inside = save(Id(1), 0, 8, vec![1, 2]);
         world.found(&first, vec![3], inside.clone(), &[1, 2, 8, 0]);
         world.found(&inside, vec![4], save(Id(2), 0, 7, vec![1, 0]), &[1, 0, 7, 0]);
@@ -227,7 +227,7 @@ mod tests {
         world.dreamt(vec![Dream { room: [1, 0], frames: 61, seed: 5, asked_at: 27, ends: vec![End { room: [7, 7], took: vec![thing], at: 3 }], tries: Some(7), ..Dream::default() }]);
         world.dreamt(vec![dream]);
         world.lent.see(&[thing], 28);
-        let costs = Costs { supplies: [(1, Taken { gone: -4, steps: 2, tries: [[6, 1], [5, 3]] })].into() };
+        let costs = Costs { supplies: [(1, Taken { gone: -4, steps: 2, tries: [[6, 1], [5, 3]] })].into(), made_by: [7, 7, 5].into() };
         world.costs.insert(([0, 0], Entry { byte: 2, mask: 255, kind: Kind::Down }), costs);
         world.forget_the_dead();
         (began, world)
