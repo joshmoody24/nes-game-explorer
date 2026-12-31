@@ -323,8 +323,8 @@ def database():
 
 
 def jobs_in(db, states=OPEN):
-    rows = db.execute("SELECT id, job FROM jobs ORDER BY id").fetchall()
-    return [job for job_id, text in rows if (job := {"id": job_id, **json.loads(text)})["state"] in states]
+    rows = db.execute(f"SELECT id, job FROM jobs WHERE job ->> 'state' IN ({','.join('?' * len(states))}) ORDER BY id", [*states]).fetchall()
+    return [{"id": job_id, **json.loads(text)} for job_id, text in rows]
 
 
 def change(db, job, only_from, **values):
@@ -564,15 +564,19 @@ def add(words):
         if wrong:
             sys.exit(f"job: refused: {why}")
     job |= {"commit": commit, "needs": job["needs"] + outside, "state": "waiting", "after": 0, "added": time.time(), "note": ""}
-    db = database()
-    with db:
-        job_id = db.execute("INSERT INTO jobs (job) VALUES (?)", [json.dumps(job)]).lastrowid
-        folder(job_id).mkdir(parents=True)
-        (folder(job_id) / "job.json").write_text(json.dumps(job))
+    db, scratch = database(), HOME / "scratch"
+    scratch.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=scratch) as begun:  # a copy that fails leaves no folder where the next job's belongs
+        ready = Path(begun) / "job"
+        ready.mkdir()
+        (ready / "job.json").write_text(json.dumps(job))
         for path in job["files"]:
-            copy = Path(f"{folder(job_id)}/files{path}")
+            copy = Path(f"{ready}/files{path}")
             copy.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(path, copy) if Path(path).is_dir() else shutil.copy2(path, copy)
+            shutil.copytree(path, copy, dirs_exist_ok=True) if Path(path).is_dir() else shutil.copy2(path, copy)
+        with db:
+            job_id = db.execute("INSERT INTO jobs (job) VALUES (?)", [json.dumps(job)]).lastrowid
+            ready.rename(folder(job_id))
     for path in outside:
         print(f"job: {path} is not copied: an edit before the job starts changes it (--files)", file=sys.stderr)
     print(job_id)

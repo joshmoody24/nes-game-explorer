@@ -639,6 +639,26 @@ def test_named_files_are_copied_so_a_later_edit_doesnt_reach_a_waiting_job(queue
 
 
 @systemd
+def test_a_copy_that_fails_stops_no_later_job(queue, tmp_path):
+    (tmp_path / "play.sh").write_text("true")
+    (tmp_path / "locked").touch(mode=0)
+    with pytest.raises(PermissionError):
+        queue.add("true", options=["--files", f"{tmp_path}/locked"])
+    assert queue.jobs() == {}
+    later = queue.add("sh", f"{tmp_path}/play.sh", options=["--files", f"{tmp_path}/play.sh"])
+    assert queue.until(later, "ended")["status"] == 0
+
+
+@systemd
+def test_a_file_may_be_named_beside_its_own_folder(queue, tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "play.sh").write_text("exit 7")
+    job_id = queue.add("sh", f"{work}/play.sh", options=["--files", f"{work}/play.sh", "--files", str(work)])
+    assert queue.until(job_id, "ended")["status"] == 7
+
+
+@systemd
 def test_a_job_tools_capped_refuses_goes_back_in_line_and_holds_up_nobody(queue):
     job_id = queue.add("true", options=["--write-gb", "5000"])
     queue.until(job_id, "running")
