@@ -34,7 +34,7 @@ fn a_run_that_is_there_refuses_what_it_was_not_begun_with() {
     let there = |run: &str| Stored::read(&folder.path().join(run)).unwrap();
     assert_eq!(["full", "plain"].map(|run| play(folder.path(), run, if run == "full" { "--saves 500" } else { "" })), [None, None]);
     let was = there("full");
-    for (run, options) in [("full", "--saves 500"), ("full", ""), ("full", "--seed 3"), ("plain", "--saves 1000000")] {
+    for (run, options) in [("full", "--saves 500"), ("full", ""), ("full", "--seed 3"), ("plain", "--saves 3000000")] {
         assert_eq!(play(folder.path(), run, options), None, "{run} {options}");
     }
     assert!(there("full").began == was.began && there("full").world == was.world);

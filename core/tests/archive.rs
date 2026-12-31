@@ -95,6 +95,20 @@ proptest! {
     }
 
     #[test]
+    fn whoever_goes_for_want_of_room_leaves_somebody_who_holds_as_much_while_all_such_have_room(kinds in kinds(), offers in offers(), budget in 1..40usize) {
+        let mut archive = Archive::new(budget);
+        archive.rehoard(hoard(&kinds), Vec::new());
+        (1..).zip(&offers).for_each(|(id, (place, held, length, _))| { archive.offer(Id(id), save(*place, held, *length, Id(0))); });
+        let covers = |one: &[u8], other: &[u8]| hoard(&kinds).covers(one, other, SURE);
+        let had: Vec<_> = archive.saves().map(|(_, save)| save.visit.held.clone()).collect();
+        let sole = had.iter().enumerate().filter(|(k, one)| had.iter().enumerate().all(|(other, its)| other == *k || !covers(its, one) || covers(one, its) && *k < other)).count();
+        archive.trim(Id(0));
+        prop_assert_eq!(archive.crowded_out as usize, had.len() - archive.len());
+        let is_left = |held: &[u8]| archive.saves().any(|(_, save)| covers(&save.visit.held, held));
+        prop_assert!(sole > budget || had.iter().all(|held| is_left(held)));
+    }
+
+    #[test]
     fn tries_go_on_from_nobody_but_who_had_all_her_items(kinds in kinds(), offers in offers()) {
         let mut archive = filled(&kinds, &[], usize::MAX / 2);
         for (k, (place, held, length, _)) in offers.iter().enumerate() {
