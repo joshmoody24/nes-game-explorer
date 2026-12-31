@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
-use std::thread::JoinHandle;
+use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
 use rustc_hash::FxHashMap;
@@ -27,12 +27,27 @@ type Lost = BTreeMap<Point, usize>;
 /// Who goes, the newest save that was asked about, and the run's tries up to then
 type Found = (Id, Lost, Vec<Toward>, Option<u64>);
 
-fn find_who_goes(world: World) -> JoinHandle<Found> {
-    std::thread::spawn(move || {
-        let going = going(&world);
-        let lost = going.iter().map(|toward| (toward.end, toward.lost)).collect();
-        (world.archive.newest(), lost, going, Some(world.tries))
-    })
+fn find_who_goes(world: World) -> Found {
+    let going = going(&world);
+    let lost = going.iter().map(|toward| (toward.end, toward.lost)).collect();
+    (world.archive.newest(), lost, going, Some(world.tries))
+}
+
+/// Finds who goes in one copy of the world after the other. One thread for all: an answer takes a gigabyte, and malloc keeps that much for each thread that ever made one.
+struct Finder(Sender<(World, Sender<Found>)>);
+
+impl Finder {
+    fn new() -> Self {
+        let (ask, asked) = channel::<(World, Sender<Found>)>();
+        std::thread::spawn(move || asked.into_iter().for_each(|(world, tell)| drop(tell.send(find_who_goes(world)))));
+        Finder(ask)
+    }
+
+    fn ask(&self, world: World) -> Receiver<Found> {
+        let (tell, told) = channel();
+        self.0.send((world, tell)).expect("finding who goes failed");
+        told
+    }
 }
 
 pub struct Choice {
@@ -47,8 +62,9 @@ pub struct Choice {
     toward: Vec<Toward>,
     /// Saves made since who goes was asked that haven't joined yet
     newcomers: Vec<Id>,
+    finder: Finder,
     /// Found meanwhile: that can take a second and more, and the world stands still for whoever reads it
-    finding: Option<JoinHandle<Found>>,
+    finding: Option<Receiver<Found>>,
     pub lost: Lost,
     /// The run's tries that the prices in use know of, if there are any
     pub priced_at: Option<u64>,
@@ -90,7 +106,7 @@ impl Drawn {
 
 impl Choice {
     pub fn new(threads: usize) -> Self {
-        Choice { threads, crowd: Drawn::default(), rooms: Vec::new(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finding: None, lost: BTreeMap::new(), priced_at: None, turns: [0; 2], took: Duration::ZERO }
+        Choice { threads, crowd: Drawn::default(), rooms: Vec::new(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finder: Finder::new(), finding: None, lost: BTreeMap::new(), priced_at: None, turns: [0; 2], took: Duration::ZERO }
     }
 
     /// Saves may have gone, or hold something else, and who goes is asked anew. Call it from one thread always: malloc keeps the room of a freed copy for the thread that
@@ -100,7 +116,7 @@ impl Choice {
         self.leave_out_reached(world);
         let began = Instant::now();
         if self.finding.is_none() && sure_ends(world).next().is_some() {
-            self.finding = Some(find_who_goes(world.for_who_goes()));
+            self.finding = Some(self.finder.ask(world.for_who_goes()));
         }
         self.took += began.elapsed();
         self.hear_who_goes(world);
@@ -108,15 +124,18 @@ impl Choice {
 
     /// Many threads play on by the last answer; one alone waits, so that it plays the same by the same dice.
     fn hear_who_goes(&mut self, world: &World) {
+        let Some(finding) = &self.finding else { return };
         let began = Instant::now();
-        if let Some(found) = self.finding.take_if(|finding| self.threads == 1 || finding.is_finished()) {
-            let newest;
-            (newest, self.lost, self.toward, self.priced_at) = found.join().expect("finding who goes failed");
-            self.newcomers = world.archive.since(newest).collect();
-            self.let_join(world);
-            self.leave_out_reached(world);
-            self.took += began.elapsed();
-        }
+        let heard = if self.threads == 1 { finding.recv().map_err(TryRecvError::from) } else { finding.try_recv() };
+        let (newest, lost, toward, priced_at) = match heard {
+            Err(TryRecvError::Empty) => return,
+            heard => heard.expect("finding who goes failed"),
+        };
+        (self.finding, self.lost, self.toward, self.priced_at) = (None, lost, toward, priced_at);
+        self.newcomers = world.archive.since(newest).collect();
+        self.let_join(world);
+        self.leave_out_reached(world);
+        self.took += began.elapsed();
     }
 
     /// Only as who goes is found anew. In between an end that somebody reached keeps its turns: the first there is often weak, and who holds more is still on her way.
@@ -422,7 +441,7 @@ mod tests {
     fn who_was_found_while_who_goes_was_asked_goes_on_in_the_new_answer() {
         let (mut world, mut choice) = (world(true), Choice::new(2));
         let answered = |world: &World, choice: &mut Choice| while choice.finding.is_some() { choice.hear_who_goes(world); };
-        choice.finding = Some(find_who_goes(world.for_who_goes()));
+        choice.finding = Some(choice.finder.ask(world.for_who_goes()));
         world.archive.offer(Id(3), next_door(&world, 3, [1, 2, 1]));
         answered(&world, &mut choice);
         assert_eq!(nearest(&choice), [3]);
@@ -537,17 +556,30 @@ mod tests {
             choice.new_round(world);
             (0..99).filter(|_| choice.pick(world, &mut dice).1.is_some()).count()
         };
-        choice.finding = Some(std::thread::spawn(|| loop { std::thread::park() }));
+        let (_still_finding, finding) = channel();
+        choice.finding = Some(finding);
         assert_eq!(goals(&world, &mut choice), 0);
         choice.finding = None;
         goals(&world, &mut choice);
-        while !choice.finding.as_ref().is_none_or(JoinHandle::is_finished) { std::thread::yield_now() }
+        choice.finder.ask(world.for_who_goes()).recv().unwrap(); // after the one before it, on the same thread
         let pick = |world: &World, choice: &mut Choice| { let mut dice = Dice::new(&[1]); (0..99).filter(|_| choice.pick(world, &mut dice).1.is_some()).count() };
         assert!(pick(&world, &mut choice) > 0 && choice.finding.is_none(), "heard at once, not a round later");
         world.rooms.insert([2, 0], 2);
         assert!(pick(&world, &mut choice) > 0, "somebody stands there, but who holds more is still on her way");
         choice.new_round(&world);
         assert_eq!(pick(&world, &mut choice), 0);
+    }
+
+    #[test]
+    fn one_thread_finds_who_goes_every_time() {
+        let (world, mut choice) = (world(true), Choice::new(2));
+        let (ask, asked) = channel();
+        choice.finder = Finder(ask);
+        for _ in 0..3 {
+            choice.new_round(&world);
+            assert_eq!(asked.try_iter().count(), 1);
+            choice.finding = None;
+        }
     }
 
     #[test]
@@ -622,7 +654,7 @@ mod tests {
     #[test]
     fn who_was_found_for_an_end_that_was_reached_meanwhile_stays() {
         let (mut world, mut choice, mut dice) = (world(true), Choice::new(2), Dice::new(&[1]));
-        choice.finding = Some(find_who_goes(world.for_who_goes()));
+        choice.finding = Some(choice.finder.ask(world.for_who_goes()));
         world.rooms.insert([2, 0], 2);
         while choice.finding.is_some() { choice.hear_who_goes(&world); }
         assert!((0..99).all(|_| choice.pick(&world, &mut dice).1.is_none()));
