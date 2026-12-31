@@ -70,4 +70,25 @@ mod tests {
         assert_eq!(first_drift(&mut straight, &mut loaded, &first, 10).unwrap(), Some(1));
         assert!(refuse(&game, &first).unwrap_err().to_string().contains("MMC5"));
     }
+
+    #[test]
+    fn the_sound_chips_interrupt_comes_when_it_would_have_without_a_load() {
+        let rom = another_tiny(|rom| rom[16 + 0x7FFE..][..2].copy_from_slice(&[0x80, 0x03])); // where an interrupt leads
+        let [mut straight, mut loaded] = two(&rom);
+        let switched_on = straight.now().unwrap();
+        let mut dice = Dice::new(&[4]);
+        let mut any = |things: &[&[u8]]| things[dice.below(things.len() as u64) as usize].to_vec();
+        const ANSWER: &[u8] = &[0x2C, 0x15, 0x40]; // BIT $4015
+        const BEGIN_ANEW: &[u8] = &[0xA9, 0x00, 0x8D, 0x17, 0x40]; // LDA #0, STA $4017
+        for game in 0..60 {
+            let wait = [&[0xA2][..], &any(&[&[1], &[7], &[90], &[255]]), &[0xCA, 0xD0, 0xFD]].concat(); // LDX #, DEX, BNE back
+            let on = [&[0x58, 0xE6, 0x10][..], &wait, &any(&[&[], &[], ANSWER, BEGIN_ANEW]), &[0x4C, 0x05, 0x03]].concat(); // CLI, INC $10, JMP
+            let interrupt = [&[0xE6, 0x11][..], &any(&[&[], ANSWER, ANSWER, BEGIN_ANEW]), &wait, &[0x40]].concat(); // INC $11, RTI
+            let mut program = [BEGIN_ANEW, &on].concat();
+            program.resize(0x80, 0);
+            program.extend(interrupt);
+            let first = playing(&switched_on, &program);
+            assert_eq!(first_drift(&mut straight, &mut loaded, &first, 50).unwrap(), None, "game {game}: {program:x?}");
+        }
+    }
 }

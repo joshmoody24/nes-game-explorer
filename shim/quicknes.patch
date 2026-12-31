@@ -451,3 +451,72 @@
  };
  
  inline Nes_Ppu_Rendering::Nes_Ppu_Rendering()
+--- x/nes_emu/Nes_Apu.h
++++ x/nes_emu/Nes_Apu.h
+@@ -126,6 +126,7 @@
+ 	void* irq_data;
+ 	Nes_Square::Synth square_synth; // shared by squares
+ 	
++	nes_time_t next_frame_irq() const;
+ 	void irq_changed();
+ 	void state_restored();
+ 	void run_until_( nes_time_t );
+--- x/nes_emu/Nes_Apu.cpp
++++ x/nes_emu/Nes_Apu.cpp
+@@ -133,6 +133,15 @@
+ 
+ // frames
+ 
++// When the frame counter's next interrupt comes. It follows from where the counter stands, so a loaded state knows it too.
++nes_time_t Nes_Apu::next_frame_irq() const
++{
++	if ( frame_mode & 0xc0 )
++		return no_irq;
++	int const frames_before = (4 - frame) & 3;
++	return last_time + frame_delay + frames_before * frame_period - (frame == 1 ? 2 : 0) + 3;
++}
++
+ void Nes_Apu::run_until( nes_time_t end_time )
+ {
+ 	if ( end_time > next_dmc_read_time() )
+@@ -179,8 +188,9 @@
+ 		{
+ 			case 0:
+ 				if ( !(frame_mode & 0xc0) ) {
+-		 			next_irq = time + frame_period * 4 + 1;
++		 			next_irq = next_frame_irq();
+ 		 			irq_flag = true;
++		 			irq_changed();
+ 		 		}
+ 		 		// fall through
+ 		 	case 2:
+@@ -330,7 +340,6 @@
+ 		
+ 		bool irq_enabled = !(data & 0x40);
+ 		irq_flag &= irq_enabled;
+-		next_irq = no_irq;
+ 		
+ 		// mode 1
+ 		frame_delay = (frame_delay & 1);
+@@ -341,9 +350,8 @@
+ 			// mode 0
+ 			frame = 1;
+ 			frame_delay += frame_period;
+-			if ( irq_enabled )
+-				next_irq = time + frame_delay + frame_period * 3;
+ 		}
++		next_irq = next_frame_irq();
+ 		
+ 		irq_changed();
+ 	}
+--- x/nes_emu/apu_state.cpp
++++ x/nes_emu/apu_state.cpp
+@@ -129,6 +129,8 @@
+ 	refl::reflect_noise   ( st.noise,       noise );
+ 	refl::reflect_dmc     ( st.dmc,         dmc );
+ 	dmc.recalc_irq();
++	next_irq = next_frame_irq();
++	irq_changed();
+ 
+ 	//force channels to have correct last_amp levels after load state
+ 	square1.run(last_time, last_time);
