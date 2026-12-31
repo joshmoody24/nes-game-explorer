@@ -1,0 +1,94 @@
+//! wishes <run> [most wishes]: how many wishes there are until the search may stop, for each goal of a stored run. Nothing is played.
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Instant;
+
+use explorer_core::file::Stored;
+use explorer_core::goals::feed::{fed, UNIT};
+use explorer_core::wishes::{is_enough, Much, Wishes};
+use rustc_hash::{FxHashMap, FxHashSet};
+
+const UNTIL_NEXT: u64 = 9_000; // MARKS.md
+
+fn memory() -> String {
+    std::fs::read_to_string("/proc/self/status").unwrap().lines().filter(|line| line.starts_with("VmHWM") || line.starts_with("VmRSS")).map(|line| line.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join(", ")
+}
+
+fn main() -> anyhow::Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let limit: usize = args.get(1).map_or(1_000_000, |most| most.parse().unwrap());
+    let world = Stored::read(std::path::Path::new(&args[0]))?.world;
+    println!("{} at {}M frames, {} tries, {} savers, {} rooms; {}", args[0], world.frames / 1_000_000, world.tries, world.archive.len(), world.rooms.len(), memory());
+    let began = Instant::now();
+    let all = fed(&world);
+    println!("preparation {:.1} s for {} goals; {}", began.elapsed().as_secs_f64(), all.len(), memory());
+    for one in &all {
+        println!("\nGOAL {:?}\n{}", one.goal, one.told);
+        println!("things {:?}\nmost {:?}", one.things, one.most.iter().map(|most| most / UNIT).collect::<Vec<_>>());
+        let began = Instant::now();
+        let mut savers: FxHashMap<u32, FxHashSet<Much>> = FxHashMap::default();
+        for (_, save) in world.archive.saves() {
+            if let Some(room) = world.room_of(&save.place) { savers.entry(room).or_default().insert(one.much(&world, room, &save.visit.held)); }
+        }
+        let groups: usize = savers.values().map(FxHashSet::len).sum();
+        println!("savers in {groups} groups ({:.1} s)", began.elapsed().as_secs_f64());
+
+        let mut seen = Seen::default();
+        let mut first_met: Option<u64> = None;
+        let mut stops: BTreeMap<&str, String> = BTreeMap::new();
+        let began = Instant::now();
+        let mut in_looking = 0.0; // who meets a wish is asked beside the search
+        let mut wishes = Wishes::new(one.first.iter().cloned(), &one.into, &one.most);
+        while let Some((tries, room, need)) = wishes.next() {
+            let secs = began.elapsed().as_secs_f64() - in_looking;
+            if let Some(first) = first_met {
+                for (what, at) in [("a. at the first", first), ("b. at twice her price", 2 * first), ("c. and until the next search", first + UNTIL_NEXT)] {
+                    if tries > at { stops.entry(what).or_insert_with(|| seen.told(secs, wishes.waiting())); }
+                }
+                if tries > first + UNTIL_NEXT && tries > 2 * first { break }
+            }
+            let looking = Instant::now();
+            if let Some(those) = savers.get_mut(&room) {
+                let was = those.len();
+                those.retain(|held| !is_enough(held, &need));
+                if those.len() < was {
+                    if first_met.is_none() { println!("first met: price {tries} in room {:?} by {} groups, {} wishes until then", place(&world, room), was - those.len(), seen.wishes); first_met = Some(tries); }
+                    seen.met += was - those.len();
+                    seen.stops += 1;
+                }
+            }
+            in_looking += looking.elapsed().as_secs_f64();
+            seen.wishes += 1;
+            *seen.by_room.entry(room).or_default() += 1;
+            (0..need.len()).for_each(|k| { seen.much.entry(k).or_default().insert(need[k]); });
+            if seen.wishes % 100_000 == 0 { println!("  {} wishes, price {tries}, {secs:.1} s, {} waiting, {}", seen.wishes, wishes.waiting(), memory()); }
+            if seen.wishes >= limit { println!("OVER: cut off at price {tries}"); stops.insert("d. cut off", seen.told(secs, wishes.waiting())); break }
+        }
+        stops.insert("e. as it ended", seen.told(began.elapsed().as_secs_f64() - in_looking, wishes.waiting()));
+        for (what, told) in &stops { println!("STOP {what}: {told}"); }
+        let mut rooms: Vec<_> = seen.by_room.iter().collect();
+        rooms.sort_by_key(|(_, wishes)| std::cmp::Reverse(**wishes));
+        println!("rooms with the most: {:?}", rooms.iter().take(8).map(|(room, wishes)| (place(&world, **room), **wishes)).collect::<Vec<_>>());
+        println!("different amounts of each thing: {:?}", (0..one.most.len()).map(|k| (one.things.get(k), seen.much[&k].len(), seen.much[&k].iter().map(|much| much / UNIT).collect::<BTreeSet<_>>().len())).collect::<Vec<_>>());
+        println!("{}", memory());
+    }
+    Ok(())
+}
+
+fn place(world: &explorer_core::world::World, room: u32) -> [i64; 2] {
+    *world.rooms.iter().find(|(_, its)| **its == room).unwrap().0
+}
+
+#[derive(Default)]
+struct Seen {
+    wishes: usize,
+    met: usize,
+    stops: usize,
+    by_room: FxHashMap<u32, usize>,
+    much: BTreeMap<usize, BTreeSet<u32>>,
+}
+
+impl Seen {
+    fn told(&self, secs: f64, waiting: usize) -> String {
+        format!("{} wishes in {} rooms, {secs:.2} s, {waiting} waiting; {} groups of savers met, at {} wishes", self.wishes, self.by_room.len(), self.met, self.stops)
+    }
+}

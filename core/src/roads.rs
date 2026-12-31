@@ -761,6 +761,28 @@ fn tries_to(last: &LastSteps, held: &Holding, steps: &Steps, to: &FxHashMap<u32,
     far
 }
 
+/// Scratch, on this branch alone, for goals/feed.rs
+impl Ways {
+    /// What each passage between rooms cost each who tried it
+    pub fn each_passage(&self) -> Vec<(u32, To, Holding, u64)> {
+        self.passages.iter().flat_map(|(from, to, prices)| prices.of_tried.iter().flat_map(move |(its, tries)| to.iter().zip(tries).map(move |(room, tries)| (*from, To::Room(*room), self.roads.holdings[*its].clone(), *tries)))).collect()
+    }
+
+    /// What this last step cost each who tried it
+    pub fn each_who_tried(&self, step: &LastStep) -> Vec<(Holding, u64)> {
+        let Some(tried) = self.tried.get(&step.room) else { return Vec::new() };
+        let its_tell = |its: usize| step.wins.is_none_or(|thing| tells(&self.things, &self.roads.holdings[its], thing, step.upto));
+        Prices::of(tried, None, &[(step.to, None)], its_tell).of_tried.into_iter().map(|(its, tries)| (self.roads.holdings[its].clone(), tries[0])).collect()
+    }
+}
+
+impl Roads {
+    /// The tries from there of whoever held no less than this
+    pub fn tries_with(&self, room: u32, least: &Holding) -> u64 {
+        self.rooms.get(&room).map_or(0, |exits| exits.tries.0.iter().filter(|(its, _)| least.is_within(&self.holdings[**its])).map(|(_, tries)| tries).sum())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::hash::BuildHasher;

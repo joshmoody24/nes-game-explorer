@@ -19,6 +19,8 @@ use crate::place::Point;
 use crate::roads::{Far, Holding, InDreams, LastStep, LastSteps, Passages, Step, To, Ways};
 use crate::world::World;
 
+pub mod feed;
+
 /// A wished-for state of a saver.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Goal {
