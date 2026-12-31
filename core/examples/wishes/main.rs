@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use explorer_core::file::Stored;
-use explorer_core::goals::feed::{fed, UNIT};
-use explorer_core::wishes::{is_enough, Much, Wishes};
+use explorer_core::goals::feed::{fed, Fed, UNIT};
+use explorer_core::wishes::{is_enough, Much, Wish, Wishes};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 const UNTIL_NEXT: u64 = 9_000; // MARKS.md
@@ -19,9 +19,9 @@ fn main() -> anyhow::Result<()> {
     let world = Stored::read(std::path::Path::new(&args[0]))?.world;
     println!("{} at {}M frames, {} tries, {} savers, {} rooms; {}", args[0], world.frames / 1_000_000, world.tries, world.archive.len(), world.rooms.len(), memory());
     let began = Instant::now();
-    let all = fed(&world);
-    println!("preparation {:.1} s for {} goals; {}", began.elapsed().as_secs_f64(), all.len(), memory());
-    for one in &all {
+    let goals = fed(&world);
+    println!("preparation {:.1} s for {} goals; {}", began.elapsed().as_secs_f64(), goals.len(), memory());
+    for one in &goals {
         println!("\nGOAL {:?}\n{}", one.goal, one.told);
         println!("things {:?}\nmost {:?}", one.things, one.most.iter().map(|most| most / UNIT).collect::<Vec<_>>());
         let began = Instant::now();
@@ -32,6 +32,8 @@ fn main() -> anyhow::Result<()> {
         let groups: usize = savers.values().map(FxHashSet::len).sum();
         println!("savers in {groups} groups ({:.1} s)", began.elapsed().as_secs_f64());
 
+        let here = savers.clone();
+        let mut all: Vec<Wish> = Vec::new();
         let mut seen = Seen::default();
         let mut first_met: Option<u64> = None;
         let mut stops: BTreeMap<&str, String> = BTreeMap::new();
@@ -59,12 +61,19 @@ fn main() -> anyhow::Result<()> {
             in_looking += looking.elapsed().as_secs_f64();
             seen.wishes += 1;
             *seen.by_room.entry(room).or_default() += 1;
+            let part = |is_in: &dyn Fn(usize) -> bool| -> (u32, Vec<u32>) { (room, need.iter().enumerate().map(|(k, much)| if is_in(k) { *much } else { 0 }).collect()) };
+            let is_amount = |k: usize| one.things.get(k).is_none_or(|thing| thing.1 == 255);
+            seen.amounts.insert(part(&is_amount));
+            seen.on_off.insert(part(&|k| !is_amount(k)));
+            all.push((tries, room, need.clone()));
             (0..need.len()).for_each(|k| { seen.much.entry(k).or_default().insert(need[k]); });
             if seen.wishes % 100_000 == 0 { println!("  {} wishes, price {tries}, {secs:.1} s, {} waiting, {}", seen.wishes, wishes.waiting(), memory()); }
             if seen.wishes >= limit { println!("OVER: cut off at price {tries}"); stops.insert("d. cut off", seen.told(secs, wishes.waiting())); break }
         }
         stops.insert("e. as it ended", seen.told(began.elapsed().as_secs_f64() - in_looking, wishes.waiting()));
         for (what, told) in &stops { println!("STOP {what}: {told}"); }
+        println!("told apart by amounts alone {}, by on/off things alone {}", seen.amounts.len(), seen.on_off.len());
+        look(&all, &here, one);
         let mut rooms: Vec<_> = seen.by_room.iter().collect();
         rooms.sort_by_key(|(_, wishes)| std::cmp::Reverse(**wishes));
         println!("rooms with the most: {:?}", rooms.iter().take(8).map(|(room, wishes)| (place(&world, **room), **wishes)).collect::<Vec<_>>());
@@ -78,8 +87,29 @@ fn place(world: &explorer_core::world::World, room: u32) -> [i64; 2] {
     *world.rooms.iter().find(|(_, its)| **its == room).unwrap().0
 }
 
+/// Of a sample of the wishes: whom are they for, and what do they gain on one that asks less?
+fn look(all: &[Wish], savers: &FxHashMap<u32, FxHashSet<Much>>, one: &Fed) {
+    let everybody: Vec<&Much> = savers.values().flatten().collect();
+    let sample: Vec<&Wish> = all.iter().step_by((all.len() / 1000).max(1)).collect();
+    let share = |those: usize| 100 * those / sample.len();
+    let anywhere = sample.iter().filter(|(_, _, need)| everybody.iter().any(|held| is_enough(held, need))).count();
+    let there = sample.iter().filter(|(_, room, need)| savers.get(room).is_some_and(|those| those.iter().any(|held| is_enough(held, need)))).count();
+    println!("of {} wishes: {}% meets somebody in her room, {}% somebody anywhere", sample.len(), share(there), share(anywhere));
+    let asked: Vec<usize> = (0..one.most.len()).map(|k| share(sample.iter().filter(|(.., need)| need[k] > 0).count())).collect();
+    println!("asked for by so many in a hundred: {:?}", asked.iter().enumerate().map(|(k, share)| (one.things.get(k), *share)).collect::<Vec<_>>());
+    let nearest = |(tries, room, need): &Wish| all.iter().filter(|(later, its, less)| its == room && later > tries && is_enough(need, less)).map(|its| its.0 * 1000 / tries.max(&1)).min();
+    let mut dearer: Vec<u64> = sample.iter().filter_map(|wish| nearest(wish)).collect();
+    dearer.sort_unstable();
+    println!("{} of them asked more than a later one of their room; that one's price, in thousandths of hers, at the tenths: {:?}", dearer.len(), (0..=10).filter_map(|k| dearer.get((k * dearer.len().saturating_sub(1)) / 10)).collect::<Vec<_>>());
+    let steps: Vec<_> = one.into.values().flatten().collect();
+    println!("steps worth taking that ask for each: {:?}", (0..one.most.len()).map(|k| (one.things.get(k), steps.iter().filter(|step| step.least[k] > 0).count())).collect::<Vec<_>>());
+    println!("first wishes: {:?}", one.first.iter().map(|(tries, room, need)| (*tries, *room, need.iter().map(|much| much / UNIT).collect::<Vec<_>>())).collect::<Vec<_>>());
+}
+
 #[derive(Default)]
 struct Seen {
+    amounts: FxHashSet<(u32, Vec<u32>)>,
+    on_off: FxHashSet<(u32, Vec<u32>)>,
     wishes: usize,
     met: usize,
     stops: usize,
