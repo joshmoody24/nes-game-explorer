@@ -465,7 +465,12 @@ impl Roads {
 
     /// The most of each thing that anybody had who tried anything there
     pub fn most_there(&self, room: u32) -> Holding {
-        let tried = self.rooms.get(&room).into_iter().flat_map(|exits| exits.tries.0.keys()).flat_map(|&its| self.holdings[its].told());
+        self.most_of(room, |_| true)
+    }
+
+    /// The most of each thing that any of these had who tried anything there
+    fn most_of(&self, room: u32, who: impl Fn(&Holding) -> bool) -> Holding {
+        let tried = self.rooms.get(&room).into_iter().flat_map(|exits| exits.tries.0.keys()).map(|&its| &self.holdings[its]).filter(|held| who(held)).flat_map(Holding::told);
         tried.fold(BTreeMap::new(), |mut most, (thing, much)| { most.entry(thing).and_modify(|most: &mut u8| *most = much.max(*most)).or_insert(much); most }).into()
     }
 
@@ -811,8 +816,15 @@ impl Ways {
     /// The same step, with what it costs to have none left of what it uses up
     pub fn using(&mut self, last: LastStep, held: &Holding) -> LastStep {
         let with = self.each(&last, held);
-        let dearer = |one: &Use| Use { without: self.each(&last, &held.with((one.byte, 255), 0)).saturating_sub(with), ..one.clone() };
+        let dearer = |one: &Use| Use { without: self.without(&last, held, one.byte).saturating_sub(with), ..one.clone() };
         LastStep { uses: last.uses.iter().map(dearer).collect(), ..last }
+    }
+
+    /// The tries for a unit of this step while she has none of this supply. Of others she counts as having no more than anybody had who tried it there without: that more of them would do
+    /// instead is a hope that nobody ever tests, for by then the way has used them up too.
+    fn without(&mut self, last: &LastStep, held: &Holding, byte: usize) -> u64 {
+        let most = self.roads.most_of(last.room, |its| its.says((byte, 255)) == Some(0));
+        self.each(last, &held.at_most(&most).with((byte, 255), 0))
     }
 
     fn ask_fights(&mut self, held: &Holding) {
@@ -821,7 +833,7 @@ impl Ways {
         for (last, end) in self.fights.clone() {
             let Some(To::Step(number)) = last.to else { unreachable!("a fight goes by steps") };
             // All that such a step costs, not only what it costs more: else who holds more might be dearer, for the passage was priced by itself
-            let uses = last.uses.iter().map(|one| Use { without: self.each(&last, &held.with((one.byte, 255), 0)), ..one.clone() }).collect();
+            let uses = last.uses.iter().map(|one| Use { without: self.without(&last, held, one.byte), ..one.clone() }).collect();
             all.entry(last.room).or_default().push(Arc::new(Fight { room: last.room, number, end, steps: last.upto, uses }));
         }
         self.ask_last(&LastSteps::new(), held);
@@ -882,6 +894,7 @@ mod tests {
     use rustc_hash::FxBuildHasher;
 
     use super::*;
+    use crate::counts::Kind;
     use crate::dice::Dice;
 
     const MISSILES: Win = (7, 255);
@@ -897,6 +910,21 @@ mod tests {
     fn goes(roads: &mut Roads, from: u32, held: &Holding, came: impl IntoIterator<Item = To>) {
         roads.tried(from, held);
         came.into_iter().for_each(|to| roads.came(from, held, to));
+    }
+
+    #[test]
+    fn that_more_of_one_supply_does_instead_of_another_is_not_believed_untried() {
+        let (energy, number) = ((8, 255), Entry { byte: 1, mask: 255, kind: Kind::Up });
+        let holds = |missiles, energetic| with(missiles).with(energy, energetic);
+        let mut roads = Roads { things: [MISSILES, energy].into(), ..Roads::default() };
+        (0..500).for_each(|_| goes(&mut roads, 0, &holds(0, 2), [To::Watched(number)]));
+        (0..50).for_each(|_| goes(&mut roads, 0, &holds(3, 2), [To::Watched(number), To::Step(number)]));
+        let mut ways = Ways::new(&roads, roads.things.clone(), &Passages::new());
+        let use_up = Use { byte: 7, by_a_step: 1000, without: 0 };
+        let hit = LastStep { uses: [use_up].into(), ..LastStep::to(0, Some(To::Step(number))) };
+        let without = [2, 4].map(|energetic| ways.using(hit.clone(), &holds(3, energetic)).uses[0].without);
+        assert_eq!(without[0], without[1]);
+        assert!(without[0] > 400, "{without:?}");
     }
 
     #[test]
