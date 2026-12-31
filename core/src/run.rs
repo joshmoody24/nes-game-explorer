@@ -175,7 +175,7 @@ impl Run {
         let mut most = vec![0; archive.hoard.0.len()];
         archive.saves().for_each(|(_, save)| most.iter_mut().zip(&*save.visit.held).for_each(|(most, &held)| *most |= held));
         let held = archive.hoard.of(Kind::Item).filter(|&k| most[k] > 0).count();
-        let supplies: Vec<usize> = archive.hoard.of(Kind::Proven).map(|k| archive.hoard.0[k].byte).collect();
+        let supplies: Vec<usize> = archive.hoard.supplies().collect();
         let pushed: Vec<String> = pushed.iter().map(|one| format!("{},{}: {}", one.room[0], one.room[1], one.number)).collect();
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);

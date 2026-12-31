@@ -100,6 +100,11 @@ impl Hoard {
         self.of(Kind::Item).map(|k| self.0[k])
     }
 
+    /// Their bytes
+    pub fn supplies(&self) -> impl Iterator<Item = usize> + '_ {
+        self.of(Kind::Proven).map(|k| self.0[k].byte)
+    }
+
     /// At least as much of all that is of these kinds.
     pub fn covers(&self, mine: &[u8], its: &[u8], kinds: &[Kind]) -> bool {
         self.0.iter().zip(mine.iter().zip(its)).all(|(entry, (mine, its))| mine >= its || !kinds.contains(&entry.kind))

@@ -143,7 +143,9 @@ fn fight(world: &World, one: &Pushed, win: Win) -> Option<Fight> {
     let (number, end) = line(one)?;
     let k = world.archive.hoard.0.iter().position(|its| *its == number)?;
     let whole = most_often_at_least(first_there(world, one.room).map(|held| end.saturating_sub(held[k]))).unwrap_or(end);
-    let costs = world.costs.get(&(one.room, number)).cloned().unwrap_or_default();
+    let counts_today = |byte: usize| world.archive.hoard.supplies().any(|its| its == byte);
+    let took = world.costs.get(&(one.room, number)).into_iter().flat_map(|costs| &costs.supplies);
+    let costs = Costs { supplies: took.filter(|(byte, _)| counts_today(**byte)).map(|(&byte, taken)| (byte, taken.clone())).collect() };
     // Some are back at the beginning by the time they win.
     Some(Fight { win, room: *world.rooms.get(&one.room)?, costs, number, end, whole: whole.max(1) })
 }

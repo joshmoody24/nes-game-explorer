@@ -215,7 +215,7 @@ fn tells(hoard: &Hoard, thing: &Thing) -> bool {
 /// The bits that moving a number on to its end sets, but for proven supplies.
 fn left_behind(world: &World) -> BTreeSet<Win> {
     let hoard = &world.archive.hoard;
-    let supplies: Vec<usize> = hoard.of(Kind::Proven).map(|k| hoard.0[k].byte).collect();
+    let supplies: Vec<usize> = hoard.supplies().collect();
     world.pushed.iter().flat_map(Pushed::wins).map(|thing| (thing.byte, thing.bits)).filter(|(byte, _)| !supplies.contains(byte)).collect()
 }
 
@@ -315,14 +315,14 @@ fn doors(world: &World, end: Point, dreamt: &Dreamt) -> LastSteps {
 struct Fuller {
     room: u32,
     than: u64,
-    /// The most that anybody holds of each supply that roads tell of
+    /// The most that anybody holds of each supply
     most: BTreeMap<Win, u8>,
 }
 
 impl Fuller {
     fn than_who_came_to(room: u32, world: &World) -> Self {
         let supplies = world.archive.hoard.0.iter().zip(most_held(world)).filter(|(entry, _)| entry.kind == Kind::Proven);
-        let most = supplies.map(|(entry, most)| ((entry.byte, 255), most)).filter(|(supply, _)| world.roads.things.contains(supply)).collect();
+        let most = supplies.map(|(entry, most)| ((entry.byte, 255), most)).collect();
         let nobody = Fuller { room, than: 0, most };
         Fuller { than: world.roads.came_to(room).map(|held| nobody.fullness(held)).max().unwrap_or(0), ..nobody }
     }
@@ -489,8 +489,7 @@ pub fn going(world: &World) -> Vec<Toward> {
         let fights: Vec<Fight> = fights(world, &items).into_iter().chain(fight).collect();
         // Which of the supplies matters for a step in a room, nobody knows: each may.
         let supplies = fuller.iter().flat_map(|fuller| fuller.most.keys().copied()).collect::<BTreeSet<_>>();
-        // Of what no dream took, no try says how much of it she held.
-        let used_up = fights.iter().flat_map(Fight::uses_up).map(|byte| (byte, 255)).filter(|supply| world.roads.things.contains(supply));
+        let used_up = fights.iter().flat_map(Fight::uses_up).map(|byte| (byte, 255));
         let things = tell_apart(world, &dreamt).into_iter().chain(supplies).chain(used_up).collect();
         let asks = Asks { things, fights, most: most.clone(), items };
         let ways = all_ways.entry(asks.things.clone()).or_insert_with_key(|things| Arc::new(Mutex::new(Ways::new(&world.roads, things.clone(), &passages))));
@@ -890,17 +889,53 @@ mod tests {
         assert_eq!(first, [Some((true, Some((3, 4)))), Some((true, Some((2, 255))))], "two steps are left, or nine");
     }
 
-    #[test]
-    fn what_a_fight_uses_up_and_no_dream_took_makes_nobody_forget_vain_tries() {
-        let mut world = world_with_a_fight(&[([0, 0, 9], START, 0, 0)]);
+    /// As before any dream took 2: only a round has the roads note it.
+    fn with_what_no_dream_took(saves: &[([u8; 3], Point, u8, u8)]) -> World {
+        let mut world = world_with_a_fight(saves);
         world.roads.things.remove(&(2, 255));
-        let tried = |won: u8, came: &[Point]| Tried { began: vec![0, 0, 0, 0, won, 0], held: vec![0, 0, 0, 0, won, 0], most: vec![0, 0, 0, 0, won, 0], came: came.to_vec(), ..Tried::default() };
+        let pushed = world.pushed.clone();
+        world.judged(world.evidence.clone(), None);
+        world.pushed = pushed;
+        world
+    }
+
+    #[test]
+    fn who_often_fails_for_want_of_what_no_dream_took_goes_to_fetch_it() {
+        let mut world = with_what_no_dream_took(&[([0, 0, 1], STATUES, 0, 0), ([0, 0, 40], HER_ROOM, 0, 0)]);
+        world.roads.came(1, &nothing(), To::Room(0));
+        world.roads.came(0, &nothing(), To::Won(2, 255));
+        (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
+        let first = |world: &World| going(&world.for_who_goes())[0].stand_of(Id(1)).map(|(_, (_, first, _))| first);
+        assert_eq!(first(&world), Some(Some((3, 4))), "nobody failed yet");
+        (0..1000).for_each(|_| fought(&mut world, [0, 0, 0, 1, 0, 0], [0; 6]));
+        assert_eq!(first(&world), Some(Some((2, 255))));
+    }
+
+    #[test]
+    fn vain_tries_count_on_once_a_fight_is_seen_to_use_up_what_no_dream_took() {
+        let mut world = with_what_no_dream_took(&[([0, 0, 9], START, 0, 0)]);
+        let tried = |won: u8, came: &[Point]| Tried { began: vec![0, 0, 0, 9, won, 0], held: vec![0, 0, 0, 9, won, 0], most: vec![0, 0, 0, 9, won, 0], came: came.to_vec(), ..Tried::default() };
         (0..500).for_each(|_| [tried(4, &[START, STATUES]), tried(0, &[START])].into_iter().for_each(|tried| world.tried(tried)));
         let before = price_alone(&world, 1).unwrap();
         fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]);
         assert!(going(&world.for_who_goes())[0].search.fills_up().eq([2]));
         let after = price_alone(&world, 1).unwrap();
         assert!(before > TO_COME + 500 && after > TO_COME + 500, "{before} and {after}");
+    }
+
+    #[test]
+    fn what_no_longer_counts_as_a_supply_is_not_asked_for_whatever_fights_took_of_it() {
+        let mut world = world_with_a_fight(&[([0, 0, 9], START, 0, 0)]);
+        fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]);
+        let asks_for_it = |world: &World| {
+            let sent = going(&world.for_who_goes());
+            let asks = &sent[0].search.asks;
+            [asks.fights[0].uses_up().eq([2]), asks.things.contains(&(2, 255))]
+        };
+        assert_eq!(asks_for_it(&world), [true; 2]);
+        let without: Vec<Entry> = world.archive.hoard.0.iter().filter(|entry| entry.byte != 2).copied().collect();
+        world.archive.rehoard(Hoard(without), vec![[0; 5].into()]);
+        assert_eq!(asks_for_it(&world), [false; 2]);
     }
 
     #[test]
