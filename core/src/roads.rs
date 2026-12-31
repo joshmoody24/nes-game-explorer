@@ -402,8 +402,8 @@ impl Roads {
         })
     }
 
-    /// The rooms that only one other is known to touch: who tried anything in either says so by the room she had come from.
-    pub fn dead_ends(&self) -> BTreeSet<u32> {
+    /// The rooms known to touch each: who tried anything there says so by the one she had come from.
+    pub fn beside(&self) -> BTreeMap<u32, BTreeSet<u32>> {
         let mut beside: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
         for (&room, exits) in &self.rooms {
             for &before in exits.returned.keys() {
@@ -411,7 +411,7 @@ impl Roads {
                 beside.entry(before).or_default().insert(room);
             }
         }
-        beside.into_iter().filter(|(_, others)| others.len() == 1).map(|(room, _)| room).collect()
+        beside
     }
 
     /// The rooms where tries that won this began.
@@ -786,19 +786,18 @@ mod tests {
     }
 
     #[test]
-    fn a_room_is_a_dead_end_until_somebody_is_known_to_have_come_from_a_second_one_or_gone_there() {
-        let mut roads = Roads::default();
-        let ends = [(0, None), (1, Some(0)), (0, Some(1)), (2, Some(1)), (3, Some(1)), (3, Some(2))].map(|(room, before)| {
-            roads.ended(Stand { room, before }, &with(0), &[]);
-            Vec::from_iter(roads.dead_ends())
-        });
-        assert_eq!(ends, [vec![], vec![0, 1], vec![0, 1], vec![0, 2], vec![0, 2, 3], vec![0]]);
-    }
-
-    #[test]
     fn a_file_has_counts_in_order_whichever_came_first() {
         let [one, other] = [Counts((0..99).map(|its| (its, 1)).collect()), Counts((0..99).rev().map(|its| (its, 1)).collect())];
         assert_eq!(rmp_serde::to_vec(&one).unwrap(), rmp_serde::to_vec(&other).unwrap());
+    }
+
+    #[test]
+    fn two_rooms_lie_beside_each_other_once_anybody_tried_in_one_who_came_from_the_other() {
+        let mut roads = Roads::default();
+        for (room, before) in [(0, None), (1, Some(0)), (0, Some(1)), (2, Some(1))] {
+            roads.ended(Stand { room, before }, &with(0), &[]);
+        }
+        assert_eq!(roads.beside(), [(0, [1].into()), (1, [0, 2].into()), (2, [1].into())].into());
     }
 
     #[test]

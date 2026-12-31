@@ -16767,7 +16767,7 @@ Status: counted on the diaries of four fresh games of 500M frames; the change it
 | twice as much played | 571 | 49.9 | 29 | 2,601 | 176.1 | 14 |
 | never asked | 215 | 22.4 | 18 | 275 | 19.3 | 6 |
 
-- **A dead end** is a room that only one other is known to touch. Some 10 of 105 rooms, 22 of 295, 41 of 468 in the natural game at 21.8 billion frames. The file knew it already: each try notes from which room its saver had come.
+- **A dead end** is a room that at most one other is known to touch (none: a game of one screen, or nobody tried anything there yet). Some 10 of 105 rooms, 22 of 295, 41 of 468 in the natural game at 21.8 billion frames. The file knew it already: each try notes from which room its saver had come.
 - **Now** they are asked again the moment there is something nobody could be lent before, whether or not a dream ever took it, or a level more of an amount. All other rooms wait as they did. No list of what dreams took is asked any more.
 - **The order "latest reached first"** names the front as well (38 of 54 true tellings within the five newest rooms, dead ends first 47), but what bombs open lay 14th to 101st in it.
 - **What it can't find soon:** bombs also open the floors of rooms that are no dead ends, as (3,0) and (19,-7). In one of the four games a wave over all rooms showed (3,0) at once, and some 50 rooms came of it. Such rooms now wait until twice as much was played. The later in a game, the longer that is: first asked at 4 billion and last at 8, not before 12. If play shows that it hurts: each round also the one other room that was asked longest ago, if before something was new.

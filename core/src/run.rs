@@ -542,8 +542,9 @@ fn origins(world: &World, saves: &[Id]) -> Result<Vec<Origin<Packed>>> {
 fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) -> Result<Vec<Asked<Packed>>> {
     let names = dreams::names(&world.dreams, |byte| world.tally.counts(byte));
     let rooms: Vec<Point> = saves.keys().copied().collect();
-    let dead_ends = world.roads.dead_ends();
-    let more_to_lend_since = |room| if world.rooms.get(&room).is_some_and(|its| dead_ends.contains(its)) { world.lent.since() } else { 0 };
+    let beside = world.roads.beside();
+    let is_hall = |room| world.rooms.get(&room).and_then(|its| beside.get(its)).is_some_and(|others| others.len() > 1);
+    let more_to_lend_since = |room| if is_hall(room) { 0 } else { world.lent.since() };
     let due = dreams::to_ask(&rooms, &world.dreams, |dream, end| world.is_way(end).then(|| world.door(dream, end)), more_to_lend_since, world.played());
     let of_front = goals::front(world, &rooms).map(|room| repeat_n(room, dreams::as_often_again(room, &world.dreams, world.archive.played.get(&room).copied().unwrap_or(0))));
     due.into_iter().chain(of_front.into_iter().flatten()).map(|room| {
@@ -584,7 +585,7 @@ mod tests {
     use crate::dreams::{Dream, Move, Pushed};
     use crate::fights::Costs;
     use crate::lend::Thing;
-    use crate::roads::{Holding, Stand};
+    use crate::roads::{Holding, Roads, Stand};
     use std::collections::BTreeSet;
 
     #[test]
@@ -678,6 +679,8 @@ mod tests {
         assert!(asked_now(&world).is_empty());
         world.lent.see(&[Thing { byte: 1, bits: 1, least: 1 }], 101);
         assert_eq!(asked_now(&world), [start, shut_door], "though no dream ever took it");
+        world.roads = Roads::default();
+        assert_eq!(asked_now(&world), [start, hall, shut_door], "nobody has left any yet");
     }
 
     const TOLD: Point = [4, -3];
