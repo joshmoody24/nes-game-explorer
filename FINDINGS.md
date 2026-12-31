@@ -16371,6 +16371,8 @@ An idea of Josh's: how to move is learned once and used in every room. A list of
 - **In play:** half of the free tries and of those on their way to another room, a coin toss each; the run's status line says how many saves either made and how often either came to the next room on the way, its diary which try was which.
 - **For a goal** she goes as somebody did who came to the next room from hers: first to where the try began that led in, unless she is nearer already, then to where that line stands now. 242 saves on somebody else's way, at least 12 rooms still ahead, tries of 50 steps, 3,000 steps in all (jobs 9719, 9744, 9751). Rooms further: random presses 493; these two points 1,169; a whole line played again, a point of it 2 to 10 squares ahead, 1,343; only where that line stands now 1,055; the next room's middle 926; by a coin toss either random or where it stands now 889; where it stands now and a random point by turns, 30 steps each, 1,000. So nothing is played again. **Weak:** the form was chosen on the same 242 saves.
 - **In whole games, sooner in the tiny one** (jobs 9732 to 9736, 9791 to 9795). M frames till the tiny game is beaten, four dice each: free tries by hands 24.7, 19.1, 20.8, 29.2 against 29.0, 45.9, 30.9, 40.0; then goal tries too: 32.8, 16.8, 23.6, 28.6 against 37.8, 27.3, 44.0, 42.9 (on a later main). Rooms of a fresh Metroid after 300M frames, two dice each: 105, 106 against 100, 111; then 111, 172 against 165, 105: that says nothing but no clear harm. Frames a second as before.
+- **Goal tries by hands, late** (jobs 9906 to 9909, the same commit with those tries at random only beside it, 14 minutes from one game's 6 billion frames, 16 threads, two dice): by hands 0.90 and 0.95 times the frames. Somebody first had beaten both bosses after 283M and 412M frames more by hands, after 389M and not within 472M at random: two dice, and not marked beforehand, so open.
+- **Before that, on an older main** (jobs 9874 and 9875, 22 minutes, one die): 314M frames by hands against 534M, and nobody with both bosses on either side. Minutes with at most 15% of the threads busy: 6 of 20 by hands, 1 of 19 without; in the four games above none. In between, filling walks came to begin without a look at every save: that fits, but wasn't shown to be the cause.
 - **To the next room on her way** came 18.9 and 22.2 in 100 tries by hands, 6.9 and 9.4 at random, in the same two games; 13.4 and 5.4 in a game gone on from 6 billion frames (job 9856). There who arrives has 6 energy less than who set out, by hands as at random.
 - **To let go for a step** where a phrase begins with a fresh press of a button that is still down: 1.01 times the rooms, so no (job 9841). It is so in 1 phrase of 69.
 - **Weak:** two moves don't tell standing from the top of a jump. Hands know no walls and no enemies, and hold few buttons for a purpose: a shot matters to them only by how it moves her.
@@ -16396,6 +16398,28 @@ In place of the rule that gives half of the free turns to rooms by newness. Coun
 | natural game from 10 billion: free tries in dry rooms / new places / new rooms | 39% / 38 / 0 | 56% / 32 / 0 |
 
 **Why, as a guess, not tested:** old rooms go on bringing small places for long, so "lately brought something" sends her back where newness drove her on. **Untested:** newness as it is, but without the rooms that have gone dry.
+
+## What eight threads wait for, late in a game (Dec 31, branch no-waiting)
+
+A game of 10 billion frames and 2.2M saves, played on for 50M frames with a clock around every lock, 8 threads on whole cores of a rented machine, main (d5e7269e) and the change (d8ad815c) by turns, two plays each (jobs 9803 to 9806).
+
+| | main | change |
+|---|---|---|
+| frames a second of the wall, without rounds in which the list of what counts changed | 729K, 766K | 893K, 928K |
+| seconds of the wall while tries are played | 53.6, 49.4 | 38.5, 40.7 |
+| threads wait for a lock, % of all their time in tries | 23, 23 | 16, 13 |
+| a try holds it to ask which finds are wanted, µs | 195, 182 | 56, 66 |
+| a try holds it to write, µs | 189, 181 | 153, 153 |
+| weighing the saves, all wait, ms each | 185, 183 | 90, 85 |
+| letting all saves compete anew by another list, all wait, s each (job 9851, six each) | 33 to 36 | 11 to 12 |
+
+- **Why:** what a find is held against was looked up saver by saver in a map of millions. Now each place has beside each saver's number what she holds. Who plays at a place was told by sorting some 380 numbers that nearly all are the same for everybody there. And the foremost of all places were found three times for one weighing.
+- **Reckoned:** the 928K leave out a round of 19 s in which a new list was learned; with it that play made 685K. Main met no such round in its plays: there it would have been some 42 s.
+- **Making room for new saves** (65d2c6d2) had the same fault: before one goes who may hold something alone, up to 150,000 others are asked, and each was looked up. Everybody waits meanwhile. On stored games, unit, one thread, the first time and the one after it (job 9937): 1.38M saves 12.7 and 27.1 s, now 4.4 and 6.2; 2.2M saves 28.9 and 43.7 s, now 6.3 and 8.0. Who is left is the same each time. Not timed in play.
+- **Not all of it is less waiting:** of 95 thread-seconds saved, waits give 49, and 27 are in playing the console, which wasn't changed. Emptier memory or other cores may be why; two plays can't say. Without them tries go 1.2x as fast, not 1.3x.
+- **Same play:** one thread, both tiny games from switching on and gone on with, and 20M frames of a young game of Metroid (9,767 saves, 45,333 tries): the same files (jobs 9870, 9871). No game of millions of saves was compared that way.
+- **Costs:** 24 bytes a saver, and copying the world for who goes takes 0.12 s in place of 0.07, once a round.
+- **Still open:** most of those 11 s goes, as reckoned, into asking for every item of every saver who first brought it to her room, though only new items can change the answer. And saying who plays at a place holds the lock 0.1 ms for each save kept.
 
 ## A shot in flight is no supply: a button spends what it takes from, not what it sets anew (Dec 31, branch true-supplies)
 
@@ -16468,7 +16492,10 @@ A third of all frames went to dreams whether or not there was anything to ask: i
 - **Built: the fourth.** News is what fewer than four askings told so far (a room nobody stood in, a number that wins). The share of a third, the three turns and the list of rooms to ask soon went out; what dreams don't use, play gets.
 - **More to lend** is a new thing, or a higher `level` of one (1, 2-3, 4-7, ..; the table reckoned with twice as much), that some dream took. The first form counted whatever a save holds: junk turned up nearly every round, all rooms were asked each time, and dreams took 150M of a fresh game's first 300M frames (job 9647).
 - **Asked again within the round, or goals come too late.** Three dreams make a goal, and the first form asked a room once a round: in 24 small games of 2.5M frames (tiny) no goal led anybody to a new room, on main in 5 (jobs 9833, 9834). The table had counted such repeats, the program didn't make them. Now what may be luck is asked again at once: 5 of 24 (job 9853). The clock of all this is the frames played, which stand still meanwhile.
-- **Played, one fresh game each, 300M frames, dice 41 (a first look, before the repeats within a round):** dreams took 68M instead of 97M (jobs 9675, 9655). Rooms 107 and 104, one energy tank and missiles in both, the first goal known at 7M and at 43M.
+- **Played after landing (a first look, one pair each, dice 41; 3242439f beside 603c08ef):**
+  - Fresh, 8 minutes: dreams took 65M of 215M frames (30%), before 58M of 177M (33%). Rooms 105 and 100, one energy tank and missiles in both, the first goal at 37M and at 21M (jobs 9960, 9961). The two ran at different speeds. So a fresh game saves next to nothing; without the repeats within a round it was 68M of 300M beside 97M (jobs 9675, 9655), but goals came too late.
+  - 100M frames on from a file at 7.0 billion: dreams took 43M, before 31M (jobs 9958, 9959): a file from before gives no times, so each of its 437 rooms was asked in both rounds. No new room and no new goal in either.
+  - **The saving in a long game is still only the table's,** reckoned and not played.
 - **Nothing caps the dreams' share.** Reckoned: with 60 rooms and 8,000 places a round may dream 3.5M frames between two rounds of play of 2M, if all rooms are due each time.
 - **Look here first if she is stuck and holds something new:** it counts as more to lend only once some dream took it. A room asked for the first time at 1,000M and last at 5,000M would wait until 9,000M. The same if she lost a thing, the room was asked meanwhile, and she has it again.
 - **The wait between rounds counts play alone now:** after many dreams the next round of play would have had no try.
@@ -16486,6 +16513,17 @@ Before, a goal took what *every* dream had taken that came there, from whatever 
 - **Weak:** what fewer than three dreams took counts as junk, from whichever door; a door that two dreams came through with something of their own looks open to everybody till tries there fail, and since dreams-once that door may not be asked again until twice as much was played, for dreams.rs counts how sure an end is over all its doors. Amounts of energy or missiles are still told for all doors together. Of all things she lacks only those won in a fight are gone through in every order, for only they bar a door; of the others she reckons with one at a time, so who needs two together is told too low a price until vain tries raise it.
 - **One look at play** (jobs 9901, 9902; on from both bosses' deaths in seed 9702, both-22-1000M, one dice, 8 threads, 5 minutes; at fc3aa8c8, before true-supplies, saves-by-memory and dreams-once came in, so the program that landed wasn't looked at): 135,312 living savers beat both, 130,725 with main; 447 rooms in both, 131,364 places against 131,480. No harm seen in rooms or kills, and no gain. In the last 250 s it played 116M frames and 86,738 tries toward goals, main 153M and 141,740: a quarter and 39% fewer, one pair on a shared machine, not explained.
 - **Who goes takes longer to find** (jobs 9811, 9869; before the last mend, which adds at most a search per fight she runs short in): 52 s against 35 s in that game, 8 to 10 s against 2 s in a late one of Mother Brain (one-9801), for 56 things tell savers apart there where 6 did. The second is over the mark set before, twice as long. A thread of its own finds it, so with several threads nobody waits, but the prices in play are older. Leaving out what somebody came without helps nothing: 47 of the 56 stay.
+
+## Audit (Dec 31, 06:52)
+Read only, six hours and some twenty landings after the last one. Turns, savers and rooms from the logs, one command for both sides.
+
+1. **Nobody goes from next door:** in the natural game 0 of 1,053,418 goal turns toward the next room of the last area began in the room before it, where 791 saves stand at a closed red door; no new room from 12 to 15 billion frames. Being looked at.
+2. **Today's program was never played from switching on.** A pair to 1,000M frames beside Dec 30's (253 and 223 rooms) runs now; it can only show big harm.
+3. **Between two landings:** dreams count how sure an end is by room, the ways to it tell needs by door: a second door may stay unasked. Shown in a made-up world; to be mended.
+4. **"455 rooms" was misread for hours:** the show must say how far she is. Being built.
+5. **Reviews:** some 30 of 77 blocked something; they stay. Nearly all builders ran past 200K tokens.
+
+The hands missed two of their marks (travel 2.72 instead of 3; the form that plays keeps 0.66 to 0.80 of the trail's gain) and stay by what play shows: no harm in six pairs, the little game sooner in 8 of 8.
 
 ## Presses that hit before (Dec 31, branch learned-press)
 
