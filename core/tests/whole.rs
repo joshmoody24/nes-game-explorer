@@ -38,6 +38,7 @@ use explorer_core::world::World;
 const ROOM: usize = 770; // four across
 const X: usize = 771;
 const ENERGY: usize = 774;
+const AMMO: usize = 775;
 const BOOTS: usize = 777;
 const HEALTH: usize = 785; // of whoever is in the room
 const DEAD: usize = 778;
@@ -104,7 +105,6 @@ fn buttons(names: &str) -> u16 {
 
 #[test]
 fn the_hungry_game_is_won_by_who_fills_up_and_what_she_finds_on_the_way_is_too_little() {
-    const AMMO: usize = 775;
     let mut console = game_of("TINY_HUNGRY_ROM").console().unwrap();
     let states = written("../tiny/hungry_line.txt").into_iter().map(|(buttons, frames)| {
         console.hold(buttons, frames);
@@ -209,8 +209,8 @@ fn asked_there(rom: &str, [room, new]: [u8; 2], done: impl Fn(&[u8]) -> bool, se
 
 #[test]
 fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
-    let (kill, ammo) = (Thing { byte: DEAD, bits: 1, least: 1 }, Thing { byte: 775, bits: 255, least: 12 });
-    let dreams = asked_there("TINY_ROM", [5, 1], |memory| memory[DOOR_OPEN] != 0, &[(775, 0)], &[ammo, kill], Leaves::new(), 4);
+    let (kill, ammo) = (Thing { byte: DEAD, bits: 1, least: 1 }, Thing { byte: AMMO, bits: 255, least: 12 });
+    let dreams = asked_there("TINY_ROM", [5, 1], |memory| memory[DOOR_OPEN] != 0, &[(AMMO, 0)], &[ammo, kill], Leaves::new(), 4);
     let behind: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).collect();
     let walks = |end: &End| end.through.first() == Some(&[1, 1]) && [&end.through[..], &[end.room]].concat().windows(2).all(|two| (0..2).map(|k| (two[0][k] - two[1][k]).abs()).sum::<i64>() == 1);
     assert!(behind.iter().all(|end| walks(end)), "from room to room beside it: {behind:?}");
@@ -876,6 +876,7 @@ fn goals_go_on_over_every_write_of_the_file() {
     let (path, world) = new_run_with_an_end("goals-over-writes");
     // Dreams come first and took 2.07M frames once: of 3M nothing was left for tries
     let played = go_on(&path, &game(), &Limits { chunk: 1, ..limits(5_000_000, 4) }).unwrap();
+    assert_eq!([ROOM, ENERGY, AMMO, BOOTS, DEAD, DOOR_OPEN, HEALTH].map(|byte| played.tally.goes_with_picture(byte)), [true, false, false, false, false, false, false]);
     let (tries, for_goals) = (played.tries - world.tries, played.tries_for_goals - world.tries_for_goals);
     assert!(for_goals * 10 > tries, "{for_goals} of {tries}");
     let wished: Vec<Entry> = diary::read(&path).unwrap().map(|told| told.unwrap().1).filter(|entry| matches!(entry, Entry::Goals(_))).collect();
