@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Plays a game from switching on to the film of its ending, and nobody has to look after it: a systemd service plays the run in ~/explorer/games/<name>/, begins
+# again after any death, and is done when the film is there or the days are over. What is promised stands in game.txt there before the first frame.
+# Usage: [MEMORY=16G] [CPUS=0-7] [DAYS=1] tools/whole <rom> <name>      CPUS: without it, all; the job queue counts them as taken
+# The same command again goes on with the game: its days begin anew, and nothing else changes.
+set -euo pipefail
+[ $# = 2 ] && [[ $2 =~ ^[a-z0-9-]+$ ]] || { sed -n '2,5s/^# //p' "$0"; exit 1; }
+repo=$(cd "$(dirname "$0")/.." && pwd -P)
+folder=${EXPLORER_HOME:-$HOME/explorer}/games/$2
+service=explorer-whole-$2.service
+unit=$HOME/.config/systemd/user/$service
+write_gb=5 # each time it starts
+refuse() { echo "$1" >&2; exit 1; }
+
+begin() { # rom, name
+  [ ! -e "$folder/game.run" ] || refuse "another program may have played what lies in $folder"
+  local commit chance memory=${MEMORY:-16G}
+  commit=$(git -C "$repo" rev-parse HEAD)
+  [ -z "$(git -C "$repo" status --porcelain)" ] || echo "the program is $commit, without what was edited here"
+  git -C "$repo" merge-base --is-ancestor "$commit" github/main || echo "$commit isn't on main as far as is known here"
+  chance=$(git hash-object --stdin <<< "$commit $2" | cut -c1-8)
+  PYTHONPATH=$repo python3 -c 'import sys, write_budget as b; sys.exit(b.bytes_of(sys.argv[1]) > b.memory_limit() or float(sys.argv[2]) * b.GB > b.daily_bytes())' "$memory" $write_gb ||
+    refuse "this machine never has $memory for a game, or $write_gb GB of writes in a day"
+
+  mkdir -p "$folder"
+  nix build "git+file://$repo?rev=$commit" --out-link "$folder/program" # with its tests; nothing sweeps away what a link names
+  git -C "$repo" archive "$commit" tools/capped write_budget.py | tar -x -C "$folder"
+  cp "$1" "$folder/game.nes"
+  cat > "$folder/game.txt" <<END
+commit=$commit
+program=$(realpath "$folder/program")
+rom=$rom
+seed=$((16#$chance))  # of "<commit> <name>": nobody chose it
+memory=$memory
+END
+
+  cat > "$folder/play" <<END
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$folder"
+source game.txt
+rm -rf tmp && mkdir tmp # half a film, if it was killed there
+minutes=\$(((until - \$(date +%s)) / 60))
+if ((minutes > -600)); then # so long it tries to film a win
+  minutes=\$((minutes > 0 ? minutes : 0))
+  export EXPLORER_HOME=\$PWD TMPDIR=\$PWD/tmp LONG="a whole game" LONG_MINUTES=\$((minutes + 120)) WRITE_GB=$write_gb WAIT_FOR_MEMORY=1 # that wait comes on top
+  tools/capped "\$memory" "\$program/bin/explorer" play game.nes game.run --seed "\$seed" --threads "\$(nproc)" --minutes \$minutes
+fi
+source game.txt # its days may have begun anew meanwhile
+[ ! -e game.run.mp4 ] && ((until > \$(date +%s))) || systemctl --user disable --now $service
+END
+  chmod +x "$folder/play"
+
+  mkdir -p "$(dirname "$unit")"
+  cat > "$unit" <<END
+[Unit]
+Description=$2 played from switching on to its film
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=$folder/play
+Restart=always
+RestartSec=1min
+Nice=19
+${CPUS:+CPUAffinity=$CPUS}
+StandardOutput=append:$folder/log
+StandardError=inherit
+
+[Install]
+WantedBy=default.target
+END
+}
+
+rom=$(sha256sum "$1" | cut -d' ' -f1)
+until=$(date -d "+${DAYS:-1} days" +%s)
+[ -e "$unit" ] || begin "$@"
+grep -q "^rom=$rom" "$folder/game.txt" || refuse "$folder isn't this game"
+[ ! -e "$folder/game.run.mp4" ] || refuse "it is beaten: $folder/game.run.mp4"
+
+systemctl --user daemon-reload
+echo "until=$until  # $(date -d "@$until")" >> "$folder/game.txt"
+memory=$(source "$folder/game.txt" && echo "$memory")
+systemctl --user -q is-active "$service" || EXPLORER_HOME=$folder WRITE_GB=$write_gb "$folder/tools/capped" "$memory" true ||
+  echo "it can't play yet and begins by itself once there is room, while its days run: $folder/log"
+systemctl --user enable --now "$service"
+cat "$folder/game.txt"
+[ "$(loginctl show-user "$USER" -p Linger --value)" = yes ] || echo "it stops when the last login of $USER here ends, and goes on with the next one; its days run meanwhile"

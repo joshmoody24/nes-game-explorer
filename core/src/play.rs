@@ -1,6 +1,7 @@
-//! One try: random buttons from a save, and what that found.
+//! One try: random buttons from a save, or her hands on their way to random points, and what that found.
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use anyhow::Result;
 use rustc_hash::FxHashMap;
@@ -11,6 +12,7 @@ use crate::counts::{Held, Hoard, Memories};
 use crate::dreams::Pushed;
 use crate::fights;
 use crate::game::{buttons, IDLE_STEPS, LONG_TRY_FACTOR, LONG_TRY_SHARE, PRESSES, REPEAT_PROBABILITY, REPEAT_SPREAD};
+use crate::hands::{moved, Hands, Moved, Roaming};
 use crate::keep::Visit;
 use crate::lines::Id;
 use crate::listening::{beaten_at_end, listens, start_leads_on, Refills, WaitsEnd, PROBE_FRAMES};
@@ -56,6 +58,8 @@ pub struct Start {
     pub before: Option<Point>,
     pub length: u64,
     pub state: Vec<u8>,
+    /// None: random presses
+    pub hands: Option<Arc<Hands>>,
 }
 
 /// What the run has learned when a try begins.
@@ -91,6 +95,8 @@ impl<S> Find<S> {
 pub struct Segment {
     pub finds: Vec<(Place, Vec<Find>)>,
     pub presses: Vec<u8>,
+    /// By each of them
+    pub moves: Vec<Moved>,
     pub tried: Tried,
     /// Where it ended, if she still plays and anybody knows where that is
     pub end: Option<(Place, Find)>,
@@ -194,6 +200,9 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     let (mut idle_steps, mut probe_frames) = (0, 0);
     let mut judged: Option<(Place, Held)> = None; // the last visit held against the others
     let mut at = start.place; // the place last stood at
+    let mut roaming = start.hands.as_deref().map(Roaming::new);
+    let mut stands = Some(whereabouts.stands(camera.position, camera.scroll, &before));
+    let mut moves = Vec::with_capacity(steps);
     let mut state = Vec::new();
     for (step, press) in presses.iter_mut().enumerate() {
         if idle_steps >= IDLE_STEPS {
@@ -204,6 +213,9 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
             if leads_on {
                 camera.lose();
             }
+            stands = None; // what START leads to is no move of hers
+        } else if let Some((roaming, here)) = roaming.as_mut().zip(stands) {
+            *press = roaming.press(here, &moves, dice);
         }
         console.hold(buttons(*press), FRAMES_PER_STEP);
         console.save(&mut state)?;
@@ -219,6 +231,8 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
         }
         let place = whereabouts.place(camera.position, camera.scroll, &memory, &pushed);
         at = place;
+        let stood = std::mem::replace(&mut stands, camera.sure().then(|| whereabouts.stands(camera.position, camera.scroll, &memory)));
+        moves.push(moved(stood, stands));
         let length = start.length + step as u64 + 1;
         if let Some(room) = place.room().filter(|_| camera.sure()) {
             rooms.enter(room);
@@ -255,7 +269,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     let memories = still_plays.then(|| Memories { before, after: memory, room: at.room().filter(|_| camera.sure()) });
     let frames = steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames;
     let tried = Tried { start: Id::default(), held: Held::new(), for_a_goal: false, before: start.before, frames, came, most, began, landed, memories };
-    Ok(Segment { finds: finds.of, presses, tried, end })
+    Ok(Segment { finds: finds.of, presses, moves, tried, end })
 }
 
 #[cfg(test)]

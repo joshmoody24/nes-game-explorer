@@ -8,6 +8,7 @@ running scopes are the record.
 
 Space is rationed too. Everything we leave on a machine lives in HOME, and no job starts while that is over its cap:
     runs/          facts of the few runs we still use
+    games/         whole games, from switching on to the film (tools/whole)
     starts/        saves cut from them that races start from
     work/<topic>/  scripts and small results
     worktrees/     made by tools/worktree
@@ -152,6 +153,8 @@ def sweep(today=None):
 
 def sweep_once_a_day():
     swept = FOLDER / "swept"
+    if not (HOME / "scratch").exists():  # one game's folder (tools/whole): the machine's sweep is still to come
+        return
     if not swept.exists() or swept.read_text() != str(date.today()):
         FOLDER.mkdir(parents=True, exist_ok=True)
         swept.write_text(str(date.today()))

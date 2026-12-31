@@ -16,7 +16,7 @@ use explorer_core::clip::{self, Way};
 use explorer_core::{player, pool, tell, translate, verdict};
 use serde_json::json;
 
-const SAVES: usize = 1_000_000;
+const SAVES: usize = 3_000_000; // some 8 GB with 12 threads
 const CHUNK: u64 = 800_000_000; // frames, some 20 minutes on 16 threads; each writing of a late run's file is tens of MB
 
 /// Explores a game it was told nothing about, from power-on to its ending.
@@ -41,7 +41,7 @@ enum Does {
         threads: usize,
         #[arg(long, default_value_t = 0)]
         seed: i64,
-        /// Live saves at most [default for a new run: 1000000]. A run that goes on can be given more, for good
+        /// Live saves at most [default for a new run: 3000000]. A run that goes on can be given more, for good
         #[arg(long)]
         saves: Option<usize>,
         /// Writes the file every so many frames, and at the end: a kill loses no more

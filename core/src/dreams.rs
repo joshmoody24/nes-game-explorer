@@ -28,6 +28,7 @@ const STEPS: u32 = 200; // that a number moved on has to do something
 pub(crate) const LOOK: u32 = 75; // steps between looks at whether a change stays, some 5 s
 const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothing: when it is found, and at each number of its way that it is asked again at
 const COIN: f64 = 0.5; // luck wins as often as it loses
+pub const NO_LUCK: usize = 3; // dreams: what fewer have in common may be luck
 pub(crate) const A_TRY: u64 = (lend::STEPS * FRAMES_PER_STEP) as u64; // frames
 /// The frames of an asking in which nothing lasting comes: half of them ask about numbers
 const AN_ASKING: u64 = 2 * TRIES as u64 * A_TRY;
@@ -727,6 +728,15 @@ mod tests {
         let told = |all: Vec<Pushed>| all.into_iter().map(|one| (one.room, one.number, one.leaves)).collect::<Vec<_>>();
         assert_eq!(told(pushed(&dreams)), [(HERE, NUMBER, vec![KRAID])]);
         assert_eq!([BESIDE, HERE].map(|room| told(ever_won(&dreams, room))), [vec![], vec![(HERE, NUMBER, Vec::new()), (HERE, OTHER, Vec::new())]]);
+    }
+
+    #[test]
+    fn who_won_surely_once_stays_known_and_failures_before_count_too() {
+        let told_at = |at| Found { at, ..dream(HERE, NUMBER, KRAID).found[0].clone() };
+        let answers = |at, all: &[(u32, u32)]| all.iter().map(|&(held, failed)| Dream { room: HERE, found: vec![told_at(at)], again: vec![Again { number: NUMBER, held, failed }], ..Dream::default() }).collect::<Vec<_>>();
+        let are = |at, all: &[(u32, u32)]| once_sure(&answers(at, all), |_| true).len();
+        assert_eq!([are(Some(1), &[(2, 0), (0, 9_999)]), are(Some(1), &[(0, 9_999), (2, 0)]), are(None, &[(2, 0)])], [1, 0, 0]);
+        assert!(once_sure(&answers(Some(1), &[(2, 0)]), |_| false).is_empty());
     }
 
     #[test]

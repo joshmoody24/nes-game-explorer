@@ -96,6 +96,11 @@ impl Hoard {
         self.0.iter().position(|its| its == entry).map_or(0, |k| held[k])
     }
 
+    /// Of a byte, as far as its entries tell: those that read it from its other end tell only how far on a number is.
+    pub fn of_byte(&self, held: &[u8], byte: usize) -> u8 {
+        self.0.iter().zip(held).filter(|(entry, _)| entry.byte == byte && entry.kind != Kind::Down).fold(0, |value, (_, held)| value | held)
+    }
+
     pub fn items(&self) -> impl Iterator<Item = Entry> + '_ {
         self.of(Kind::Item).map(|k| self.0[k])
     }

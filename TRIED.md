@@ -39,7 +39,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **no, taken out** · Price with every item she still lacks (the "forgetting" mend). Strong savers broke 3 barriers with it, 8 without (late, 4 pairs; Dec 29, "The mend for forgetting goes out again"). *CONTRADICTS "Who lacks several items is priced with all of them", which had landed it the same day; part of it is back in the unlanded Dec 31 work, to be raced alone.*
 - **unclear, promising** · Keep the last reached goal open for who comes fuller. Silence 100% to 1%; strong one behind barrier 4 in 4 of 4 against 1 of 4 (late; Dec 30, "The last end kept open for who comes fuller"). *A first form missed its mark (63,214 goal turns, nobody new through: "Branches cleared out"); review of Dec 31 found "newest room" is a wrong stand-in for "last goal".*
 - **yes** · That goal stays until another is reached: a new room elsewhere no longer ends it, nor makes savers in mid-fight one place again. A stored late game had no goal left while 35,210 savers stood in the last boss's room (paper; Dec 31, "A new room elsewhere ended everybody's fight").
-- **landed, not raced** · Who used a thing up where a goal's dreams took it (a mark that goes as another comes) goes on without it. Before, 0 of 29 turns of those furthest on went toward goals (Dec 31, "Who gave a thing on the way isn't sent back for it").
+- **landed, not raced** · Who used a thing up where a goal's dreams took it (a mark that goes as another comes) goes on without it. She is priced as if she still held it. Before, 0 of 29 turns of those furthest on went toward goals (Dec 31, "Who gave a thing on the way isn't sent back for it").
 - **no** · Take a goal back at once when somebody reached it. No difference: barrier 2 in 6 of 16 against 7 of 16 (late; Dec 30, "Who is the first to have something goes toward goals at once").
 - **no** · Goals that only one dream saw, while none is sure. 0 of 5 games; the same three false goals each time (late; Dec 30, "Why goals fall silent at the last boss").
 - **no** · Make a dreamt win nobody made in play a goal. Missed in three ways of counting; 53 old wins look unmade (paper; Dec 30, "Why goals fall silent at the last boss").
@@ -100,6 +100,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **never fairly tested** · Give a share of the free turns to the strongest savers. By "most things, then fullest" the strongest are the spent ones (3 energy) (paper; Dec 30, "Why goals fall silent at the last boss").
 - **never fairly tested** · Only the nearest of a team goes. 7 of 8 games against 6 of 8 (late; Dec 31, "Branches cleared out"). *Overtaken by the next row.*
 - **yes, not landed yet** · A few golden savers: the foremost of the fullest, then of half, a quarter ... (`few-golden`). Living savers with both bosses dead: 2,579 and 71,599 against 0 and 0 (late, 2 dice of one game; Dec 31, "Audit (Dec 31, 00:50)"). *Walls it was made on; price mend not raced apart.*
+- **no** · Free turns to rooms by when they last brought a place, not by newness. Rooms 60, 72, 60 against 77, 83, 77 (whole, 100M; Dec 31, "Free turns to rooms by when they last brought a place"). *Newness without the dry rooms: never tried.*
 
 ## How to press
 - **no** · Leave a button out of play. Without SELECT no missile could ever be fired (whole; Nov 24, "Bug: SELECT was left out of the button set").
@@ -127,6 +128,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **unclear** · Hold every button for each length (1, 2, 4 ... steps) equally often. 2.6 times the refills, yet barrier 3 in 0 of 4 against 2 of 4 (late; Dec 30, "How long to hold a button"). *Later called too high a bar; the little game took 1.09.*
 - **unclear** · A quarter of the tries presses anew every step. 3 times the refills, barrier 2 in 0 of 3 games; little game 1.20 (late, toy; Dec 30, "How long to hold a button").
 - **never fairly tested** · Never repeat a press this save already held to the end. 4.2 to 4.4% of tries are exact repeats (paper; Dec 31, "Branches cleared out").
+- **yes, in play for half the free tries** · Hands: look up which presses brought her nearest to a wished point when she moved as now, learned from random presses anywhere. New rooms: 70 in 100 arrive against 13; random points as intent: 1.4 times the squares a second (late, toy; Dec 31, "Hands that follow an intent"). *Shown for single tries; a whole game's gain is open.*
 
 ## How long a try lasts
 - **no** · End a try after 20 steps without news. 5 rooms against 16 (whole, short; Nov 24, "speed levers, round 1").
@@ -194,6 +196,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **yes** · A byte that says where she is is no supply. Room number listed in 0 of 10 games against 7 of 9 (toy (hungry); Dec 30, "Where she is, not what she has").
 - **unclear** · Remember which bytes made a refill possible, as steps. True steps: refilled in 10 of 10, its own names 3 of 10 (toy (hungry); Dec 30, "The steps toward a refill help").
 - **no** · Ask with one left, not none. 9 askings proved junk against 2 (paper; Dec 31, "Branches cleared out").
+- **yes** · A button spends what it takes from, not what it sets anew: lent one more, one more is left. Three false supplies out of two big files, energy and missiles kept; 24 little games find as much as before (paper, whole; Dec 31, "A shot in flight is no supply").
 
 ## Where she is
 - **no** · A learnt encoding of memory as places. 64% pure, later 92 to 95%, but an untrained one 90 to 94% as well (paper; Nov 25-27, "Learned step-distance model").

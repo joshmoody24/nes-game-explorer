@@ -20,6 +20,7 @@ use crate::dice::Dice;
 use crate::dreams::{self, Asked, Origin};
 use crate::drift;
 use crate::goals::{self, Aim};
+use crate::hands::{Hands, Lesson};
 use crate::keep::shared;
 use crate::file::{self, Began, Stored};
 use crate::game::{enter, SETTLE_STEPS};
@@ -36,6 +37,7 @@ use crate::translate::Growth;
 use crate::world::World;
 
 const CLOCK_FRAMES: u32 = 1_000; // left alone longer, some games kill her: her lives would be a clock's
+const BY_HANDS: f64 = 0.5; // of the free tries: whether these or random presses find more, nobody knows, and the run tells (Run::free). They count in the prices of ways (roads.rs) though who goes for a goal presses at random
 const DREAMS: u64 = 2; // so many frames played pay for one dreamt
 
 /// How far to go on this time.
@@ -141,6 +143,11 @@ struct Run {
     world: World,
     diary: Diary,
     choice: Mutex<Choice>,
+    /// Not in its file: they are learned again (begin_anew)
+    hands: Option<Arc<Hands>>,
+    lesson: Lesson,
+    /// Free tries since it went on, by random presses and by hands, and the saves they made: of the time when she had hands, for early on nearly every place is new
+    free: [[u64; 2]; 2],
     /// Of its file, in bytes
     size: u64,
     began: Moment,
@@ -181,14 +188,16 @@ impl Run {
         let pushed: Vec<String> = pushed.iter().map(|one| format!("{},{}: {}", one.room[0], one.room[1], one.number)).collect();
         let choice = self.choice.lock().expect("a thread died");
         let goals = goals::told(&self.world, &choice.lost);
+        let [[random_tries, random_saves], [tries_by_hands, saves_by_hands]] = self.free;
         format!(
-            "{:.0} s, {:.2}M frames ({}), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live saves (room for {}), {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, won {:?}, goals {goals:?}, {} of {} turns toward them since it went on, by {}, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
+            "{:.0} s, {:.2}M frames ({}), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live saves (room for {}, {} gone for want of it), {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, won {:?}, goals {goals:?}, {} of {} turns toward them since it went on, by {}, {random_tries} free tries at random made {random_saves} saves and {tries_by_hands} by hands {saves_by_hands}, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
             self.began.clock.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             Moment::now(*frames).speed_since(&self.began, self.threads),
             *dreamt as f64 / 1e6,
             archive.len(),
             archive.budget,
+            archive.crowded_out,
             archive.places(),
             archive.played.len(),
             pushed.len(),
@@ -233,9 +242,10 @@ impl Round {
         let (id, aim) = choice.pick(&run.world, &mut player.dice);
         let save = if fills_up(&aim) { choice.walk.stands().expect("it starts there") } else { run.world.save(id)? }.clone();
         drop(choice);
+        let hands = run.hands.clone().filter(|_| aim.is_none() && player.dice.chance(BY_HANDS));
         drop(run);
         let state = player.packer.unpack(&save.state)?;
-        let start = Start { place: save.place, position: save.position, before: save.before, length: save.visit.length, state };
+        let start = Start { place: save.place, position: save.position, before: save.before, length: save.visit.length, state, hands };
         Ok(Some((Chosen { id, save, aim }, start)))
     }
 
@@ -259,7 +269,8 @@ impl Round {
 
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, presses, tried, end } = segment;
+        let Segment { finds, presses, moves, tried, end } = segment;
+        let by_hands = start.hands.is_some();
         let (end, asked) = end.filter(|_| fills_up(&aim)).map(|end| self.settles(player, id, end)).transpose()?.unwrap_or_default();
         let (frames, came) = (tried.frames + asked, tried.came.clone());
         let mut wanted: Vec<(Place, Find<Vec<u8>>)> = {
@@ -293,11 +304,20 @@ impl Round {
             saves.push(Made { id, place: end.place, steps: presses.len() });
             choice.walk.moves(world, &from, id, end);
         }
+        if aim.is_none() && run.hands.is_some() {
+            let [tries, made] = &mut run.free[usize::from(by_hands)];
+            (*tries, *made) = (*tries + 1, *made + saves.len() as u64);
+        }
+        let lesson = if by_hands { None } else { run.lesson.add(&presses, &moves) };
         let steps = saves.iter().map(|save| save.steps).max().unwrap_or(0);
-        run.diary.note(Entry::Tried { start: id, aim, frames, came, presses: presses[..steps].to_vec(), saves })?;
+        run.diary.note(Entry::Tried { start: id, aim, by_hands, frames, came, presses: presses[..steps].to_vec(), saves })?;
         if run.said.elapsed() > Duration::from_secs(60) {
             run.said = Instant::now();
             tell(stdout(), &run.line());
+        }
+        drop(run);
+        if let Some(hands) = lesson.and_then(Hands::of) {
+            self.run.write().expect("a thread died").hands = Some(Arc::new(hands));
         }
         Ok(())
     }
@@ -328,8 +348,8 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
         let some: Vec<u64> = gone.iter().take(10).map(|id| id.0).collect();
         tell(stdout(), &format!("among them {some:?}; the file with them: {}", file.set_aside(at_first)?.display()));
     }
-    let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), size: file.size, began: Moment::now(at_first), threads: limits.threads, said: Instant::now() }));
-    let mut dice = begin_anew(&pool, limits.seed, at_first)?;
+    let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), hands: None, lesson: Lesson::default(), free: Default::default(), size: file.size, began: Moment::now(at_first), threads: limits.threads, said: Instant::now() }));
+    let mut dice = begin_anew(&pool, &run, limits.seed, at_first)?;
     let mut written = at_first;
     let mut translated = game.pieces.as_ref().map(|file| Growth::of(&game.core, &game.rom, file)).transpose()?;
     loop {
@@ -354,7 +374,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
             match write(&mut file, &run) {
                 Ok(()) => {
                     written = frames;
-                    dice = begin_anew(&pool, limits.seed, frames)?;
+                    dice = begin_anew(&pool, &run, limits.seed, frames)?;
                 }
                 Err(error) => tell(stdout(), &format!("the run goes on, and its file is tried again after the next round: {error:#}")),
             }
@@ -378,9 +398,11 @@ fn translate_on(pool: &Pool, game: &Game, translated: &mut Growth) -> Result<()>
     Ok(())
 }
 
-/// New dice for all, by the seed and how far the run is.
-fn begin_anew(pool: &Pool, seed: i64, frames: u64) -> Result<Dice> {
+/// As a program begins that has just read the file: new dice for all, by the seed and how far the run is, and hands that have learned nothing.
+fn begin_anew(pool: &Pool, run: &RwLock<Run>, seed: i64, frames: u64) -> Result<Dice> {
     pool.begin_anew([seed, frames as i64])?;
+    let mut run = run.write().expect("a thread died");
+    (run.hands, run.lesson) = (None, Lesson::default());
     Ok(Dice::new(&[seed, -1, frames as i64]))
 }
 
@@ -389,7 +411,7 @@ fn write(file: &mut file::Held, run: &RwLock<Run>) -> Result<()> {
     let mut run = run.write().expect("a thread died");
     let frames = run.world.frames;
     if let Err(error) = run.diary.end_block(frames) {
-        tell(stdout(), &format!("the diary can't be written, the run goes on and tries again with its next file: {error:#}"));
+        tell(stdout(), &format!("the diary can't be written; what it lacks goes with the run's next file, and is lost if this was the last: {error:#}"));
     }
     run.world.forget_the_dead();
     file.write(&run.world)?;
