@@ -16302,7 +16302,7 @@ Same start, same dice, both arms from late files of the big game:
 
 ## Every fight on the way is told, and fetching is offered beside it (Dec 31, branch every-fight)
 
-The first step to one kind of goal; 49 lines of the program in, 44 out, tests not counted. Three faults of the review of Dec 31, each shown by a test:
+The first step to one kind of goal; 61 lines of the program in, 49 out, tests not counted. Three faults of the review of Dec 31, each shown by a test:
 
 1. **Only fights next door to a goal were listed.** Kraid's health is a number whose falling to 0 leaves his mark, but once his mark was needed far away nobody looked at it any more: who had hit him most was priced like who had just come in. Now a number is told if some goal's way asks for what winning that fight leaves, wherever it is fought.
 2. **Who ran short was given only the way to more,** not the fight beside it. One missile too few made a fight many times dearer. Now fetching is a way of its own beside fighting on, and she takes the cheapest by the steps she herself has left: with two hits to go she stays.
@@ -16311,7 +16311,8 @@ The first step to one kind of goal; 49 lines of the program in, 44 out, tests no
 - What fights anywhere use up now also tells which basket she goes in (how often the most that anybody holds is to be halved until she holds as much).
 - Half of a goal's turns still fill up first, but only where a fight next door to that goal uses something up; without this, 1 would have turned it on nearly everywhere.
 - **Early look, not finished,** and by a first form that weighed fetching against a whole fight, not against the steps left: the start with both bosses still to beat, dice 21, played on for some 150M frames: the first saver who beat both after 99M, without the change after 159M. Of the goal's turns begun in Kraid's room 1,801 of 18,856 brought his health down, without it 1,755 of 17,624. One game: no harm seen, no gain shown. One number was listed, his health, and no junk.
-- **Weak:** seen in one game, at the wall it was thought out on.
+- **What noting every supply costs:** two late files (6,501M and 7,014M frames) each had one of five supplies that no dream had taken. Played on for some 100M frames beside main on the same dice, the roads had 3 to 5% more different holdings (19,076 and 18,633 against 18,236 and 18,075), and frames a processor second were the same (cloud, 8 threads). It also counts now for who is fuller than those who came to the newest room.
+- **Weak:** play was looked at in one game, at the wall it was thought out on. A byte that wrongly counts as a supply is noted, too: that fifth one is likely an enemy's health.
 
 ## Who holds more is sometimes priced dearer: the two smallest cases (known since Dec 29 and 30, still open)
 
