@@ -16772,6 +16772,17 @@ Status: first look, three pairs of fresh games. Nothing in the program changed.
 - **Do the waves pay?** Of 2,405 such askings 95 came to a new room, of 3,172 because twice as much was played 201. That one game had 77 and 157 of these; in the other three it was 1.2% and 2.0%. Not looked at: which thing set off each wave, and whether it was junk.
 - Counted by a copy of dreams.rs that prints, which draws no dice: ~/metroid-work/dreams-doubled/s (probe.py, table.py, again.py; jobs 10285 to 10288 to 250M frames, 10308 to 10311 on to 500M).
 
+## Audit (Dec 31, 12:51)
+Read only, six hours and thirteen landings that touch the program after the last one.
+
+1. **The running fresh pair's mark couldn't fail:** one game had passed its bar at 250M already. A second mark was written before 500M was read: both games together under 333 rooms at 1,000M (0.7 of Dec 30's 476), or bombs in neither, is harm too.
+2. **Not ready for the game that counts:** no program of today has played past 1,000M from switching on. The natural game had eight programs and 76 dreams filled in by a tool. First risk: both bosses in one saver.
+3. **What the whole way takes may be reckoned too low:** some 100 missiles for the last hall; the two throwaway walks that won used 147 and 152. Whoever would be sent is walked first, before that change lands.
+4. **Mends found one by one on one path:** six of today's landings weren't raced. The twin (dice 22, 7.16 billion frames) goes on now by today's main, untouched. If it needs new mends, they fit one path. It shares its first 6 billion frames with the natural game, so only a fresh game proves it.
+5. **A limit passed:** supplies-as-needs ran out of memory on late games; "mended or reverted by 11:20" became 12:01, and three more changes landed on it meanwhile.
+
+Acted on: 1, 3, 4; the natural game is paused at 24 billion frames, for it played against a wall known since 11:48. Next: `FILL_UP` and `walk.rs` go out right after the whole way's use is in.
+
 ## A number that tells her row is no fight (Dec 31, branch place-not-fight)
 
 Byte 79 is one up in each room further down. Dreams see something follow when it goes on, so it was moved on like a boss's health: 118,026 steps at [19,-7] of the natural game alone, and nobody could win it.
