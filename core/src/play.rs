@@ -123,7 +123,7 @@ pub struct Tried {
     pub most: Held,
     /// What play read of that as it began, for held is only as much of it as lasts
     pub began: Held,
-    /// Of each number of the room where it began, by its place in the hoard: what it held when that was last further on than ever before
+    /// Of each number of the room where it began, by its place in the hoard: what it held when that was last further on than ever before, and stayed so
     pub landed: BTreeMap<usize, Held>,
     /// None: the game waited at its end and hears no button, so nobody played there
     pub memories: Option<Memories>,
@@ -243,7 +243,8 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
                 came.push(room);
             }
         }
-        // As she leaves, the game holds the next room's monster already while the view still tells of this one: who moved a number on is still there once the view stands.
+        // As she leaves, the game holds the next room's monster already while the view still tells of this one; and some numbers fall right back.
+        // So a number was moved on if it's still that far at a later step, when the view stands and she's in that room.
         if camera.sure() && place.room() != start.place.room() {
             perhaps.clear();
         } else if camera.sure() && camera.position == view {

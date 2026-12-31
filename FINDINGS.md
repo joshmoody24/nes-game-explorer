@@ -16540,3 +16540,21 @@ At 15 billion frames of the natural game three dreams had come to the last goal,
 
 - **A file from before doesn't say which rooms its dreams went through.** They lead from where they began, and a room isn't dreamt in again until something new can be lent or the run has doubled. With the second mend alone nobody goes from next door there either: the cheapest are those who fill up first, far off. So this one game got help by hand: a tool outside the program put in the room between for the 76 of its dreams that ended two rooms off in a straight line. That is likely, not known. A game begun with this program needs none of it.
 - **Weak:** it says who is sent, not that they get through: that is for play to show.
+
+## Who walks out has hit nobody (Dec 31, branch walked-out)
+
+What a try did to a number of its room (a boss's health, a door's hits) was read as soon as that byte was further on than before. As she leaves, the game loads the next room's monster while the view still scrolls and our count of where she is still says the old room. If that monster has less health, walking out looked like a wound. Found in the little game, where 400 tries from before the last boss seemed to wound him 123 times and nearly all had walked out through the floor. What such a "wound" cost went into the prices of fights and of the ways that need them. It is as old as those counts.
+
+- **Now** a number counts as moved on only if it's still that far at a later step, while the view stands and she's in that room.
+- **How often it struck in Metroid** (job 10086; two stored games, up to 300 savers of each room with such numbers, four random tries each, the same tries read by both programs):
+
+| | counted before | went on into another room | not | stay |
+|---|---|---|---|---|
+| natural game, 15 billion frames, 37 numbers | 5,863 | 355 | 125 | 5,383 |
+| one-9804, before Mother Brain | 1,142 | 93 | 322 | 727 |
+
+- **Those that didn't go on, looked at step by step** (jobs 10090, 10091; up to six of each number, 47 tries): 23 were leaving when the try ended or lost count of where she was, 21 had a number that jumped up and fell back, two were true hits on the try's last step, one a door's last hit that opened it at once. So true hits get lost, but few: these three beside 5,383 that stay. In one-9804 byte 1145 alone makes 304 of the 322, falling back each time looked at; Mother Brain's own health (byte 153) loses none of 19.
+- **Unevenly spread:** half of the hits at [19,-7] (205 of 418) and a third at [6,14] (117 of 331), nothing or a few in a hundred at most red doors.
+- **Byte 79 isn't a fight at all:** in five rooms it goes up by one just as she passes a door. It tells where she is. The rule here takes away half of its hits, the rest are walks inside the room. Its costs in the file of the natural game, 118,026 steps at [19,-7], are of no use. Open.
+- **What is already in a file stays,** and nothing makes it fade: those sums only grow, so it's thinned out by later play. At most doors it's too little to count anew.
+- **Weak:** a game that draws the next room for longer than a step with the view standing would still fool it, and where the view never stands no hit counts. Places aren't mended: she can still be kept in the old room under the next monster's number.
