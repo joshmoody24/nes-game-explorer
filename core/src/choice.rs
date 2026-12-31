@@ -246,7 +246,6 @@ pub fn rarely_tried(tries: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
     use crate::place::Point;
 
     use crate::counts::{Entry, Hoard, Kind};
@@ -355,7 +354,7 @@ mod tests {
         let world = world(true);
         let first = Step { rest: 50, last: LastStep { upto: 10, ..LastStep::to(0, Some(To::Won(2, 255))) }, to: Some(To::Won(2, 255)), ..Step::from(1) };
         let leads = |to_go_on: u64| {
-            let ways = [(0, to_go_on.into()), (0, first.clone())].map(|way| Arc::new(Far::from_iter([way]))).into();
+            let ways = [(0, to_go_on.into()), (0, first.clone())].map(|way| Far::from_iter([way])).into();
             let mut toward = Toward::by(ways);
             [(3, 4), (4, 4), (5, 5), (6, 6), (7, 5), (8, 7), (9, 7)].map(|(id, supply)| {
                 let save = Save { place: Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None }, ..next_door(&world, id, [0, 0, supply]) };

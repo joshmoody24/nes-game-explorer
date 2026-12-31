@@ -594,7 +594,7 @@ impl Search {
     }
 
     /// Whatever she does first: she goes on to the end, wins an item or fetches more of an amount.
-    pub fn ways(&self, holding: &Holding, lacks: &BTreeSet<Goal>) -> Vec<Arc<Far>> {
+    pub fn ways(&self, holding: &Holding, lacks: &BTreeSet<Goal>) -> Vec<Far> {
         let ways = &mut *self.ways.lock().expect("a thread died");
         let [on, first] = self.on_or_first(ways, holding, lacks);
         self.ways_to_make(ways, &(&on | &first), holding)
@@ -609,9 +609,9 @@ impl Search {
     }
 
     /// From each room the cheapest way to make one of these; and each fight by itself where it is fought, for who has begun it: dear from its beginning, it may be cheap for her.
-    fn ways_to_make(&self, ways: &mut Ways, last: &LastSteps, holding: &Holding) -> Vec<Arc<Far>> {
+    fn ways_to_make(&self, ways: &mut Ways, last: &LastSteps, holding: &Holding) -> Vec<Far> {
         let fights = last.iter().filter(|step| self.asks.fight_by(step).is_some());
-        let begun: Vec<_> = fights.map(|step| Arc::new(Far::from_iter([(step.room, ways.there(step, holding))]))).collect();
+        let begun: Vec<_> = fights.map(|step| Far::from_iter([(step.room, ways.there(step, holding))])).collect();
         std::iter::once(ways.find(last, holding)).chain(begun).collect()
     }
 
@@ -658,7 +658,7 @@ impl Search {
             let then = &key.1;
             let more: LastSteps = beside.iter().flat_map(|next| self.fetching(known, next, &(beside - &[*next].into()), lacks, then, had)).collect();
             let on = self.straight_or_fighting(known, lacks, then, had);
-            let on = known.ways.find(&(&on | &more), then);
+            let on = Arc::new(known.ways.find(&(&on | &more), then));
             known.fetching.insert(key, on.clone());
             on
         })
@@ -669,7 +669,7 @@ impl Search {
         let key = (lacks.clone(), holding);
         if let Some(on) = known.onward.get(&key) { return on.clone() }
         let on = self.straight_or_fighting(known, lacks, &key.1, &key.1);
-        let on = known.ways.find(&on, &key.1);
+        let on = Arc::new(known.ways.find(&on, &key.1));
         known.onward.insert(key, on.clone());
         on
     }

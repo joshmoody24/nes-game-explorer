@@ -116,7 +116,7 @@ impl Team {
 }
 
 /// From every room the cheapest for who begins it; and for who is in the midst of a fight, that fight
-pub type Ways = Vec<Arc<Far>>;
+pub type Ways = Vec<Far>;
 
 /// How many tries it is from there to the end, by which of their ways, and the room
 type Stand = (u64, usize, Point);
@@ -350,7 +350,7 @@ mod tests {
     fn toward<'a>(savers: impl IntoIterator<Item = (&'a (u64, Save), u8, i64, u64)>) -> Toward {
         let mut toward = Toward::default();
         savers.into_iter().for_each(|((id, save), team, room, tries)| {
-            let team = toward.teams.entry(means(team)).or_insert_with(|| Team::by(vec![Arc::default()]));
+            let team = toward.teams.entry(means(team)).or_insert_with(|| Team::by(vec![Far::default()]));
             team.rooms.entry((tries, 0, [room, 0])).or_default().entry(save.place).or_default().push(Id(*id));
         });
         toward
