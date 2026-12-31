@@ -744,7 +744,7 @@ mod tests {
         assert!([[0, 0], [0, -1]].iter().all(|&room| !from(room).moved_on(&console, &TINY, &states[9]).here));
     }
 
-    /// A red door of Metroid was hit in one try of 400, and mostly after what moves in every try had used up the frames for asking.
+    /// A red door of Metroid was hit in one try of 500, and mostly after what moves in every try had used up the frames for asking.
     #[test]
     fn whoever_was_asked_least_comes_first_then_a_name_then_what_moved_in_the_fewest_of_all_the_tries() {
         let [often, sometimes, once] = [1200, 1201, 1202].map(|byte| Move { byte, rises: true }); // tiny leaves them alone
@@ -763,6 +763,17 @@ mod tests {
             let is_asked = moves.asked.keys().copied().filter(|&way| Some(way) != asked);
             assert_eq!(is_asked.collect::<Vec<_>>(), [first]);
         }
+    }
+
+    #[test]
+    fn questions_wait_till_all_tries_are_over_so_a_number_that_moves_in_each_is_asked_about_once() {
+        let (mut console, states, _) = up_from_the_first_room();
+        let [left, right] = [false, true].map(|rises| Move { byte: 771, rises });
+        let origins = vec![Origin { state: states[0].clone(), position: [0, 100], way_in: Vec::new() }];
+        let nothing_can_be_won = vec![0; console.whole_memory(&states[0]).len()];
+        let learned = Learned { never_changed: &nothing_can_be_won, lasting: &[], things: &[], rooms: &FxHashSet::default() };
+        let dream = ask(&mut console, &TINY, learned, &Asked { room: [0, 0], origins, names: Leaves::from([(left, Vec::new()), (right, Vec::new())]), at: 0, seed: 0 });
+        assert_eq!(dream.again, [left, right].map(|number| Again { number, held: 0, failed: 1 }));
     }
 
     /// Kraid dead in one line and Ridley in another switched both off for everybody.
