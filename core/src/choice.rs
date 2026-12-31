@@ -164,7 +164,7 @@ impl Choice {
         while is_for_a_goal && !toward.is_empty() {
             let turn = dice.below(toward.len() as u64) as usize;
             let end = toward[turn].end;
-            let fills_up = toward[turn].fills_up() && dice.chance(FILL_UP);
+            let fills_up = toward[turn].fills_up(world) && dice.chance(FILL_UP);
             if let Some(id) = fills_up.then(|| self.walk.starts(world, &supplies)).flatten() {
                 self.turns[1] += 1;
                 return (id, Some(Aim { end, fills_up: true, ..Aim::default() }));

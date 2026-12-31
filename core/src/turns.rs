@@ -22,7 +22,7 @@ use crate::world::World;
 /// Who goes toward each end, and how.
 pub fn who_goes(world: &World) -> Vec<Toward> {
     searches(world).into_iter().map(|(end, search)| {
-        let fuller = world.rooms.get(&end).map(|&room| Fuller::than_who_came_to(room, world, &search.asks.most));
+        let fuller = world.rooms.get(&end).filter(|room| !search.is_last(**room)).map(|&room| Fuller::than_who_came_to(room, world, &search.asks.most));
         let mut toward = Toward { end, search: search.into(), fuller, ..Toward::default() };
         toward.send(world, world.archive.saves());
         toward
@@ -84,7 +84,7 @@ impl Fuller {
 pub struct Toward {
     pub end: Point,
     pub search: Arc<Search>,
-    /// Of an end that somebody stood in, who still goes there
+    /// Of a room that somebody stood in already, who still goes there. For a number of that room goes whoever the prices send
     fuller: Option<Fuller>,
     /// How many more know no way
     pub lost: usize,
@@ -192,7 +192,7 @@ impl Toward {
         let asks = &self.search.asks;
         let mut by_held = FxHashMap::<_, Vec<_>>::default(); // saves are many, what they hold is mostly the same
         for (id, save) in savers {
-            if let Some(room) = world.room_of(&save.place).filter(|room| self.search.is_last(*room) || self.fuller.as_ref().is_none_or(|fuller| fuller.room != *room)) {
+            if let Some(room) = world.room_of(&save.place).filter(|room| self.fuller.as_ref().is_none_or(|fuller| fuller.room != *room)) {
                 let fights_there = asks.fights.iter().any(|way| way.is_fought_where(save));
                 by_held.entry((&save.visit.held, &save.gave, fights_there.then_some(room))).or_default().push((id, save));
             }
@@ -201,7 +201,7 @@ impl Toward {
         for ((held, ..), alike) in by_held {
             let hoard = &world.archive.hoard;
             let one = alike[0].1;
-            if self.fuller.as_ref().is_some_and(|fuller| world.room_of(&one.place) != Some(fuller.room) && !fuller.is(hoard, held)) {
+            if self.fuller.as_ref().is_some_and(|fuller| !fuller.is(hoard, held)) {
                 continue;
             }
             all.entry(Means::of(asks, hoard, one)).or_default().extend(alike);
@@ -209,9 +209,9 @@ impl Toward {
         all
     }
 
-    /// Not for an end that somebody stood in: who goes there is the fuller already.
-    pub fn fills_up(&self) -> bool {
-        self.fuller.is_none() && self.search.asks.use_up().next().is_some()
+    /// Not for an end that somebody stood in: who goes there is the fuller already, and who goes for a number of it fetches by the prices.
+    pub fn fills_up(&self, world: &World) -> bool {
+        !world.rooms.contains_key(&self.end) && self.search.asks.use_up().next().is_some()
     }
 
     /// Each by the halvings that it allows. One that lets nobody nearer in is none.
