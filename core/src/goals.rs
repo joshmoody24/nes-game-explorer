@@ -2,6 +2,7 @@
 //! moves a number on in the last end that anybody reached, for who stands there too. The ways lead there, or for who lacks something it takes, to where that was won first.
 #![forbid(unsafe_code)]
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::btree_map::Entry::Vacant;
 use std::collections::{BTreeMap, BTreeSet};
@@ -205,12 +206,23 @@ impl Asks {
         needs.map(|needs| &needs - &[*amount].into()).chain([BTreeSet::new()]).collect()
     }
 
-    /// By just as much as she holds: a level says nothing of whether it lasts
-    pub fn price(&self, far: &Far, world: &World, save: &Save) -> Option<u64> {
-        let (hoard, room) = (&world.archive.hoard, world.room_of(&save.place)?);
-        let (step, lacks) = self.begins(far, room, hoard, save)?;
-        let left = |fight: &Fight| if fight.room == room { fight.end.saturating_sub(hoard.much(&save.visit.held, &fight.number)).min(fight.steps) } else { fight.steps };
-        Some(step.price(lacks, &Hers { much: &|byte| hoard.of_byte(&save.visit.held, byte), left: &left }))
+    /// What the cheapest of these ways costs her, and which it is. By just as much as she holds: a level says nothing of whether it lasts
+    pub fn cheapest(&self, ways: &[Far], world: &World, save: &Save) -> Option<(u64, usize)> {
+        let (hoard, room, held) = (&world.archive.hoard, world.room_of(&save.place)?, &save.visit.held);
+        let much = once_each(|byte| hoard.of_byte(held, byte));
+        let stands_at = once_each(|number| hoard.much(held, &number));
+        let left = |fight: &Fight| if fight.room == room { fight.end.saturating_sub(stands_at(fight.number)).min(fight.steps) } else { fight.steps };
+        let price = |far| self.begins(far, room, hoard, save).map(|(step, lacks)| step.price(lacks, &Hers { much: &much, left: &left }));
+        ways.iter().zip(0..).filter_map(|(far, way)| Some((price(far)?, way))).min()
+    }
+}
+
+/// Asks once for each: the hoard is long, and many ways ask for the same few.
+fn once_each<K: Copy + PartialEq>(ask: impl Fn(K) -> u8) -> impl Fn(K) -> u8 {
+    let known = RefCell::new(Vec::new());
+    move |key| {
+        let told = known.borrow().iter().find(|(its, _)| *its == key).map(|(_, much)| *much);
+        told.unwrap_or_else(|| { let much = ask(key); known.borrow_mut().push((key, much)); much })
     }
 }
 
@@ -569,10 +581,6 @@ impl Search {
     /// What is still to come for everybody once somebody stands next door, as dreams priced it: tries in play that failed there say nothing in it
     pub fn common(&self) -> u64 {
         self.last_steps().filter_map(|last| last.in_dreams).map(|dreams| dreams.tries).min().unwrap_or(0)
-    }
-
-    pub fn price(&self, far: &Far, world: &World, save: &Save) -> Option<u64> {
-        self.asks.price(far, world, save)
     }
 
     pub fn is_last(&self, room: u32) -> bool {
@@ -1647,7 +1655,7 @@ mod tests {
                 let ways = &mut *search.ways.lock().unwrap();
                 let [on, items, amounts] = search.on_or_first(ways, &means.holding, &means.lacks);
                 let prices = [vec![on], vec![items, amounts]].map(|last| {
-                    search.ways_to_make(ways, &last, &means.holding).iter().filter_map(|far| search.price(far, &world, save)).min()
+                    search.asks.cheapest(&search.ways_to_make(ways, &last, &means.holding), &world, save).map(|(price, _)| price)
                 });
                 goers.iter_mut().zip(prices).for_each(|(goers, tries)| goers.extend(tries.map(|tries| (id.0, tries))));
             }

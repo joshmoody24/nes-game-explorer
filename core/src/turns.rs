@@ -190,7 +190,7 @@ impl Toward {
             for (id, save) in alike {
                 let Some(room) = save.place.room() else { continue };
                 // By the cheapest of her ways
-                let cheapest = prices.entry((&raw const *save.visit.held, room)).or_insert_with(|| (0..).zip(&team.ways).filter_map(|(way, far)| Some((self.search.price(far, world, save)?, way))).min());
+                let cheapest = prices.entry((&raw const *save.visit.held, room)).or_insert_with(|| self.search.asks.cheapest(&team.ways, world, save));
                 if let Some((tries, way)) = *cheapest {
                     team.rooms.entry((tries, way, room)).or_default().entry(save.place.plain()).or_default().push(id);
                 } else {

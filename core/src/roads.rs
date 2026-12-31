@@ -50,6 +50,7 @@ impl Holding {
     }
 
     pub fn only(&self, things: &BTreeSet<Win>) -> Self {
+        if self.things.iter().eq(things) { return self.clone() }
         Holding::new(things.iter().filter_map(|&thing| Some((thing, self.says(thing)?))))
     }
 
@@ -63,7 +64,10 @@ impl Holding {
     }
 
     pub fn with(&self, thing: Win, much: u8) -> Self {
-        Holding::new(self.told().chain([(thing, much)]))
+        let Ok(at) = self.things.binary_search(&thing) else { return Holding::new(self.told().chain([(thing, much)])) };
+        let mut all = self.much.to_vec();
+        all[at] = much;
+        Holding { things: self.things.clone(), much: all.into() }
     }
 
     /// Of each amount no more than that, if it says how much
@@ -817,7 +821,7 @@ impl Ways {
     /// The tries for a unit of this step while she holds this
     fn each(&mut self, last: &LastStep, held: &Holding) -> u64 {
         let held = held.only(&self.things);
-        self.ask_last(&[last.clone()].into(), &held);
+        self.ask_last([last], &held);
         self.steps[&held].last[&last.asked()]
     }
 
@@ -852,7 +856,7 @@ impl Ways {
             let uses = last.uses.iter().map(|one| Use { without: self.without(&last, held, one.byte), ..one.clone() }).collect();
             all.entry(last.room).or_default().push(Arc::new(Fight { room: last.room, number, end, steps: last.upto, uses }));
         }
-        self.ask_last(&LastSteps::new(), held);
+        self.ask_last([], held);
         self.steps.get_mut(held).expect("just asked for").fights = Some(all);
     }
 
@@ -864,7 +868,7 @@ impl Ways {
         steps
     }
 
-    fn ask_last(&mut self, last: &LastSteps, held: &Holding) {
+    fn ask_last<'a>(&mut self, last: impl IntoIterator<Item = &'a LastStep>, held: &Holding) {
         let steps = self.steps.entry(held.clone()).or_insert_with(|| Steps { her: self.rows.her(held), fights: None, to: OnceCell::new(), last: FxHashMap::default() });
         for step in last {
             let prices = self.last.entry(step.asked()).or_insert_with(|| {
