@@ -190,13 +190,14 @@ impl Run {
         let goals = goals::told(&self.world, &choice.lost);
         let [[random_tries, random_saves], [tries_by_hands, saves_by_hands]] = self.free;
         format!(
-            "{:.0} s, {:.2}M frames ({}), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live saves (room for {}), {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, won {:?}, goals {goals:?}, {} of {} turns toward them since it went on, by {}, {random_tries} free tries at random made {random_saves} saves and {tries_by_hands} by hands {saves_by_hands}, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
+            "{:.0} s, {:.2}M frames ({}), {:.2}M dreamt, {tries} tries, {tries_for_goals} toward goals, {made} saves made, {} live saves (room for {}, {} gone for want of it), {} places, {} rooms, {held} items held, items {items:?}, supplies {supplies:?}, {} numbers to push {pushed:?} on {} of the places, won {:?}, goals {goals:?}, {} of {} turns toward them since it went on, by {}, {random_tries} free tries at random made {random_saves} saves and {tries_by_hands} by hands {saves_by_hands}, {} holdings tried, {:.1} s spent on who goes, file {:.1} MB",
             self.began.clock.elapsed().as_secs_f64(),
             *frames as f64 / 1e6,
             Moment::now(*frames).speed_since(&self.began, self.threads),
             *dreamt as f64 / 1e6,
             archive.len(),
             archive.budget,
+            archive.crowded_out,
             archive.places(),
             archive.played.len(),
             pushed.len(),
@@ -410,7 +411,7 @@ fn write(file: &mut file::Held, run: &RwLock<Run>) -> Result<()> {
     let mut run = run.write().expect("a thread died");
     let frames = run.world.frames;
     if let Err(error) = run.diary.end_block(frames) {
-        tell(stdout(), &format!("the diary can't be written, the run goes on and tries again with its next file: {error:#}"));
+        tell(stdout(), &format!("the diary can't be written; what it lacks goes with the run's next file, and is lost if this was the last: {error:#}"));
     }
     run.world.forget_the_dead();
     file.write(&run.world)?;

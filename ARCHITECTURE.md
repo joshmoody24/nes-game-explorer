@@ -9,7 +9,8 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 1. A run keeps **save states**.
 2. Every save stands at a **place**: where on the map (its rooms are one screen each), and how far a number is moved on that wins something there.
 3. At a place a save stays until another there makes it unnecessary: one with as much of all that surely counts, and more of it or a way no longer. Past the run's
-   cap every place gives up saves in turn: first whom another in the room covers, the foremost too; then the oldest, the foremost last.
+   cap every place gives up saves in turn: first whom another in the room covers, the foremost too; then the oldest, then the foremost;
+   last of all whom nobody in any room covers.
 4. Of each place one save is the foremost, and the next to play is drawn from those. All the others wait there until a goal sends them.
 5. A **try** presses random buttons from it, or lets her **hands** go to one random point near her after the other, and offers what it finds. Her hands know only what random presses did to how she moves, from the last second or so of play.
 6. An item is what rose for good, by a step of play or by moving a number on to its end: a pickup, a door opened, or junk. That, and what counts as a supply or as worth moving on, is learned from play.
