@@ -16525,6 +16525,16 @@ Read only, six hours and some twenty landings after the last one. Turns, savers 
 
 The hands missed two of their marks (travel 2.72 instead of 3; the form that plays keeps 0.66 to 0.80 of the trail's gain) and stay by what play shows: no harm in six pairs, the little game sooner in 8 of 8.
 
+## The diary tells her goals, and `show` how far she is (Dec 31, branch diary-goals)
+
+"455 rooms" was taken for progress for hours. Now `show` also says the newest room and since when somebody is there, and for each goal what is in the way, how many hold each thing it takes, and who is foremost and fullest. The diary notes the same whenever who goes was found anew, and with each try what it won: a room where nobody stood, a thing that some dream took, the steps of a number.
+
+- **What it says of an old game** (9702 at 3,430M frames, job 10060): morph ball held by 571,120 of 571,488 savers, Kraid's death by 1,944; at three of the seven goals each thing is held by somebody, but nobody holds all that one dream took.
+- **On disk:** 13.0 bytes a try instead of 12.6, 3% more, in that game (139,000 tries on each side, 3 threads); under 2% in the little games.
+- **Play is the same** in four games of tiny (job 10061): the run's file without the list of programs that played it, and the diary without the new parts.
+- **The first form cost more** (job 9995): 7% more diary, for a try told of every bit of junk that flipped; and threads waited, 353 s instead of 226 s for the same 100M frames, for it counted who holds what over all 315 bytes held. Now it reads only the bytes asked for: 0.31 s for 737,691 savers and seven goals, beside 22.6 s to find who goes (job 10102).
+- **Weak:** with "tries" the diary counts from its own beginning ("since"), and a run gone on with by a program of another format begins a new one. Of an amount it isn't told where it is won, for that is nearly everywhere. The log no longer lists ends that too few dreams showed.
+
 ## Who stands next door goes on from there (Dec 31, branch next-door)
 
 At 15 billion frames of the natural game three dreams had come to the last goal, [7,-7]. All began two rooms before it, in [5,-7], and went through [6,-7], where 914 savers stood. No goal turn began in either.
