@@ -16399,6 +16399,28 @@ In place of the rule that gives half of the free turns to rooms by newness. Coun
 
 **Why, as a guess, not tested:** old rooms go on bringing small places for long, so "lately brought something" sends her back where newness drove her on. **Untested:** newness as it is, but without the rooms that have gone dry.
 
+## What eight threads wait for, late in a game (Dec 31, branch no-waiting)
+
+A game of 10 billion frames and 2.2M saves, played on for 50M frames with a clock around every lock, 8 threads on whole cores of a rented machine, main (d5e7269e) and the change (d8ad815c) by turns, two plays each (jobs 9803 to 9806).
+
+| | main | change |
+|---|---|---|
+| frames a second of the wall, without rounds in which the list of what counts changed | 729K, 766K | 893K, 928K |
+| seconds of the wall while tries are played | 53.6, 49.4 | 38.5, 40.7 |
+| threads wait for a lock, % of all their time in tries | 23, 23 | 16, 13 |
+| a try holds it to ask which finds are wanted, µs | 195, 182 | 56, 66 |
+| a try holds it to write, µs | 189, 181 | 153, 153 |
+| weighing the saves, all wait, ms each | 185, 183 | 90, 85 |
+| letting all saves compete anew by another list, all wait, s each (job 9851, six each) | 33 to 36 | 11 to 12 |
+
+- **Why:** what a find is held against was looked up saver by saver in a map of millions. Now each place has beside each saver's number what she holds. Who plays at a place was told by sorting some 380 numbers that nearly all are the same for everybody there. And the foremost of all places were found three times for one weighing.
+- **Reckoned:** the 928K leave out a round of 19 s in which a new list was learned; with it that play made 685K. Main met no such round in its plays: there it would have been some 42 s.
+- **Making room for new saves** (65d2c6d2) had the same fault: before one goes who may hold something alone, up to 150,000 others are asked, and each was looked up. Everybody waits meanwhile. On stored games, unit, one thread, the first time and the one after it (job 9937): 1.38M saves 12.7 and 27.1 s, now 4.4 and 6.2; 2.2M saves 28.9 and 43.7 s, now 6.3 and 8.0. Who is left is the same each time. Not timed in play.
+- **Not all of it is less waiting:** of 95 thread-seconds saved, waits give 49, and 27 are in playing the console, which wasn't changed. Emptier memory or other cores may be why; two plays can't say. Without them tries go 1.2x as fast, not 1.3x.
+- **Same play:** one thread, both tiny games from switching on and gone on with, and 20M frames of a young game of Metroid (9,767 saves, 45,333 tries): the same files (jobs 9870, 9871). No game of millions of saves was compared that way.
+- **Costs:** 24 bytes a saver, and copying the world for who goes takes 0.12 s in place of 0.07, once a round.
+- **Still open:** most of those 11 s goes, as reckoned, into asking for every item of every saver who first brought it to her room, though only new items can change the answer. And saying who plays at a place holds the lock 0.1 ms for each save kept.
+
 ## A shot in flight is no supply: a button spends what it takes from, not what it sets anew (Dec 31, branch true-supplies)
 
 Three of the five "supplies" of a 7,014M-frame game of Metroid, and of the 10B game, were none: bytes 986, 1002 and 1018, the state of three shots in flight. More play couldn't correct it: the judge asked only whether B alone makes the byte fall, and of a shot's own state that stays true for ever (it falls from 7 to 0 when B fires the next). "Is less of it worse?" said no as firmly as it can. Dec 23 met the same family (1004, 1020: "one true fact asked 24 times") and had no rule.
@@ -16470,7 +16492,10 @@ A third of all frames went to dreams whether or not there was anything to ask: i
 - **Built: the fourth.** News is what fewer than four askings told so far (a room nobody stood in, a number that wins). The share of a third, the three turns and the list of rooms to ask soon went out; what dreams don't use, play gets.
 - **More to lend** is a new thing, or a higher `level` of one (1, 2-3, 4-7, ..; the table reckoned with twice as much), that some dream took. The first form counted whatever a save holds: junk turned up nearly every round, all rooms were asked each time, and dreams took 150M of a fresh game's first 300M frames (job 9647).
 - **Asked again within the round, or goals come too late.** Three dreams make a goal, and the first form asked a room once a round: in 24 small games of 2.5M frames (tiny) no goal led anybody to a new room, on main in 5 (jobs 9833, 9834). The table had counted such repeats, the program didn't make them. Now what may be luck is asked again at once: 5 of 24 (job 9853). The clock of all this is the frames played, which stand still meanwhile.
-- **Played, one fresh game each, 300M frames, dice 41 (a first look, before the repeats within a round):** dreams took 68M instead of 97M (jobs 9675, 9655). Rooms 107 and 104, one energy tank and missiles in both, the first goal known at 7M and at 43M.
+- **Played after landing (a first look, one pair each, dice 41; 3242439f beside 603c08ef):**
+  - Fresh, 8 minutes: dreams took 65M of 215M frames (30%), before 58M of 177M (33%). Rooms 105 and 100, one energy tank and missiles in both, the first goal at 37M and at 21M (jobs 9960, 9961). The two ran at different speeds. So a fresh game saves next to nothing; without the repeats within a round it was 68M of 300M beside 97M (jobs 9675, 9655), but goals came too late.
+  - 100M frames on from a file at 7.0 billion: dreams took 43M, before 31M (jobs 9958, 9959): a file from before gives no times, so each of its 437 rooms was asked in both rounds. No new room and no new goal in either.
+  - **The saving in a long game is still only the table's,** reckoned and not played.
 - **Nothing caps the dreams' share.** Reckoned: with 60 rooms and 8,000 places a round may dream 3.5M frames between two rounds of play of 2M, if all rooms are due each time.
 - **Look here first if she is stuck and holds something new:** it counts as more to lend only once some dream took it. A room asked for the first time at 1,000M and last at 5,000M would wait until 9,000M. The same if she lost a thing, the room was asked meanwhile, and she has it again.
 - **The wait between rounds counts play alone now:** after many dreams the next round of play would have had no try.
@@ -16499,3 +16524,19 @@ Read only, six hours and some twenty landings after the last one. Turns, savers 
 5. **Reviews:** some 30 of 77 blocked something; they stay. Nearly all builders ran past 200K tokens.
 
 The hands missed two of their marks (travel 2.72 instead of 3; the form that plays keeps 0.66 to 0.80 of the trail's gain) and stay by what play shows: no harm in six pairs, the little game sooner in 8 of 8.
+
+## Who stands next door goes on from there (Dec 31, branch next-door)
+
+At 15 billion frames of the natural game three dreams had come to the last goal, [7,-7]. All began two rooms before it, in [5,-7], and went through [6,-7], where 914 savers stood. No goal turn began in either.
+
+- **The way was told from where a dream began,** not from where it made its last step. So who stood in [6,-7] was to walk back first. Now a dream says which rooms it was in, and the way begins in the last of them that somebody stood in. It is priced by all askings there and in the rooms those dreams began in, those in vain too. How sure an end is counts by that room as well, as the audit asked. Where dreams passed between two rooms on the way that nobody passed in play, that is a passage too, at the price of the last step.
+- **Who set out with more missiles than anybody ever had at the door** was priced as if nobody like her had failed there. The way uses missiles up: she would have arrived with no more than they had. Now, where somebody tried the door with all that a dream took of what is asked for, she counts as holding the most that anybody had there.
+- **Prices and draws there** (jobs 10013, before, and 10033, at 71bbce34; nothing played; tries to the end for the best of each room, then turns of 20,000 drawn):
+
+| | [6,-7] | [5,-7] | [0,-7] |
+|---|---|---|---|
+| before | 20,065 · 0 | 11,599 · 0 | 6,773 · 10,076 |
+| now, the old dreams told their rooms | 11,166 · 5,155 | 11,186 · 2,542 | 11,329 · 4,922 |
+
+- **A file from before doesn't say which rooms its dreams went through.** They lead from where they began, and a room isn't dreamt in again until something new can be lent or the run has doubled. With the second mend alone nobody goes from next door there either: the cheapest are those who fill up first, far off. So this one game got help by hand: a tool outside the program put in the room between for the 76 of its dreams that ended two rooms off in a straight line. That is likely, not known. A game begun with this program needs none of it.
+- **Weak:** it says who is sent, not that they get through: that is for play to show.
