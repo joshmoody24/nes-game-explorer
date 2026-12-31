@@ -156,17 +156,26 @@ pub struct LastStep {
     pub in_dreams: Option<u64>,
     /// How many tries are to come after it
     pub then: u64,
+    /// How many units what she holds lasts for, and the tries for each after those. None: for all
+    pub runs_dry: Option<(u8, u64)>,
 }
 
 impl LastStep {
     pub fn to(room: u32, to: Option<To>) -> Self {
         let wins = if let Some(To::Won(byte, bits)) = to { Some((byte, bits)) } else { None };
-        LastStep { room, to, wins, upto: 1, in_dreams: None, then: 0 }
+        LastStep { room, to, wins, upto: 1, in_dreams: None, then: 0, runs_dry: None }
     }
 
     /// How many units who holds this has still to win there
     pub fn lacks(&self, held: &Holding) -> u8 {
         self.upto.saturating_sub(self.wins.map_or(0, |thing| least(held.much(thing))))
+    }
+
+    /// The tries for so many units, at so many each while what she holds lasts: with less it is no easier.
+    pub fn tries(&self, units: u8, each: u64) -> u64 {
+        let (lasts, dry) = self.runs_dry.unwrap_or((units, 0));
+        let lasting = units.min(lasts);
+        u64::from(lasting) * each + u64::from(units - lasting) * dry.max(each)
     }
 
     pub fn passage(&self) -> Passage {
@@ -203,8 +212,8 @@ impl Step {
 
     /// For who lacks so much of what is to be won on the way
     pub fn price(&self, lacks: u8) -> u64 {
-        let times = if self.is_last() { lacks } else { 1 };
-        self.tries * u64::from(times) + self.rest + u64::from(lacks) * self.each
+        let [each, on_the_way] = if self.is_last() { [self.tries, 0] } else { [self.each, self.tries] };
+        self.last.tries(lacks, each) + on_the_way + self.rest
     }
 }
 
@@ -609,7 +618,7 @@ impl Ways {
 fn tries_to(last: &LastSteps, held: &Holding, steps: &Steps) -> Far {
     let last_step = |step: &LastStep| {
         let tries = steps.last[&(step.asked(), step.wins, step.upto)];
-        Reverse((u64::from(step.lacks(held)) * tries + step.then, step.room, Step { to: step.to, tries, rest: step.then, last: *step, each: 0 }))
+        Reverse((step.tries(step.lacks(held), tries) + step.then, step.room, Step { to: step.to, tries, rest: step.then, last: *step, each: 0 }))
     };
     let mut far = Far::default();
     let mut next: BinaryHeap<Reverse<(u64, u32, Step)>> = last.iter().map(last_step).collect();

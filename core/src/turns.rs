@@ -13,11 +13,10 @@ use crate::choice::{cumulative, rarely_tried};
 use crate::counts::{fullness, least, level, Hoard};
 use crate::dice::Dice;
 use crate::dreams::Win;
-use crate::fights::gives_out;
 use crate::goals::{holding, searches, supplies, Aim, Asks, Goal, Search};
 use crate::lines::Id;
 use crate::place::{Place, Point};
-use crate::roads::{Far, Holding, Passage, To};
+use crate::roads::{Far, Holding, To};
 use crate::world::World;
 
 /// Who goes toward each end, and how.
@@ -38,8 +37,6 @@ pub struct Means {
     pub lacks: BTreeSet<Goal>,
     /// Of what tells passages apart
     pub holding: Holding,
-    /// Of the fights for what she lacks, those she doesn't last to the end of: the supply that gives out, and how much of it would do
-    pub short: BTreeMap<Passage, Goal>,
     /// How often the most that anybody holds of each amount is to be halved, until she holds as much: of all that the end asks for or the way uses up
     pub halvings: u8,
 }
@@ -49,15 +46,13 @@ impl Means {
         let held = &asks.goes_with(hoard, save);
         let holds = |(byte, bits): Win| hoard.of_byte(held, byte) & bits == bits;
         let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| !item.wins().is_some_and(holds)).copied().collect();
-        let fights = lacks.iter().flat_map(|item| asks.ways_to(item)).filter(|way| way.moves.is_some());
-        let short = fights.filter_map(|fight| Some((fight.last.passage(), gives_out(fight, fight.to_go(hoard, save), hoard, held, &asks.most)?))).collect();
         let amounts = asks.amounts.iter().copied().chain(asks.use_up());
         let halvings = |byte| level(asks.most.get(&byte).copied().unwrap_or(0)).saturating_sub(level(hoard.of_byte(held, byte)));
-        Means { short, holding: holding(&asks.things, hoard, held), halvings: amounts.map(halvings).max().unwrap_or(0), lacks }
+        Means { holding: holding(&asks.things, hoard, held), halvings: amounts.map(halvings).max().unwrap_or(0), lacks }
     }
 
     fn ways(&self, search: &Search) -> Ways {
-        search.ways(&self.holding, &self.lacks, &self.short)
+        search.ways(&self.holding, &self.lacks)
     }
 }
 
@@ -111,11 +106,11 @@ impl Team {
     }
 }
 
-/// From every room: on to the end, and to win first what they lack, or more of an amount
-pub type Ways = [Arc<Far>; 2];
+/// From every room: on to the end, to win first what they lack, and to fetch more of an amount first
+pub type Ways = [Arc<Far>; 3];
 
-/// How many tries it is from there to the end, what they win first, and the room
-pub type Stand = (u64, Option<Win>, Point);
+/// How many tries it is from there to the end, by which of their ways, and the room
+type Stand = (u64, usize, Point);
 
 /// Some gone since
 type Spots = BTreeMap<Place, Vec<Id>>;
@@ -184,20 +179,19 @@ impl Toward {
         }
     }
 
-    /// By the cheaper of her ways. Whether she has one.
+    /// By the cheapest of her ways. Whether she has one.
     fn goes(&mut self, world: &World, id: Id, save: &Save, means: &Means) -> bool {
-        let first = self.teams.get(means).and_then(|team| team.ways[1].get(&world.room_of(&save.place)?)?.last.wins);
-        let cheaper = self.prices(world, means, save).into_iter().zip([None, first]).filter_map(|(tries, first)| Some((tries?, first))).min();
-        let Some(((tries, first), room)) = cheaper.zip(save.place.room()) else { return false };
+        let cheapest = self.prices(world, means, save).into_iter().zip(0..).filter_map(|(tries, way)| Some((tries?, way))).min();
+        let Some(((tries, way), room)) = cheapest.zip(save.place.room()) else { return false };
         let team = self.teams.get_mut(means).expect("they have a way");
-        team.rooms.entry((tries, first, room)).or_default().entry(save.place.plain()).or_default().push(id);
+        team.rooms.entry((tries, way, room)).or_default().entry(save.place.plain()).or_default().push(id);
         true
     }
 
-    /// How many tries to go on to the end, and to win something first
-    pub fn prices(&self, world: &World, means: &Means, save: &Save) -> [Option<u64>; 2] {
-        let Some(Team { ways: [on, first], .. }) = self.teams.get(means) else { return [None; 2] };
-        [on, first].map(|far| self.search.price(far, world, save))
+    /// How many tries it is by each of her ways
+    pub fn prices(&self, world: &World, means: &Means, save: &Save) -> [Option<u64>; 3] {
+        let Some(Team { ways, .. }) = self.teams.get(means) else { return [None; 3] };
+        ways.each_ref().map(|far| self.search.price(far, world, save))
     }
 
     fn alike<'a>(&self, world: &World, savers: impl Iterator<Item = (Id, &'a Save)>) -> BTreeMap<Means, Vec<(Id, &'a Save)>> {
@@ -250,8 +244,9 @@ impl Toward {
             let at = dice.below(theirs.len() as u64) as usize;
             let (ways, rooms) = &mut theirs[at];
             if let Some(id) = any_of(rooms.get_mut(&stand)?, &world.archive, dice) {
-                let (price, first, room) = stand;
-                let next = next_room(world, &ways[usize::from(first.is_some())], room, self.end);
+                let (price, way, room) = stand;
+                let first = world.rooms.get(&room).and_then(|room| ways[way].get(room)?.last.wins);
+                let next = next_room(world, &ways[way], room, self.end);
                 return Some((id, Aim { end: self.end, next, first, price, halvings: halvings.into(), fills_up: false }));
             }
             rooms.remove(&stand);
@@ -273,8 +268,11 @@ impl Toward {
         self.stands().map(|(means, _, id)| (id, means))
     }
 
-    pub fn stand_of(&self, id: Id) -> Option<(Means, Stand)> {
-        self.stands().find(|(.., its)| *its == id).map(|(means, stand, _)| (means.clone(), stand))
+    /// How many tries it is for her, what she wins first, and her room
+    pub fn stand_of(&self, world: &World, id: Id) -> Option<(Means, (u64, Option<Win>, Point))> {
+        let (means, (tries, way, room), _) = self.stands().find(|(.., its)| *its == id)?;
+        let first = self.teams[means].ways[way].get(&world.rooms[&room]).and_then(|step| step.last.wins);
+        Some((means.clone(), (tries, first, room)))
     }
 
     /// To an end that asks nothing
@@ -313,7 +311,7 @@ mod tests {
     }
 
     fn means(team: u8) -> Means {
-        Means { holding: Holding::new([((0, 255), team)]), lacks: BTreeSet::new(), short: BTreeMap::new(), halvings: team }
+        Means { holding: Holding::new([((0, 255), team)]), lacks: BTreeSet::new(), halvings: team }
     }
 
     /// Of each saver her team, her room, and how far she has to go from there
@@ -321,7 +319,7 @@ mod tests {
         let mut toward = Toward::default();
         savers.into_iter().for_each(|((id, save), team, room, tries)| {
             let team = toward.teams.entry(means(team)).or_default();
-            team.rooms.entry((tries, None, [room, 0])).or_default().entry(save.place).or_default().push(Id(*id));
+            team.rooms.entry((tries, 0, [room, 0])).or_default().entry(save.place).or_default().push(Id(*id));
         });
         toward
     }
