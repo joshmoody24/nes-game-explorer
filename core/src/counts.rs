@@ -6,6 +6,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::dreams::Pushed;
+use crate::packed::in_order;
 use crate::place::Point;
 
 // General shapes with rough cutoffs, the same for every game.
@@ -164,22 +165,8 @@ pub struct Tally {
     /// Bits that some save the run kept had otherwise than the origin: one byte can hold several wins, and must go on counting after the first
     differed: Vec<u8>,
     /// For each room, the bytes that some try ended there with away from the origin's value
-    #[serde(with = "pairs")]
+    #[serde(serialize_with = "in_order")]
     away: FxHashMap<Point, Vec<bool>>,
-}
-
-/// A map as a list of its pairs: JSON takes only text for keys.
-mod pairs {
-    use super::{FxHashMap, Point};
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    pub fn serialize<S: Serializer>(map: &FxHashMap<Point, Vec<bool>>, to: S) -> Result<S::Ok, S::Error> {
-        to.collect_seq(map)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<FxHashMap<Point, Vec<bool>>, D::Error> {
-        Ok(Vec::deserialize(from)?.into_iter().collect())
-    }
 }
 
 impl Tally {
