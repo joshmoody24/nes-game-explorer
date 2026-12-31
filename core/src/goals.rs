@@ -892,7 +892,9 @@ mod tests {
         let short = |world: &World| going(&world.for_who_goes()).iter().flat_map(Toward::who_goes).map(|(id, means)| (id.0, means.short)).collect::<BTreeMap<_, _>>();
         assert_eq!(short(&world), BTreeMap::from([(1, Some(Thing { byte: 2, bits: 255, least: 32 })), (2, None), (4, Some(Thing { byte: 2, bits: 255, least: 32 }))]), "a step costs two: nine take 18, one takes 2");
         fought(&mut world, [0; 6], [0, 0, 0, 0, 0, 1]);
-        assert_eq!(short(&world), BTreeMap::from([(1, None), (2, None), (4, None)]), "a step was made without any of it");
+        assert_eq!(short(&world).into_values().flatten().count(), 2, "a step was made without any of it, perhaps by luck");
+        (0..6).for_each(|_| fought(&mut world, [0; 6], [0, 0, 0, 0, 0, 1]));
+        assert_eq!(short(&world), BTreeMap::from([(1, None), (2, None), (4, None)]), "so many were made without any of it that luck doesn't explain them");
         (0..9).for_each(|_| fought(&mut world, [0; 6], [0; 6]));
         assert_eq!(short(&world).into_values().flatten().count(), 2, "that was luck: hardly any without it make one");
     }
