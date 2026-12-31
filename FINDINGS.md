@@ -16674,3 +16674,16 @@ Known weak: amounts are told apart by doublings, and she counts as the fullest o
 
 FILL_UP and walk.rs are still in. The hungry little game, 80M frames, dice 9101 to 9104, all lost: the most shots without the half 9, 10, 12, 12, with it 5, 12, 13, 8 (code before the reviews). So it fills up as much without; that it wins, neither showed.
 Time to find who goes, three stored games, before and after, the better of two runs on a shared machine, both programs without ways-quicker: 25.8 and 28.1 s, 28.1 and 30.9 s, 9.5 and 9.8 s.
+
+## A door that others passed in play costs no more than it cost them all (Dec 31, branch played-counts)
+
+**What was wrong**, read from a copy of the natural game 9702 (some 20.7 billion frames, nothing played). All of 1,031,576 goal turns began in the first shaft or farther back, though savers stood up to nine rooms nearer. At one door on the way one in 36 tries had come through in play, all by savers with 64 missiles or more. Amounts count by doublings, so a saver with 57 compares with none of those, and what a passage costs her "at first" was what dreams said, 4,647 or more. So who stood nearest was priced 6,079 and who stood farther back with 66 missiles 1,434.
+
+**Now** a passage costs at first what it cost everybody together in play once anybody came through, if that is less than dreams say. Her own vain tries make it dearer as before.
+
+| reckoned on the state before the door was passed, 20,000 draws | before | now |
+|---|---|---|
+| her price at the first room of the corridor, 54 missiles | 6,079 | 1,330 |
+| draws that begin past the first shaft | 0% | 91% |
+
+**Weak.** One game, one moment, and draws aren't play: the game got past that door by itself some 150M frames later, when a saver with 64 missiles came by. A door that needs a lot looks cheap to who has little, until her kind has failed there often enough. Whoever lacks an item that four of five dreams took still pays five times as much for the last step there: that is what dreams said, not shown wrong.
