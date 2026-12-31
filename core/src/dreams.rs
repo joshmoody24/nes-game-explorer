@@ -316,7 +316,7 @@ pub(crate) struct Moves {
     asked: FxHashMap<Move, u32>,
     /// In how many tries each came
     seen: FxHashMap<Move, u32>,
-    /// Not asked yet: of each number one of each try in which it moved
+    /// Not asked yet: of a number with a name one of each try in which it moved, of others the last
     questions: BTreeMap<Move, Vec<Question>>,
     /// Frames that asking cost where nothing came of it
     in_vain: u64,
@@ -332,7 +332,11 @@ impl Moves {
             if !stack.contains(&way.byte) && !is_supply(way.byte) && self.names.get(&way).is_none_or(|leaves| can_win(leaves, &memory)) {
                 let step = steps[dice.below(steps.len() as u64) as usize];
                 *self.seen.entry(way).or_default() += 1;
-                self.questions.entry(way).or_default().push(Question { of: of.clone(), step, room: watched.room, before: watched.moments[step].clone() });
+                let its = self.questions.entry(way).or_default();
+                if !self.names.contains_key(&way) {
+                    its.clear(); // or each thread holds the states of all steps, some 50 MB
+                }
+                its.push(Question { of: of.clone(), step, room: watched.room, before: watched.moments[step].clone() });
             }
         }
     }
@@ -342,7 +346,6 @@ impl Moves {
         loop {
             let (Question { of, step, .. }, won) = self.ask(&mut lender.player, dice)?;
             if lender.is_news(&won.things) {
-                self.questions.values_mut().for_each(|its| drop(its.drain(..its.len().saturating_sub(1)))); // or states pile up, 100 MB a thread
                 return Some(lender.after(&of.line, &of.buttons[..=step], &won, room));
             }
         }
@@ -769,7 +772,7 @@ mod tests {
         let [often, sometimes, once] = [1200, 1201, 1202].map(|byte| Move { byte, rises: true }); // tiny leaves them alone
         let (mut console, states, line) = up_from_the_first_room();
         let mut player = Dreamer::new(&mut console, &TINY, Vec::new());
-        for (name, asked, first) in [(None, None, once), (Some(often), None, often), (None, Some(once), sometimes)] {
+        for (name, asked, first, wait) in [(None, None, once, 2), (Some(often), None, often, 3 + 2), (None, Some(once), sometimes, 2)] {
             let mut moves = Moves { names: name.map(|name| (name, Vec::new())).into_iter().collect(), asked: asked.map(|asked| (asked, 1)).into_iter().collect(), ..Moves::default() };
             let mut dice = Dice::new(&[0]);
             for moved in [&[often, sometimes][..], &[often, sometimes], &[often, once], &[often]] {
@@ -781,7 +784,7 @@ mod tests {
             assert!(moves.ask(&mut player, &mut dice).is_none());
             let is_asked = moves.asked.keys().copied().filter(|&way| Some(way) != asked);
             assert_eq!(is_asked.collect::<Vec<_>>(), [first]);
-            assert_eq!(moves.questions.values().map(Vec::len).sum::<usize>(), 4 + 2 + 1 - 1, "the others wait for tries from what this one won");
+            assert_eq!(moves.questions.values().map(Vec::len).sum::<usize>(), wait, "the others wait for tries from what this one won");
         }
     }
 
