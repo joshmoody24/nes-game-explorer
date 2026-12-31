@@ -2,7 +2,6 @@
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
-use std::hash::Hash;
 use std::ops::Bound::{Excluded, Unbounded};
 use std::sync::Arc;
 
@@ -269,34 +268,42 @@ impl Archive {
         if self.saves.len() <= self.budget + self.budget / SLACK {
             return;
         }
-        let uncovered = self.uncovered(self.saves(), |save| save.place.room());
+        let uncovered = self.uncovered();
         let in_turn = |spot: &Spot| {
             let mut there: Vec<Id> = spot.live.iter().take(1).chain(spot.live.iter().skip(1).rev()).copied().collect();
             there.sort_by_key(|id| !uncovered.contains(id));
             there.into_iter().enumerate()
         };
-        let mut ranked: Vec<(usize, Reverse<Id>)> = self.spots.values().flat_map(in_turn).map(|(turn, id)| (turn, Reverse(id))).collect();
+        let mut ranked: Vec<_> = self.spots.values().flat_map(in_turn).map(|(turn, id)| (turn, Reverse(id))).collect();
         ranked.sort_unstable();
-        let mut last_to_go: Vec<Id> = ranked.into_iter().map(|(_, Reverse(id))| id).collect();
-        let sole = self.uncovered(last_to_go.iter().filter(|id| uncovered.contains(id)).map(|id| (*id, &*self.saves[id])), |_| ());
-        last_to_go.sort_by_key(|id| (*id != playing, !sole.contains(id)));
-        let gone = last_to_go.split_off(self.budget);
+        let covers = |other: Id, id: Id| self.hoard.covers(&self.saves[&other].visit.held, &self.saves[&id].visit.held, SURE);
+        let excess = self.saves.len() - self.budget;
+        let (mut gone, mut sole) = (FxHashSet::default(), Vec::new());
+        for (_, Reverse(id)) in ranked.into_iter().rev().filter(|(_, Reverse(id))| *id != playing) {
+            if gone.len() == excess {
+                break;
+            }
+            // Only of who would go, for it takes a look at all of them
+            let is_covered = !uncovered.contains(&id) || uncovered.iter().any(|&other| other != id && !gone.contains(&other) && covers(other, id));
+            if is_covered { gone.insert(id); } else { sole.push(id); }
+        }
+        gone.extend(sole.into_iter().take(excess - gone.len()));
         self.crowded_out += gone.len() as u64;
         self.remove(gone);
     }
 
-    /// Of these saves those whom no other of the same group covers; of equals the first.
-    fn uncovered<'a, Group: Eq + Hash>(&self, saves: impl Iterator<Item = (Id, &'a Save)>, group: impl Fn(&Save) -> Group) -> FxHashSet<Id> {
-        let mut groups: FxHashMap<Group, Vec<(Id, &[u8])>> = FxHashMap::default();
-        for (id, save) in saves {
-            let there = groups.entry(group(save)).or_default();
+    /// Those whom nobody in their room covers.
+    fn uncovered(&self) -> FxHashSet<Id> {
+        let mut rooms: FxHashMap<Option<Point>, Vec<(Id, &[u8])>> = FxHashMap::default();
+        for (id, save) in self.saves() {
+            let there = rooms.entry(save.place.room()).or_default();
             let held = &*save.visit.held;
             if !there.iter().any(|(_, other)| self.hoard.covers(other, held, SURE)) {
                 there.retain(|(_, other)| !self.hoard.covers(held, other, SURE));
                 there.push((id, held));
             }
         }
-        groups.into_values().flatten().map(|(id, _)| id).collect()
+        rooms.into_values().flatten().map(|(id, _)| id).collect()
     }
 
     /// These go as if they had never been: where nobody is left the place is new again.
