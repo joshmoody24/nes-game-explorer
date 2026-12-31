@@ -77,9 +77,10 @@ impl Save {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Spot {
     first: Id,
-    /// The foremost, then the oldest first
+    /// The foremost, then the oldest first, each with her visit: every find is asked about all of them while others wait, and to look each up among millions of
+    /// saves takes ten times as long
     #[serde(skip)] // follows from where the saves stand (Archive::give_places)
-    live: Vec<Id>,
+    live: Vec<(Id, Visit)>,
 }
 
 /// Many hold the very same, so a file has each different list once, and beside every save which it is.
@@ -164,19 +165,19 @@ impl Archive {
     /// To an archive read from a file.
     pub fn give_places(&mut self) {
         for (&id, save) in &self.saves {
-            self.spots.get_mut(&save.place).expect("a save's place is known").live.push(id);
+            self.spots.get_mut(&save.place).expect("a save's place is known").live.push((id, save.visit.clone()));
         }
         let places: Vec<Place> = self.spots.keys().copied().collect();
         places.iter().for_each(|place| self.arrange(place));
     }
 
-    fn at(&self, place: &Place) -> impl Iterator<Item = (Id, &Save)> {
-        self.spots.get(place).into_iter().flat_map(|spot| &spot.live).map(|id| (*id, &*self.saves[id]))
+    fn at(&self, place: &Place) -> &[(Id, Visit)] {
+        self.spots.get(place).map_or(&[], |spot| &spot.live)
     }
 
     /// Of each place one, oldest first: a map read from a file has another order, and the dice fall on whoever comes at their number.
     pub fn foremost(&self) -> impl Iterator<Item = (Id, &Save)> {
-        let mut ids: Vec<Id> = self.spots.values().filter_map(|spot| spot.live.first().copied()).collect();
+        let mut ids: Vec<Id> = self.spots.values().filter_map(|spot| Some(spot.live.first()?.0)).collect();
         ids.sort_unstable();
         ids.into_iter().map(|id| (id, &*self.saves[&id]))
     }
@@ -184,8 +185,8 @@ impl Archive {
     /// After who stands there changed.
     fn arrange(&mut self, place: &Place) {
         let spot = self.spots.get_mut(place).expect("a save's place is known");
-        spot.live.sort_unstable();
-        let visits: Vec<&Visit> = spot.live.iter().map(|id| &self.saves[id].visit).collect();
+        spot.live.sort_unstable_by_key(|(id, _)| *id);
+        let visits: Vec<&Visit> = spot.live.iter().map(|(_, visit)| visit).collect();
         if let Some(foremost) = foremost(&visits, &self.hoard) {
             spot.live[..=foremost].rotate_right(1);
         }
@@ -202,7 +203,7 @@ impl Archive {
 
     /// Whether offer would keep such a save.
     pub fn wants(&self, place: &Place, visit: &Visit) -> bool {
-        !self.at(place).any(|(_, other)| other.visit.replaces(visit, &self.hoard))
+        !self.at(place).iter().any(|(_, other)| other.replaces(visit, &self.hoard))
     }
 
     /// Keeps a save unless one at its place makes it unnecessary. save's tries and ground are the archive's to say.
@@ -211,8 +212,8 @@ impl Archive {
             return false;
         }
         // With new items old ground is worth trying anew.
-        let has_her_items = |other: &Save| self.hoard.covers(&other.visit.held, &save.visit.held, &[Kind::Item]);
-        save.tries = self.at(&save.place).filter(|(_, other)| has_her_items(other)).map(|(_, other)| other.tries).max().unwrap_or(0);
+        let has_her_items = |other: &Visit| self.hoard.covers(&other.held, &save.visit.held, &[Kind::Item]);
+        save.tries = self.at(&save.place).iter().filter(|(_, other)| has_her_items(other)).map(|(id, _)| self.saves[id].tries).max().unwrap_or(0);
         let first = self.spots.get(&save.place).map_or(id, |spot| spot.first);
         save.ground = first.max(self.first_with(&save, id));
         let place = self.admit(id, Arc::new(save));
@@ -236,9 +237,9 @@ impl Archive {
     fn admit(&mut self, id: Id, save: Arc<Save>) -> Place {
         let place = save.place;
         let spot = self.spots.entry(place).or_insert_with(|| Spot { first: id, live: Vec::new() });
-        let gone: Vec<Id> = spot.live.extract_if(.., |other| save.visit.replaces(&self.saves[other].visit, &self.hoard)).collect();
-        spot.live.push(id);
-        gone.iter().for_each(|other| { self.saves.remove(other); });
+        let gone: Vec<(Id, Visit)> = spot.live.extract_if(.., |(_, other)| save.visit.replaces(other, &self.hoard)).collect();
+        spot.live.push((id, save.visit.clone()));
+        gone.iter().for_each(|(other, _)| { self.saves.remove(other); });
         self.saves.insert(id, save);
         place
     }
@@ -247,7 +248,7 @@ impl Archive {
     fn remove(&mut self, gone: impl IntoIterator<Item = Id>) -> FxHashSet<Place> {
         let left: FxHashSet<Place> = gone.into_iter().filter_map(|id| self.saves.remove(&id)).map(|save| save.place).collect();
         for place in &left {
-            self.spots.get_mut(place).expect("a save's place is known").live.retain(|id| self.saves.contains_key(id));
+            self.spots.get_mut(place).expect("a save's place is known").live.retain(|(id, _)| self.saves.contains_key(id));
             self.arrange(place);
         }
         left
@@ -263,7 +264,7 @@ impl Archive {
     /// A try from start ended.
     /// room: the start's, which may be gone by now.
     pub fn tried(&mut self, start: Id, room: Option<Point>, frames: u64) {
-        let there = self.saves.get(&start).map(|save| self.spots[&save.place].live.clone()).unwrap_or_default();
+        let there: Vec<Id> = self.find(start).map(|save| self.at(&save.place).iter().map(|(id, _)| *id).collect()).unwrap_or_default();
         for id in there {
             Arc::make_mut(self.saves.get_mut(&id).expect("a live save")).tries += 1;
         }
@@ -281,7 +282,7 @@ impl Archive {
         }
         let uncovered = self.uncovered();
         let in_turn = |spot: &Spot| {
-            let mut there: Vec<Id> = spot.live.iter().take(1).chain(spot.live.iter().skip(1).rev()).copied().collect();
+            let mut there: Vec<Id> = spot.live.iter().take(1).chain(spot.live.iter().skip(1).rev()).map(|(id, _)| *id).collect();
             there.sort_by_key(|id| !uncovered.contains(id));
             there.into_iter().enumerate()
         };
