@@ -16361,6 +16361,17 @@ Found by reading; Metroid shows none of them. Each has a test on a made-up progr
 - **A still bar at the bottom** hid the scroll. Now the longest stretch of lines with one scroll counts. **Weak:** a still part at the top that is larger than what scrolls hides it now, and didn't before. Better would be to follow the part whose scroll changes over play.
 - **Same play as before?** Metroid from switching on, two dice, 15M frames, one thread: the same file (job 9428). The tiny game: the same file up to the leak's mend, another one with the check and the interrupt in (jobs 9446 to 9448). Why wasn't looked into; it leaves that interrupt on.
 
+## Free turns to rooms by when they last brought a place: worse in fresh games (Dec 31, 03:55; branch dry-rooms, tag saved-dry-rooms)
+In place of the rule that gives half of the free turns to rooms by newness. Counted because half of the late free tries begin in rooms dry for 1,000+ tries.
+
+| 100M frames | with | main |
+|---|---|---|
+| rooms, three fresh games | 60, 72, 60 | 77, 83, 77 |
+| places | 7,975, 9,766, 8,208 | 10,581, 11,282, 10,453 |
+| natural game from 10 billion: free tries in dry rooms / new places / new rooms | 39% / 38 / 0 | 56% / 32 / 0 |
+
+**Why, as a guess, not tested:** old rooms go on bringing small places for long, so "lately brought something" sends her back where newness drove her on. **Untested:** newness as it is, but without the rooms that have gone dry.
+
 ## A room is dreamt in again when its answer could be another (Dec 31, branch dreams-once)
 
 A third of all frames went to dreams whether or not there was anything to ask: in 7.0 billion frames of game 9702 (from switching on) 43,960 askings, 2,336M frames. Counted on its diary, before building: which askings would each rule have made, and what did those tell? "Sure" is a room that three dreams named before anybody stood there, which is what makes it a goal.
