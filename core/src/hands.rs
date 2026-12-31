@@ -62,7 +62,7 @@ impl Hands {
         let next = |(at, [before, last, next]): (usize, &[Step; 3])| Some((motion([before.moved, last.moved])?, next.moved.map(|_| at as u32 + 2)?));
         let mut moments: Vec<(Motion, u32)> = steps.array_windows().enumerate().filter_map(next).collect();
         moments.sort_unstable();
-        steps.iter().any(|step| step.moved.is_some_and(|px| px != [0, 0])).then_some(Hands { steps, moments })
+        moments.iter().any(|(motion, _)| motion[0] != [0, 0]).then_some(Hands { steps, moments })
     }
 
     /// The moments when she moved as now; if they are few, those when her last move was this one; if those are few too, all.
