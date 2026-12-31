@@ -16311,9 +16311,20 @@ Same start, same dice, both arms from late files of the big game:
 
 **What was wrong** (counted in a stored file of a natural game with both bosses dead, 7,014M frames). A goal's dreams all took "the first boss is dead". Using that in play, for the way it opens, clears the bit. So whoever had made that step lacked it again: in the first 14M frames after, those who had made both such steps had 29 turns, none toward a goal; who had made only the other, which keeps its bit, had 172 of 186. Three goals behind the way cost the first twice as many tries, and she would have been sent 41 rooms back to a dead boss.
 
-**Now** a save's line remembers what it gave and where: a bit of an item that went while something else that stays came. Who gave a thing in a room from which dreams that took it came to a goal isn't sent for it again, and goes on. Swapping one item for another anywhere else (the ice beam for the wave beam: 61 cases in one old game) changes nothing. Which save stays, what tries tell of the roads and what the way on costs her go by what is really held, as before.
+**Now** a save's line remembers what it gave and where: a bit of an item that went while something else that stays came. For a goal whose dreams began in that room, and of which any used the thing, it counts as still held: she isn't sent for it again, and her way on costs what it costs who is about to give it. Swapping one item for another anywhere else (the ice beam for the wave beam: 61 cases in one old game) changes nothing. Which save stays and what tries tell of the roads go by what is really held, as before.
 
-**Weak.** Her way on is priced like that of who never had it, until some like her come through: some twice as dear as that of who still has it. The room is the one where the try began: who comes from next door and uses it up in the same try isn't known to have. Saves in files from before don't know what they gave; who makes the step from now on does. The file's format stays the same.
+**The first form did nothing in play** (f372ec18, on main for some half an hour). It only no longer sent her back. Played on 5 minutes from the same file: 378 savers had raised the statue, 28 turns, none toward a goal, while four goals right behind it had 104,000. A count of whom the draw takes said why: her road was still priced by what she held, 17,055 tries against 1,315 for who stood beside her and hadn't raised it yet (30,051 against 14,310 for the next goal), and the nearest go first. Now both cost 1,315 (and 14,310).
+
+Played on from the same file, one run each, with other dice, so luck isn't ruled out; rooms by the diary, no picture looked at:
+
+| | first form (f372ec18) | now (6e5217d6) |
+|---|---|---|
+| frames played | 174M | 172M |
+| living saves whose line raised the statue | 378 | 6,631 |
+| their turns: free, toward a goal | 28, 0 | 8,113, 662 |
+| the four goals' rooms behind it | none entered | all four, 78 to 79M frames in |
+
+**Weak.** Her tries are still noted as those of who lacks the thing, so her failures don't make her road dearer. Where no holder tries, her room stays the nearest however vain, and can keep half of that goal's turns. If the game shows that, a try should also note what she had given. The room is the one where the try began: who comes from next door and uses the thing up in the same try isn't known to have. Saves in files from before don't know what they gave, and hold their places against newcomers who do and are no better. A swap in a room that the goal's own dreams began in is final for that goal: nobody sends her for the old item again, however often she fails. The file's format stays the same.
 
 ## 2026-12-31: A new room elsewhere ended everybody's fight
 
