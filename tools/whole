@@ -10,23 +10,26 @@ service=explorer-whole-$2.service
 unit=$HOME/.config/systemd/user/$service
 refuse() { echo "$1" >&2; exit 1; }
 
+rom=$(sha256sum "$1" | cut -d' ' -f1)
+until=$(date -d "+${DAYS:-1} days" +%s)
 if [ -e "$unit" ]; then
-  cmp -s "$1" "$folder/game.nes" || refuse "$folder is another game"
+  grep -q "^rom=$rom" "$folder/game.txt" || refuse "$folder isn't this game"
   [ ! -e "$folder/game.run.mp4" ] || refuse "it is beaten: $folder/game.run.mp4"
+  systemctl --user is-active "$service" && exit
+  echo "until=$until" >> "$folder/game.txt"
   systemctl --user enable --now "$service"
-  echo "it goes on, by the program and to the end of $folder/game.txt"
+  echo "it goes on until $(date -d "@$until"), by the program and in the memory that $folder/game.txt names"
   exit
 fi
 [ ! -e "$folder/game.run" ] || refuse "another program may have played what lies in $folder"
 commit=$(git -C "$repo" rev-parse HEAD)
 [ -z "$(git -C "$repo" status --porcelain)" ] || echo "what isn't committed here doesn't play"
 git -C "$repo" merge-base --is-ancestor "$commit" github/main || echo "$commit isn't on main as far as is known here"
-rom=$(sha256sum "$1" | cut -d' ' -f1)
 seed=$((16#$(git hash-object --stdin <<< "$commit $2" | cut -c1-8)))
 memory=${MEMORY:-16G}
-until=$(date -d "+${DAYS:-1} days" +%s)
-export WRITE_GB=5 # each time it starts
-"$repo/tools/capped" "$memory" true || { [ $? = 75 ] && echo "it tries again each minute"; } || refuse "how much memory is $memory?"
+write_gb=5 # each time it starts
+PYTHONPATH=$repo python3 -c 'import sys, write_budget as b; sys.exit(b.bytes_of(sys.argv[1]) > b.memory_limit() or float(sys.argv[2]) * b.GB > b.daily_bytes())' "$memory" $write_gb ||
+  refuse "this machine never has $memory for a game, or $write_gb GB of writes in a day"
 
 mkdir -p "$folder"
 nix build "git+file://$repo?rev=$commit" --out-link "$folder/program" # with its tests; nothing sweeps away what a link names
@@ -50,7 +53,7 @@ rm -rf tmp && mkdir tmp # half a film, if it was killed there
 minutes=\$(((until - \$(date +%s)) / 60))
 if ((minutes > -600)); then # so long it tries to film a win
   minutes=\$((minutes > 0 ? minutes : 0))
-  export EXPLORER_HOME=\$PWD TMPDIR=\$PWD/tmp LONG="a whole game" LONG_MINUTES=\$((minutes + 120)) WRITE_GB=$WRITE_GB WAIT_FOR_MEMORY=1 # that wait comes on top
+  export EXPLORER_HOME=\$PWD TMPDIR=\$PWD/tmp LONG="a whole game" LONG_MINUTES=\$((minutes + 120)) WRITE_GB=$write_gb WAIT_FOR_MEMORY=1 # that wait comes on top
   tools/capped "\$memory" "\$program/bin/explorer" play game.nes game.run --seed "\$seed" --threads "\$(nproc)" --minutes \$minutes
 fi
 systemctl --user disable --now $service
@@ -78,4 +81,4 @@ END
 systemctl --user daemon-reload
 systemctl --user enable --now "$service"
 cat "$folder/game.txt"
-[ "$(loginctl show-user "$USER" -p Linger --value)" = yes ] || echo "it stops when the last login of $USER here ends, and goes on with the next one, or when this command is given again"
+[ "$(loginctl show-user "$USER" -p Linger --value)" = yes ] || echo "it stops when the last login of $USER here ends, and goes on with the next one; this command, given again, makes it go on for as many days anew"
