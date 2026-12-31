@@ -9,3 +9,4 @@ core/target/
 *.next
 *.begun
 *.mp4
+runs/

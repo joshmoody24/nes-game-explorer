@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Lands the branch checked out here on main: merges main, has the queue run tools/test on the two together, pushes, and begins again if main has moved meanwhile.
-# Then the branch is deleted, here and on GitHub. Whatever fails, the branch stays as it was.
+# Lands the branch checked out here on main: has the queue run tools/test on the two merged, pushes that, and begins again if main has moved meanwhile. Then the
+# branch is deleted, here and on GitHub. This checkout isn't touched before; what is committed meanwhile doesn't land.
 # Usage, in a clean worktree: tools/land ANSWER_FILE. Its first line, from whoever reviewed the branch: NOTHING BLOCKING <git rev-parse HEAD^{tree}>
 # Where main doesn't merge cleanly, merge it by hand; that needs a new review.
 set -euo pipefail
@@ -8,26 +8,27 @@ refuse() { echo "land: $1" >&2; exit 1; }
 answer=$(head -n 1 "$1")
 cd "$(dirname "$0")/.."
 branch=$(git symbolic-ref --short HEAD)
+reviewed=$(git rev-parse HEAD)
 [ "$branch" != main ] || refuse "main is where a branch lands"
 [ -z "$(git status --porcelain)" ] || refuse "the worktree isn't clean"
-[ "$answer" = "NOTHING BLOCKING $(git rev-parse 'HEAD^{tree}')" ] || refuse "no review found nothing blocking in $(git rev-parse 'HEAD^{tree}'), this branch's files"
+[ "$answer" = "NOTHING BLOCKING $(git rev-parse "$reviewed^{tree}")" ] || refuse "no review found nothing blocking in $(git rev-parse "$reviewed^{tree}"), this branch's files"
 
-trap 'set +e; git merge --abort 2> /dev/null; git checkout -q "$branch"; git push -q github --delete "landing-$branch"' EXIT
-git checkout -q --detach
 landed=
 while [ -z "$landed" ]; do
   git fetch -q github
-  git merge -q --no-edit github/main
-  git push -q github "HEAD:refs/heads/landing-$branch" # the queue plays only what is on GitHub
-  tools/job wait "$(tools/job add --who land --cores 4 --memory 6G --minutes 10 --why "the suite before $branch lands" --first --commit "$(git rev-parse HEAD)" -- tools/test)"
-  git push -q github HEAD:main && landed=yes || { git fetch -q github; [ -n "$(git rev-list HEAD..github/main)" ]; }
+  main=$(git rev-parse github/main)
+  tree=$(git merge-tree --write-tree "$main" "$reviewed") || refuse "main doesn't merge cleanly: $tree"
+  both=$(git commit-tree -p "$main" -p "$reviewed" -m "Merge $branch" "$tree")
+  git push -q github "$both:refs/heads/landing-$both" # the queue plays only what is on GitHub
+  job=$(tools/job add --who land --cores 4 --memory 6G --minutes 10 --why "the suite before $branch lands" --first --commit "$both" -- tools/test) && tools/job wait "$job" && green=yes || green=
+  git push -q github --delete "landing-$both"
+  [ -n "$green" ] || refuse "tools/test failed on $branch with main"
+  git push -q github "$both:refs/heads/main" && landed=yes || { git fetch -q github; [ "$(git rev-parse github/main)" != "$main" ]; }
 done
 
-trap - EXIT
-git rev-parse HEAD
+echo "$both"
 set +e # it has landed, whatever becomes of the branches
-git push -q github --delete "landing-$branch"
-git branch -q --unset-upstream "$branch" 2> /dev/null
-git branch -q -d "$branch"
-if git merge-base --is-ancestor "github/$branch" HEAD 2> /dev/null; then git push -q github --delete "$branch"; fi
+[ "$(git rev-parse "$branch")" = "$reviewed" ] || { echo "land: $branch has gone on, so it stays" >&2; exit 0; }
+git checkout -q --detach "$both" && git branch -q -D "$branch"
+[ "$(git ls-remote github "refs/heads/$branch" | cut -f 1)" != "$reviewed" ] || git push -q github --delete "$branch"
 exit 0
