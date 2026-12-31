@@ -11,7 +11,7 @@ use crate::archive::{Archive, Save};
 use crate::dice::Dice;
 use crate::goals::{rooms_wanted, Aim};
 use crate::lines::Id;
-use crate::place::Point;
+use crate::progress::{progress, Progress};
 use crate::turns::{who_goes, Toward};
 use crate::walk::Walk;
 use crate::world::World;
@@ -26,16 +26,13 @@ const FILL_UP: f64 = 0.5;
 
 const BY_ROOM: f64 = 0.5; // of the free turns: if all went by room, old rooms that need many tries would get too few; if none did, the newest would
 
-/// By end, how many knew no way
-type Lost = BTreeMap<Point, usize>;
-
-/// Who goes, the newest save that was asked about, and the run's tries up to then
-type Found = (Id, Lost, Vec<Toward>, Option<u64>);
+/// The newest save that was asked about, who goes and how far they are, and the run's tries up to then
+type Found = (Id, Vec<Toward>, Vec<Progress>, Option<u64>);
 
 fn find_who_goes(world: World) -> Found {
     let going = who_goes(&world);
-    let lost = going.iter().map(|toward| (toward.end, toward.lost)).collect();
-    (world.archive.newest(), lost, going, Some(world.tries))
+    let progress = progress(&world, &going);
+    (world.archive.newest(), going, progress, Some(world.tries))
 }
 
 /// Finds who goes in one copy of the world after the other. One thread for all: an answer takes a gigabyte, malloc keeps that much in each of its arenas that ever held one,
@@ -71,7 +68,10 @@ pub struct Choice {
     finder: Finder,
     /// Found meanwhile: that can take a second and more, and the world stands still for whoever reads it
     finding: Option<Receiver<Found>>,
-    pub lost: Lost,
+    /// As who goes was last found
+    pub progress: Vec<Progress>,
+    /// The diary doesn't tell of that yet
+    pub has_news: bool,
     /// The run's tries that the prices in use know of, if there are any
     pub priced_at: Option<u64>,
     /// Since the program began: turns while an end was known that somebody should go to, and those of them toward one
@@ -113,7 +113,7 @@ impl Drawn {
 
 impl Choice {
     pub fn new(threads: usize) -> Self {
-        Choice { threads, crowd: Drawn::default(), rooms: Vec::new(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finder: Finder::new(find_who_goes), finding: None, lost: BTreeMap::new(), priced_at: None, turns: [0; 2], took: Duration::ZERO, walk: Walk::default() }
+        Choice { threads, crowd: Drawn::default(), rooms: Vec::new(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finder: Finder::new(find_who_goes), finding: None, progress: Vec::new(), has_news: true, priced_at: None, turns: [0; 2], took: Duration::ZERO, walk: Walk::default() }
     }
 
     /// Saves may have gone, or hold something else, and who goes is asked anew. Call it from one thread always: malloc keeps the room of a freed copy for the thread that
@@ -135,11 +135,11 @@ impl Choice {
         let Some(finding) = &self.finding else { return };
         let began = Instant::now();
         let heard = if self.threads == 1 { finding.recv().map_err(TryRecvError::from) } else { finding.try_recv() };
-        let (newest, lost, toward, priced_at) = match heard {
+        let (newest, toward, progress, priced_at) = match heard {
             Err(TryRecvError::Empty) => return,
             heard => heard.expect("finding who goes failed"),
         };
-        (self.finding, self.lost, self.toward, self.priced_at) = (None, lost, toward, priced_at);
+        (self.finding, self.toward, self.progress, self.has_news, self.priced_at) = (None, toward, progress, true, priced_at);
         self.newcomers = world.archive.since(newest).map(|(id, _)| id).collect();
         self.let_join(world);
         self.leave_out_unwanted(world);
@@ -150,14 +150,16 @@ impl Choice {
     fn leave_out_unwanted(&mut self, world: &World) {
         let wanted = rooms_wanted(world);
         self.toward.retain(|toward| wanted.contains_key(&toward.end));
-        self.lost.retain(|end, _| wanted.contains_key(end));
+        let known = self.progress.len();
+        self.progress.retain(|one| one.goal.room().is_some_and(|end| wanted.contains_key(&end)));
+        self.has_news |= self.progress.len() < known;
     }
 
     /// And what for, if toward a goal.
     pub fn pick(&mut self, world: &World, dice: &mut Dice) -> (Id, Option<Aim>) {
         self.hear_who_goes(world);
         self.let_join(world);
-        self.turns[0] += u64::from(!self.lost.is_empty());
+        self.turns[0] += u64::from(!self.progress.is_empty());
         let supplies = self.supplies();
         let mut toward: Vec<&mut Toward> = self.toward.iter_mut().filter(|toward| !toward.is_empty()).collect();
         let is_for_a_goal = !toward.is_empty() && dice.chance(TOWARD_GOALS);
@@ -245,6 +247,7 @@ pub fn rarely_tried(tries: u64) -> u64 {
 mod tests {
     use super::*;
     use std::sync::Arc;
+    use crate::place::Point;
 
     use crate::counts::{Entry, Hoard, Kind};
     use crate::keep::Visit;
@@ -627,11 +630,12 @@ mod tests {
             choice.new_round(&world);
             assert!(choice.finding.is_some() || !choice.toward.is_empty(), "found at once, or soon");
             while choice.finding.is_some() { choice.hear_who_goes(&world); }
-            assert_eq!(choice.toward.len(), 1);
+            assert_eq!((choice.toward.len(), choice.progress.len()), (1, 1));
+            choice.has_news = false;
             world.dreams.clear();
             choice.new_round(&world);
             choice.pick(&world, &mut Dice::new(&[1]));
-            assert!(choice.finding.is_none() && choice.toward.is_empty() && choice.lost.is_empty());
+            assert!(choice.finding.is_none() && choice.toward.is_empty() && choice.progress.is_empty() && choice.has_news);
         }
     }
 

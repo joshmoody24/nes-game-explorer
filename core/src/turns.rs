@@ -2,6 +2,7 @@
 //! does, or as much as a fight there was seen to use up, one for who holds half of it, one for a quarter, and so on, and all have as many turns. In each the foremost go: half
 //! of its turns are the nearest ones', half of the others the next ones'. That turns were in vain is seen when who goes is found anew (choice.rs), by the prices.
 #![forbid(unsafe_code)]
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -45,8 +46,7 @@ pub struct Means {
 impl Means {
     pub fn of(asks: &Asks, hoard: &Hoard, save: &Save) -> Self {
         let held = &asks.goes_with(hoard, save);
-        let holds = |(byte, bits): Win| hoard.of_byte(held, byte) & bits == bits;
-        let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| !item.wins().is_some_and(holds)).copied().collect();
+        let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| !item.is_held(hoard, held)).copied().collect();
         let much = |byte| hoard.of_byte(held, byte);
         let the_most = asks.amounts.iter().map(|&byte| (byte, asks.most.get(&byte).copied().unwrap_or(0)));
         let used_up = asks.fights.iter().flat_map(|fight| fight.needs(&asks.most)).filter_map(|need| Some((need.wins()?.0, need.least())));
@@ -60,7 +60,12 @@ impl Means {
     }
 }
 
-/// Who is fuller, all supplies together, than the fullest who came to a room was as she set out. By levels: roads tell no more.
+/// Of these supplies together, each with the most that anybody holds of it. By levels: roads tell no more.
+fn fullness_of(holding: &Holding, supplies: impl Iterator<Item = (Win, u8)>) -> u64 {
+    fullness(supplies.map(|(supply, most)| (least(holding.much(supply)), most)))
+}
+
+/// Who is fuller, all supplies together, than the fullest who came to a room was as she set out.
 struct Fuller {
     room: u32,
     than: u64,
@@ -75,7 +80,7 @@ impl Fuller {
     }
 
     fn fullness(&self, holding: &Holding) -> u64 {
-        fullness(self.most.iter().map(|(&supply, &most)| (least(holding.much(supply)), most)))
+        fullness_of(holding, self.most.iter().map(|(&supply, &most)| (supply, most)))
     }
 
     fn is(&self, hoard: &Hoard, held: &[u8]) -> bool {
@@ -253,6 +258,33 @@ impl Toward {
     pub fn is_empty(&self) -> bool {
         self.teams.values().all(|team| team.rooms.is_empty())
     }
+
+    /// What is wished for at the end: to stand there, or a number of that room at its own end
+    pub fn goal(&self) -> Goal {
+        self.search.asks.last.iter().find_map(|way| way.moves).unwrap_or(Goal::Stand(self.end))
+    }
+
+    pub fn going(&self) -> usize {
+        self.teams.values().flat_map(|team| team.rooms.values()).flat_map(|spots| spots.values()).map(Vec::len).sum()
+    }
+
+    /// The nearest of all, and the nearest of those who hold the most of what any way takes of supplies, all together
+    pub fn foremost_and_fullest(&self) -> [Option<Goer<'_>>; 2] {
+        let nearest = || self.teams.iter().filter_map(|(means, team)| {
+            let (&stand, spots) = team.rooms.first_key_value()?;
+            Some(Goer { id: *spots.values().flatten().next()?, stand, means })
+        });
+        let asks = &self.search.asks;
+        let supplies: BTreeSet<usize> = asks.amounts.iter().copied().chain(asks.use_up()).collect();
+        let fullness = |means: &Means| fullness_of(&means.holding, supplies.iter().filter_map(|&byte| Some(((byte, 255), *asks.most.get(&byte)?))));
+        [nearest().min_by_key(|goer| goer.stand), nearest().min_by_key(|goer| (Reverse(fullness(goer.means)), goer.stand))]
+    }
+}
+
+pub struct Goer<'a> {
+    pub id: Id,
+    pub stand: Stand,
+    pub means: &'a Means,
 }
 
 /// How many tries it is for her, what she wins first, and her room
@@ -388,6 +420,15 @@ mod tests {
         let (untried, tried) = (after(0), after(99));
         assert!(is_near(untried[&3], 0.5) && is_near(untried[&1], untried[&2]), "{untried:?}");
         assert!(is_near(tried[&3], 0.5) && tried[&1] < 0.2 * tried[&2], "{tried:?}");
+    }
+
+    #[test]
+    fn the_fullest_holds_the_most_of_the_supplies_asked_for_whatever_would_do_for_a_fight() {
+        let mut toward = toward(four()[..3].iter().zip([6, 8, 8]).map(|(save, level)| (save, level, 0, 10 * save.0)));
+        let ids = |toward: &Toward| toward.foremost_and_fullest().map(|goer| goer.unwrap().id.0);
+        assert_eq!(ids(&toward), [1, 1], "nothing is asked for");
+        Arc::get_mut(&mut toward.search).unwrap().asks = Asks { amounts: [0].into(), most: [(0, 250)].into(), ..Asks::default() };
+        assert_eq!(ids(&toward), [1, 2]);
     }
 
     #[test]
