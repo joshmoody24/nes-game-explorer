@@ -224,9 +224,9 @@ impl LastStep {
         LastStep { room, to, wins, upto: 1, in_dreams: None, uses: [].into(), then: None }
     }
 
-    /// How much of what it wins she lacks; an item she hasn't, or nobody would go for it
+    /// How much of what it wins she lacks
     pub fn lacks(&self, much: &dyn Fn(usize) -> u8) -> u8 {
-        self.upto.saturating_sub(self.wins.filter(|(_, bits)| *bits == 255).map_or(0, |(byte, _)| much(byte)))
+        self.upto.saturating_sub(self.wins.map_or(0, |(byte, bits)| much(byte) & bits))
     }
 
     pub fn passage(&self) -> Passage {

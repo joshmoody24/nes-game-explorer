@@ -11,7 +11,7 @@ use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::choice::{cumulative, rarely_tried};
-use crate::counts::{fullness, least, level, Hoard};
+use crate::counts::{fullness, halvings, level, Hoard};
 use crate::dice::Dice;
 use crate::dreams::Win;
 use crate::goals::{holding, searches, supplies, Aim, Asks, Goal, Search};
@@ -47,11 +47,12 @@ impl Means {
     pub fn of(asks: &Asks, hoard: &Hoard, save: &Save) -> Self {
         let held = &asks.goes_with(hoard, save);
         let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| !item.is_held(hoard, held)).copied().collect();
-        let much = |byte| hoard.of_byte(held, byte);
+        let levels = |(byte, most): (usize, u8)| (level(hoard.of_byte(held, byte)), level(most));
         let the_most = asks.amounts.iter().map(|&byte| (byte, asks.most.get(&byte).copied().unwrap_or(0)));
         let used_up = asks.fights.iter().flat_map(|fight| fight.needs(&asks.most)).filter_map(|need| Some((need.wins()?.0, need.least())));
-        let halvings = the_most.chain(used_up).map(|(byte, wanted)| level(wanted).saturating_sub(level(much(byte))));
-        let halvings = halvings.chain(asks.halvings_of_all(much)).max().unwrap_or(0);
+        let each = the_most.chain(used_up).map(|one| halvings(std::iter::once(levels(one))));
+        let all = asks.is_use_unknown().then(|| halvings(asks.most.iter().map(|(&byte, &most)| levels((byte, most)))));
+        let halvings = each.chain(all).max().unwrap_or(0);
         Means { holding: holding(&asks.things, hoard, held), halvings, lacks }
     }
 
@@ -60,9 +61,9 @@ impl Means {
     }
 }
 
-/// Of these supplies together, each with the most that anybody holds of it. By levels: roads tell no more.
+/// Of these supplies together, each with the most that anybody holds of it
 fn fullness_of(holding: &Holding, supplies: impl Iterator<Item = (Win, u8)>) -> u64 {
-    fullness(supplies.map(|(supply, most)| (least(holding.much(supply)), most)))
+    fullness(supplies.map(|(supply, most)| (holding.much(supply), level(most))))
 }
 
 /// Who is fuller, all supplies together, than the fullest who came to a room was as she set out.

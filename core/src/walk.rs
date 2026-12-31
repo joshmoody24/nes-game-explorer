@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
 use crate::archive::Save;
-use crate::counts::{fullness, Kind};
+use crate::counts::{fullness, level, Kind};
 use crate::lines::Id;
 use crate::roads::To;
 use crate::world::World;
@@ -54,7 +54,7 @@ impl Candidates {
     }
 
     fn rank(&self, id: Id, save: &Save) -> Rank {
-        (fullness(self.most.iter().map(|(&k, &most)| (save.visit.held[k], most))), Reverse(save.tries), Reverse(id))
+        (fullness(self.most.iter().map(|(&k, &most)| (level(save.visit.held[k]), level(most)))), Reverse(save.tries), Reverse(id))
     }
 
     /// Whoever is gone or left out is forgotten.

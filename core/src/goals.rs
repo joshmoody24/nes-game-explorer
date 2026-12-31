@@ -11,7 +11,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
-use crate::counts::{fullness, least, level, Entry, Held, Hoard, Kind};
+use crate::counts::{least, level, Entry, Held, Hoard, Kind};
 use crate::dreams::{Dream, Pushed, Win, A_TRY, NO_LUCK};
 use crate::fights::{fight, fights, line, to_its_end, won_next_door};
 use crate::lend::{self, Thing};
@@ -157,10 +157,9 @@ pub struct Asks {
 }
 
 impl Asks {
-    /// How much of all supplies together she holds, as halvings of the most that anybody does of each. None: every fight is known to use some up.
-    pub fn halvings_of_all(&self, holds: impl Fn(usize) -> u8) -> Option<u8> {
-        let all = |hers: &dyn Fn(usize, u8) -> u8| fullness(self.most.iter().map(|(&byte, &most)| (hers(byte, most), most))).max(1).ilog2();
-        self.fights.iter().any(|fight| fight.uses.is_empty()).then(|| all(&|_, most| most).saturating_sub(all(&|byte, _| holds(byte))) as u8) // who was made since may hold more
+    /// Of a fight that none is known to use up, any may be.
+    pub fn is_use_unknown(&self) -> bool {
+        self.fights.iter().any(|fight| fight.uses.is_empty())
     }
 
     /// The most of this supply that all together could take of anybody
@@ -191,9 +190,8 @@ impl Asks {
     /// Her first step on a way, and how much she has still to win by it. None: there is no way from that room, or she has all that is to be won.
     pub fn begins<'a>(&self, far: &'a Far, room: u32, hoard: &Hoard, save: &Save) -> Option<(&'a Step, u8)> {
         let step = far.get(&room)?;
-        let LastStep { wins, upto, .. } = *step.last;
-        let has = |(byte, bits): Win| hoard.of_byte(&save.visit.held, byte) & bits;
-        let lacks = self.fight_by(&step.last).map_or_else(|| upto.saturating_sub(wins.map_or(0, has)), |fight| fight.to_go(hoard, save));
+        let much = |byte| hoard.of_byte(&save.visit.held, byte);
+        let lacks = self.fight_by(&step.last).map_or_else(|| step.last.lacks(&much), |fight| fight.to_go(hoard, save));
         (lacks > 0).then_some((step, lacks))
     }
 
@@ -607,11 +605,13 @@ impl Search {
         [self.last_steps_without(ways, lacks, holding), items, amounts]
     }
 
-    /// From each room the cheapest way to make one of each of these; and each fight by itself where it is fought, for who has begun it: dear from its beginning, it may be cheap for her.
+    /// From each room the cheapest way to make one of each of these. And whatever takes several steps by itself where it is made: dear for who has all of them before her, it may
+    /// be cheap for her.
     fn ways_to_make(&self, ways: &mut Ways, last: &[LastSteps], holding: &Holding) -> Vec<Far> {
-        let fights = last.iter().flatten().filter(|step| self.asks.fight_by(step).is_some());
-        let begun: Vec<_> = fights.map(|step| Far::from_iter([(step.room, ways.there(step, holding))])).collect();
-        last.iter().map(|last| ways.find(last, holding)).chain(begun).collect()
+        let mut here: BTreeMap<u32, Vec<Step>> = BTreeMap::new();
+        last.iter().flatten().filter(|step| step.upto > 1).for_each(|step| here.entry(step.room).or_default().push(ways.there(step, holding)));
+        let nth = |k: usize| here.iter().filter_map(|(&room, steps)| Some((room, steps.get(k)?.clone()))).collect();
+        last.iter().map(|last| ways.find(last, holding)).chain((0..here.values().map(Vec::len).max().unwrap_or(0)).map(nth)).collect()
     }
 
     /// What she holds once she has won this too. Of an amount that nobody has as the most that anybody does: that nobody failed with more says nothing for it.
@@ -1462,9 +1462,35 @@ mod tests {
     }
 
     #[test]
-    fn who_was_made_since_and_is_fuller_than_anybody_was_is_of_the_first_basket() {
-        let asks = Asks { fights: vec![LastStep::to(1, None).into()], most: BTreeMap::from([(2, 10)]), ..Asks::default() };
-        assert_eq!([0, 4, 10, 40].map(|much| asks.halvings_of_all(|_| much).unwrap() > 0), [true, true, false, false]);
+    fn her_basket_is_the_same_whether_a_fights_use_is_known_or_not() {
+        let hoard = Hoard(vec![Entry { byte: 2, mask: 255, kind: Kind::Proven }]);
+        let of = |uses: &[(usize, f64)], has: u8| {
+            let fight = Way { uses: uses.iter().copied().collect(), ..LastStep::to(1, None).into() };
+            Means::of(&Asks { fights: vec![fight], most: [(2, 40)].into(), ..Asks::default() }, &hoard, &saver(START, vec![has])).halvings
+        };
+        let who_was_made_since_has = 200;
+        let all = [who_was_made_since_has, 40, 39, 32, 31, 20, 1, 0];
+        assert_eq!(all.map(|has| of(&[(2, 40.0)], has)), [0, 0, 0, 0, 1, 1, 5, 6]);
+        assert_eq!(all.map(|has| of(&[], has)), [0, 0, 0, 0, 1, 1, 5, 6]);
+    }
+
+    /// Where she stands one in five tries wins a unit. Next door each does, but the way there takes twelve.
+    #[test]
+    fn who_lacks_few_fetches_them_where_she_stands() {
+        let refill = To::Won(2, 255);
+        let holds = |has: u8| Holding::new([((2, 255), level(has))]);
+        let mut roads = crate::roads::Roads::default();
+        (0..500).for_each(|k| { roads.tried(0, &holds(31)); if k % 5 == 0 { roads.came(0, &holds(31), refill) } });
+        (0..600).for_each(|k| { roads.tried(0, &holds(31)); if k % 12 == 0 { roads.came(0, &holds(31), To::Room(2)) } });
+        (0..500).for_each(|k| { roads.tried(2, &holds(31)); roads.came(2, &holds(31), refill); if k % 5 == 0 { roads.came(2, &holds(31), To::Room(0)) } });
+        let mut ways = Ways::new(&roads, [(2, 255)].into(), &Passages::new());
+        let fetched: LastSteps = [0, 2].map(|room| LastStep { upto: 40, ..LastStep::to(room, Some(refill)) }).into();
+        let all = Search::default().ways_to_make(&mut ways, &[fetched], &holds(31));
+        let where_to = |has: u8| {
+            let price = |step: &Step| step.price(step.last.lacks(&|_| has), &Hers { much: &|_| has, ..Hers::default() });
+            all.iter().filter_map(|far| far.get(&0)).min_by_key(|step| price(step)).unwrap().last.room
+        };
+        assert_eq!([39, 31, 16].map(where_to), [0, 2, 2]);
     }
 
     /// A dying save can hold any amount for a moment, and no more than what lasts counts as held.

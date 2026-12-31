@@ -81,9 +81,15 @@ pub fn most_of(level: u8) -> u8 {
     u8::MAX.checked_shr(u8::BITS - u32::from(level)).unwrap_or(0)
 }
 
-/// Of some supplies together: the sum of the parts that she holds of the most anybody does, each given as (hers, the most).
+/// How full she is of some supplies together, each given by its levels as (hers, the most that anybody holds): a part for each, halved for each level below the most.
 pub fn fullness(supplies: impl Iterator<Item = (u8, u8)>) -> u64 {
-    supplies.map(|(hers, most)| (u64::from(hers) << 32) / u64::from(most.max(1))).sum()
+    supplies.filter(|(_, most)| *most > 0).map(|(hers, most)| 1 << (32 - most.saturating_sub(hers))).sum()
+}
+
+/// How often the most of all these together is to be halved, until she holds as much.
+pub fn halvings(supplies: impl Iterator<Item = (u8, u8)> + Clone) -> u8 {
+    let halvings_of = |full: u64| full.max(1).ilog2() as u8;
+    halvings_of(fullness(supplies.clone().map(|(_, most)| (most, most)))) - halvings_of(fullness(supplies))
 }
 
 impl Hoard {
