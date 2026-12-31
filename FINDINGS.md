@@ -16313,7 +16313,16 @@ Same start, same dice, both arms from late files of the big game:
 
 **Now** a save's line remembers what it gave and where: a bit of an item that went while something else that stays came. For a goal whose dreams began in that room, and of which any used the thing, it counts as still held: she isn't sent for it again, and her way on costs what it costs who is about to give it. Swapping one item for another anywhere else (the ice beam for the wave beam: 61 cases in one old game) changes nothing. Which save stays and what tries tell of the roads go by what is really held, as before.
 
-**The first form did nothing in play** (f372ec18, on main for some half an hour). It only no longer sent her back. Played on 5 minutes from the same file: 378 savers had raised the statue, 28 turns, none toward a goal, while four goals right behind it had 104,000. A count of whom the draw takes said why: her road was still priced by what she held, 17,055 tries against 1,315 for who stood beside her and hadn't raised it yet (30,051 against 14,310 for the next goal), and the nearest go first. Now, reckoned on the same file and not played yet, both cost 1,315 (and 14,310).
+**The first form did nothing in play** (f372ec18, on main for some half an hour). It only no longer sent her back. Played on 5 minutes from the same file: 378 savers had raised the statue, 28 turns, none toward a goal, while four goals right behind it had 104,000. A count of whom the draw takes said why: her road was still priced by what she held, 17,055 tries against 1,315 for who stood beside her and hadn't raised it yet (30,051 against 14,310 for the next goal), and the nearest go first. Now both cost 1,315 (and 14,310).
+
+Played on from the same file, one run each, with other dice, so luck isn't ruled out; rooms by the diary, no picture looked at:
+
+| | first form (f372ec18) | now (6e5217d6) |
+|---|---|---|
+| frames played | 174M | 172M |
+| savers there who raised the statue | 378 | 6,631 |
+| their turns: free, toward a goal | 28, 0 | 8,113, 662 |
+| the four goals' rooms behind it | none entered | all four, 78 to 79M frames in |
 
 **Weak.** Her tries are still noted as those of who lacks the thing, so her failures don't make her road dearer. Where no holder tries, her room stays the nearest however vain, and can keep half of that goal's turns. If the game shows that, a try should also note what she had given. The room is the one where the try began: who comes from next door and uses the thing up in the same try isn't known to have. Saves in files from before don't know what they gave, and hold their places against newcomers who do and are no better. A swap in a room that the goal's own dreams began in is final for that goal: nobody sends her for the old item again, however often she fails. The file's format stays the same.
 
@@ -16362,3 +16371,14 @@ Found by reading; Metroid shows none of them. Each has a test on a made-up progr
 - **A new run plays 1,000 random steps both ways** and refuses a game that drifts; some 0.07 s for Metroid. A pass is no proof. MMC5 cartridges are refused by their number.
 - **A still bar at the bottom** hid the scroll. Now the longest stretch of lines with one scroll counts. **Weak:** a still part at the top that is larger than what scrolls hides it now, and didn't before. Better would be to follow the part whose scroll changes over play.
 - **Same play as before?** Metroid from switching on, two dice, 15M frames, one thread: the same file (job 9428). The tiny game: the same file up to the leak's mend, another one with the check and the interrupt in (jobs 9446 to 9448). Why wasn't looked into; it leaves that interrupt on.
+
+## Free turns to rooms by when they last brought a place: worse in fresh games (Dec 31, 03:55; branch dry-rooms, tag saved-dry-rooms)
+In place of the rule that gives half of the free turns to rooms by newness. Counted because half of the late free tries begin in rooms dry for 1,000+ tries.
+
+| 100M frames | with | main |
+|---|---|---|
+| rooms, three fresh games | 60, 72, 60 | 77, 83, 77 |
+| places | 7,975, 9,766, 8,208 | 10,581, 11,282, 10,453 |
+| natural game from 10 billion: free tries in dry rooms / new places / new rooms | 39% / 38 / 0 | 56% / 32 / 0 |
+
+**Why, as a guess, not tested:** old rooms go on bringing small places for long, so "lately brought something" sends her back where newness drove her on. **Untested:** newness as it is, but without the rooms that have gone dry.

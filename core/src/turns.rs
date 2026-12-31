@@ -14,7 +14,7 @@ use crate::counts::{fullness, least, level, Hoard};
 use crate::dice::Dice;
 use crate::dreams::{Pushed, Win};
 use crate::fights::gives_out;
-use crate::goals::{holding, searches, supplies, value, Aim, Asks, Search};
+use crate::goals::{holding, searches, supplies, Aim, Asks, Search};
 use crate::lines::Id;
 use crate::place::{Place, Point};
 use crate::lend::Thing;
@@ -46,12 +46,13 @@ pub struct Means {
 }
 
 impl Means {
-    pub fn of(asks: &Asks, hoard: &Hoard, room: u32, held: &[u8]) -> Self {
-        let lacks: BTreeSet<Thing> = asks.items.iter().filter(|item| !item.is_in(value(hoard, held, item.byte))).copied().collect();
-        let steps = |thing: &Thing| asks.fights_for((thing.byte, thing.bits)).map(|fight| (fight, fight.to_go(room, hoard, held)));
-        let before_her: Vec<_> = lacks.iter().filter_map(|thing| steps(thing).min_by_key(|(fight, steps)| (fight.room != room, *steps))).collect();
+    pub fn of(asks: &Asks, hoard: &Hoard, save: &Save) -> Self {
+        let held = &asks.goes_with(hoard, save);
+        let lacks: BTreeSet<Thing> = asks.items.iter().filter(|item| !item.is_in(hoard.of_byte(held, item.byte))).copied().collect();
+        let steps = |thing: &Thing| asks.fights_for((thing.byte, thing.bits)).map(|fight| (fight, fight.to_go(hoard, save)));
+        let before_her: Vec<_> = lacks.iter().filter_map(|thing| steps(thing).min_by_key(|(fight, steps)| (!fight.is_there(save), *steps))).collect();
         let amounts = asks.amounts.iter().copied().chain(asks.use_up());
-        let halvings = |byte| level(asks.most.get(&byte).copied().unwrap_or(0)).saturating_sub(level(value(hoard, held, byte)));
+        let halvings = |byte| level(asks.most.get(&byte).copied().unwrap_or(0)).saturating_sub(level(hoard.of_byte(held, byte)));
         Means { short: gives_out(&before_her, hoard, held, &asks.most), holding: holding(&asks.things, hoard, held), halvings: amounts.map(halvings).max().unwrap_or(0), lacks }
     }
 
@@ -193,20 +194,21 @@ impl Toward {
 
     fn alike<'a>(&self, world: &World, savers: impl Iterator<Item = (Id, &'a Save)>) -> BTreeMap<Means, Vec<(Id, &'a Save)>> {
         let asks = &self.search.asks;
-        let mut by_held = FxHashMap::<_, (u32, Vec<_>)>::default(); // saves are many, what they hold is mostly the same
+        let mut by_held = FxHashMap::<_, Vec<_>>::default(); // saves are many, what they hold is mostly the same
         for (id, save) in savers {
             if let Some(room) = world.room_of(&save.place).filter(|room| self.search.is_last(*room) || self.fuller.as_ref().is_none_or(|fuller| fuller.room != *room)) {
-                let fights_there = asks.fights.iter().any(|fight| fight.room == room);
-                by_held.entry((&save.visit.held, &save.gave, fights_there.then_some(room))).or_insert_with(|| (room, Vec::new())).1.push((id, save));
+                let fights_there = asks.fights.iter().any(|fight| fight.is_there(save));
+                by_held.entry((&save.visit.held, &save.gave, fights_there.then_some(room))).or_default().push((id, save));
             }
         }
         let mut all: BTreeMap<Means, Vec<_>> = BTreeMap::new();
-        for ((held, gave, _), (room, saves)) in by_held {
+        for ((held, ..), alike) in by_held {
             let hoard = &world.archive.hoard;
-            if self.fuller.as_ref().is_some_and(|fuller| fuller.room != room && !fuller.is(hoard, held)) {
+            let one = alike[0].1;
+            if self.fuller.as_ref().is_some_and(|fuller| world.room_of(&one.place) != Some(fuller.room) && !fuller.is(hoard, held)) {
                 continue;
             }
-            all.entry(Means::of(asks, hoard, room, &asks.goes_with(hoard, held, gave))).or_default().extend(saves);
+            all.entry(Means::of(asks, hoard, one)).or_default().extend(alike);
         }
         all
     }
@@ -274,7 +276,7 @@ impl Toward {
 
     /// To an end that asks nothing
     pub fn by(ways: Ways) -> Self {
-        let means = Means::of(&Asks::default(), &Hoard::default(), 0, &[]);
+        let means = Means::of(&Asks::default(), &Hoard::default(), &Save::there(Place::Beaten, Vec::new()));
         Toward { teams: [(means, Team::by(ways))].into(), ..Toward::default() }
     }
 
@@ -292,11 +294,10 @@ mod tests {
 
     use super::*;
     use crate::counts::{Entry, Kind};
-    use crate::keep::Visit;
     use crate::roads::Holding;
 
     fn save(cell: i64, held: [u8; 2]) -> Save {
-        Save { place: Place::Scroll { room: [0, 0], cell: [cell, 0], pushed: None }, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(cell as u64), before: None, came_in: None, gave: Default::default(), state: Default::default() }
+        Save { ground: Id(cell as u64), ..Save::there(Place::Scroll { room: [0, 0], cell: [cell, 0], pushed: None }, held.into()) }
     }
 
     fn archive(saves: &[(u64, Save)]) -> Archive {
@@ -394,5 +395,13 @@ mod tests {
         assert_eq!(parts(&mut toward, &archive(&saves[3..]), 9).into_keys().collect::<Vec<_>>(), [4]);
         assert!(toward.pick(&archive(&[]), &mut Dice::new(&[1])).is_none());
         assert!(toward.is_empty());
+    }
+
+    #[test]
+    fn she_holds_as_much_as_half_the_most_if_she_does_so_of_each_amount() {
+        let hoard = Hoard([2, 3].map(|byte| Entry { byte, mask: 255, kind: Kind::Proven }).to_vec());
+        let asks = Asks { amounts: [2, 3].into(), most: [(2, 40), (3, 200)].into(), ..Asks::default() };
+        let halvings = |held: [u8; 2]| Means::of(&asks, &hoard, &save(0, held)).halvings;
+        assert_eq!([[40, 200], [40, 100], [20, 200], [40, 50], [40, 0]].map(halvings), [0, 1, 1, 2, 8]);
     }
 }

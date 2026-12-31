@@ -47,6 +47,14 @@ pub struct Save {
     pub state: Packed,
 }
 
+#[cfg(test)]
+impl Save {
+    /// Whom nobody tried yet
+    pub fn there(place: Place, held: Vec<u8>) -> Self {
+        Save { place, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(0), before: None, came_in: None, gave: BTreeSet::new(), state: Packed::default() }
+    }
+}
+
 /// How a save's line came into its room.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Entrance {
@@ -107,11 +115,14 @@ pub struct Archive {
     /// Frames of the tries begun in each room
     #[serde(serialize_with = "in_order")]
     pub played: FxHashMap<Point, u64>,
+    /// How many went for want of room
+    #[serde(default)]
+    pub crowded_out: u64,
 }
 
 impl Archive {
     pub fn new(budget: usize) -> Self {
-        Archive { hoard: Hoard::default(), budget, saves: BTreeMap::new(), spots: FxHashMap::default(), brought: FxHashMap::default(), played: FxHashMap::default() }
+        Archive { hoard: Hoard::default(), budget, saves: BTreeMap::new(), spots: FxHashMap::default(), brought: FxHashMap::default(), played: FxHashMap::default(), crowded_out: 0 }
     }
 
     pub fn give_room(&mut self, budget: usize) -> anyhow::Result<()> {
@@ -262,7 +273,8 @@ impl Archive {
     }
 
     /// Past the budget every place gives up its saves in turn, for nobody can tell which place is worth more: first whom another in the room
-    /// covers, the foremost too; then the oldest, the foremost last. playing: a start whose finds are still to come.
+    /// covers, the foremost too; then the oldest, the foremost last. Whom nobody in any room covers goes after all others: what she holds, nobody else would.
+    /// playing: a start whose finds are still to come.
     pub fn trim(&mut self, playing: Id) {
         if self.saves.len() <= self.budget + self.budget / SLACK {
             return;
@@ -273,9 +285,29 @@ impl Archive {
             there.sort_by_key(|id| !uncovered.contains(id));
             there.into_iter().enumerate()
         };
-        let mut ranked: Vec<_> = self.spots.values().flat_map(in_turn).map(|(turn, id)| (id != playing, turn, Reverse(id))).collect();
+        let mut ranked: Vec<_> = self.spots.values().flat_map(in_turn).map(|(turn, id)| (turn, Reverse(id))).collect();
         ranked.sort_unstable();
-        self.remove(ranked.into_iter().skip(self.budget).map(|(.., Reverse(id))| id));
+        let held = |id: Id| &*self.saves[&id].visit.held;
+        let sure: Vec<usize> = SURE.iter().flat_map(|&kind| self.hoard.of(kind)).collect();
+        let sum = |id: Id| sure.iter().map(|&k| u64::from(held(id)[k])).sum::<u64>();
+        let mut fullest: Vec<(u64, Id)> = uncovered.iter().map(|&id| (sum(id), id)).collect();
+        fullest.sort_unstable_by_key(|&one| Reverse(one));
+        // Whoever covers her holds as much in all: the fullest first, for she is one of tens of thousands
+        let is_covered = |id: Id, gone: &FxHashSet<Id>| {
+            let its = sum(id);
+            fullest.iter().take_while(|(sum, _)| *sum >= its).any(|&(_, other)| other != id && !gone.contains(&other) && self.hoard.covers(held(other), held(id), SURE))
+        };
+        let excess = self.saves.len() - self.budget;
+        let (mut gone, mut sole) = (FxHashSet::default(), Vec::new());
+        for (_, Reverse(id)) in ranked.into_iter().rev().filter(|(_, Reverse(id))| *id != playing) {
+            if gone.len() == excess {
+                break;
+            }
+            if !uncovered.contains(&id) || is_covered(id, &gone) { gone.insert(id); } else { sole.push(id); }
+        }
+        gone.extend(sole.into_iter().take(excess - gone.len()));
+        self.crowded_out += gone.len() as u64;
+        self.remove(gone);
     }
 
     /// Those whom nobody in their room covers.
@@ -375,7 +407,7 @@ mod tests {
     }
 
     #[test]
-    fn past_the_budget_every_place_gives_up_in_turn_whom_another_in_the_room_covers_then_the_oldest_and_the_foremost_last() {
+    fn past_the_budget_every_place_gives_up_in_turn_whom_another_in_the_room_covers_then_the_oldest_then_the_foremost_and_last_who_is_covered_nowhere() {
         let mut archive = Archive::new(9);
         archive.rehoard(hoard(0), Vec::new());
         // 2 is the foremost of place 1; 5 at place 2 covers 3
@@ -384,13 +416,15 @@ mod tests {
         let left = |archive: &Archive, budget: usize, playing: u64| {
             let mut archive = Archive { budget, ..archive.clone() };
             archive.trim(Id(playing));
+            assert_eq!((archive.crowded_out, archive.len()), (7 - budget as u64, budget));
             archive.saves.keys().map(|id| id.0).collect::<Vec<_>>()
         };
         assert_eq!(left(&archive, 7, 0), [1, 2, 3, 4, 5, 6, 7]);
         assert_eq!(left(&archive, 6, 0), [1, 2, 4, 5, 6, 7]);
-        assert_eq!(left(&archive, 6, 3), [2, 3, 4, 5, 6, 7], "a start stays");
-        assert_eq!(left(&archive, 5, 0), [2, 4, 5, 6, 7]);
-        assert_eq!(left(&archive, 3, 0), [2, 5, 7], "one a place");
+        assert_eq!(left(&archive, 6, 3), [1, 2, 3, 4, 5, 7], "a start stays");
+        assert_eq!(left(&archive, 5, 0), [1, 2, 4, 5, 7], "2 holds all that 6 does, in another room");
+        assert_eq!(left(&archive, 4, 0), [1, 2, 4, 5], "nobody but 1 holds nine, and nobody but 4 her item");
+        assert_eq!(left(&archive, 3, 0), [2, 4, 5], "each is the only one of her kind: every place in turn");
     }
 
     #[test]

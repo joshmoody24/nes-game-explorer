@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::archive::Save;
 use crate::counts::{Entry, Held, Hoard, Kind};
 use crate::dreams::{is_luck, Pushed, Win, NO_LUCK};
+use crate::goals::Goal;
 use crate::lend::Thing;
 use crate::lines::Id;
 use crate::place::Point;
@@ -96,19 +97,14 @@ pub fn numbers<'a>(pushed: &'a [Pushed], hoard: &'a Hoard, room: Point) -> impl 
     })
 }
 
-/// A number that is moved on to its end in this room, and what that wins.
+/// A number that is moved on to its end in its room.
 #[derive(Clone, Debug)]
 pub struct Fight {
-    pub win: Win,
-    /// By its number in World::rooms
-    pub room: u32,
+    pub moves: Goal,
+    /// One step after the other: as many as are before who comes into the room
+    pub last: LastStep,
     /// How much of each supply a step takes, by its byte
     takes: BTreeMap<usize, f64>,
-    /// How the hoard tells how far she is with it
-    pub number: Entry,
-    end: u8,
-    /// The steps that are before who comes into the room
-    pub whole: u8,
 }
 
 /// A number's line in the hoard, and where it wins as that line reads it; None: no dream told where.
@@ -130,32 +126,28 @@ pub fn won_next_door<'a>(world: &'a World, rooms: impl Fn(Point) -> bool, took: 
 
 /// To win these things, any of those for the same thing.
 pub fn fights(world: &World, takes: &[Thing]) -> Vec<Fight> {
-    world.pushed.iter().flat_map(|one| one.wins().filter(|won| takes.contains(won)).filter_map(|thing| fight(world, one, (thing.byte, thing.bits)))).collect()
+    world.pushed.iter().flat_map(|one| one.wins().filter(|won| takes.contains(won)).filter_map(|thing| fight(world, to_its_end(world, one)?, Some((thing.byte, thing.bits))))).collect()
 }
 
-/// To move on each number of this room that nobody there has at its end, whatever that wins.
-pub fn fights_in(world: &World, room: Point) -> Vec<Fight> {
-    let World { pushed, archive, .. } = world;
-    let mut fights: Vec<Fight> = pushed.iter().filter(|one| one.room == room).filter_map(|one| fight(world, one, (one.number.byte, 255))).collect();
-    let there = archive.saves().filter(|(_, save)| save.place.room() == Some(room));
-    there.for_each(|(_, save)| fights.retain(|fight| archive.hoard.much(&save.visit.held, &fight.number) < fight.end));
-    fights
+/// None: no dream told where it wins, or the hoard doesn't tell of it.
+pub fn to_its_end(world: &World, one: &Pushed) -> Option<Goal> {
+    let (what, least) = line(one)?;
+    world.archive.hoard.0.contains(&what).then_some(Goal::Hold { what, least, only_in: Some(one.room) })
 }
 
-/// None: the hoard doesn't tell of the number.
-fn fight(world: &World, one: &Pushed, win: Win) -> Option<Fight> {
-    let (number, end) = line(one)?;
-    let k = world.archive.hoard.0.iter().position(|its| *its == number)?;
-    let whole = most_often_at_least(first_there(world, one.room).map(|held| end.saturating_sub(held[k]))).unwrap_or(end);
-    let takes = world.costs.get(&(one.room, number)).map(Costs::by_a_step).unwrap_or_default();
+/// wins: what comes with its end, if that is what it is moved on for. None: nobody stood in its room, or it is no number of one.
+pub fn fight(world: &World, moves: Goal, wins: Option<Win>) -> Option<Fight> {
+    let Goal::Hold { what, least, only_in: Some(room) } = moves else { return None };
+    let upto = most_often_at_least(first_there(world, room).map(|save| moves.lacks(&world.archive.hoard, save))).unwrap_or(least);
+    let takes = world.costs.get(&(room, what)).map(Costs::by_a_step).unwrap_or_default();
     // Some are back at the beginning by the time they win.
-    Some(Fight { win, room: *world.rooms.get(&one.room)?, takes, number, end, whole: whole.max(1) })
+    Some(Fight { moves, last: LastStep { wins, upto: upto.max(1), ..LastStep::to(*world.rooms.get(&room)?, Some(To::Step(what))) }, takes })
 }
 
-/// What the first save of each line in this room held.
-fn first_there(world: &World, room: Point) -> impl Iterator<Item = &[u8]> {
+/// The first save of each line in this room.
+fn first_there(world: &World, room: Point) -> impl Iterator<Item = &Save> {
     let is_first = |id: Id, save: &Save| save.came_in.as_ref().map_or(save.parent == Id(0), |entrance| entrance.by == id);
-    world.archive.saves().filter(move |(id, save)| save.place.room() == Some(room) && is_first(*id, save)).map(|(_, save)| &*save.visit.held)
+    world.archive.saves().filter(move |(id, save)| save.place.room() == Some(room) && is_first(*id, save)).map(|(_, save)| save)
 }
 
 /// The highest that is no rarer than they are in the middle: a freak reading isn't believed.
@@ -167,14 +159,13 @@ fn most_often_at_least(readings: impl Iterator<Item = u8>) -> Option<u8> {
 }
 
 impl Fight {
-    /// One step after the other
-    pub fn last_step(&self) -> LastStep {
-        LastStep { wins: Some(self.win), upto: self.whole, ..LastStep::to(self.room, Some(To::Step(self.number))) }
+    pub fn is_there(&self, save: &Save) -> bool {
+        matches!(self.moves, Goal::Hold { only_in, .. } if only_in == save.place.room())
     }
 
-    /// How many steps of it who stands there and holds this has before her. In another room the byte may tell of anything.
-    pub fn to_go(&self, room: u32, hoard: &Hoard, held: &[u8]) -> u8 {
-        if room == self.room { self.end.saturating_sub(hoard.much(held, &self.number)).max(1) } else { self.whole }
+    /// How many steps of it she has before her.
+    pub fn to_go(&self, hoard: &Hoard, save: &Save) -> u8 {
+        if self.is_there(save) { self.moves.lacks(hoard, save).max(1) } else { self.last.upto }
     }
 
     /// The supplies of which a step takes some, by their bytes
@@ -251,7 +242,7 @@ mod tests {
     #[test]
     fn what_lasts_for_the_fewest_steps_gives_out_first() {
         let supplies = [1, 2].map(|byte| Entry { byte, mask: 255, kind: Kind::Proven });
-        let fight = Fight { win: (0, 1), room: 0, takes: [(1, 2.0), (2, 10.0)].into(), number: supplies[0], end: 9, whole: 9 };
+        let fight = Fight { moves: Goal::Stand([0, 0]), last: LastStep::to(0, None), takes: [(1, 2.0), (2, 10.0)].into() };
         let first = |held: [u8; 2]| gives_out(&[(&fight, 5)], &Hoard(supplies.to_vec()), &held, &BTreeMap::from([(1, 99), (2, 40)])).map(|thing| (thing.byte, thing.least));
         assert_eq!([first([4, 30]), first([4, 10]), first([10, 39]), first([10, 40]), first([9, 50])], [Some((1, 16)), Some((2, 40)), Some((2, 40)), None, Some((1, 16))]);
     }
@@ -259,7 +250,7 @@ mod tests {
     #[test]
     fn who_needs_more_than_half_of_what_a_byte_can_hold_goes_for_the_most_there_is() {
         let supply = Entry { byte: 1, mask: 255, kind: Kind::Proven };
-        let fight = Fight { win: (0, 1), room: 0, takes: [(1, 100.0)].into(), number: supply, end: 9, whole: 9 };
+        let fight = Fight { moves: Goal::Stand([0, 0]), last: LastStep::to(0, None), takes: [(1, 100.0)].into() };
         let short = |steps, most| gives_out(&[(&fight, steps)], &Hoard(vec![supply]), &[90], &BTreeMap::from([(1, most)])).map(|thing| thing.least);
         assert_eq!([short(2, 250), short(9, 250), short(1, 99), short(9, 80)], [Some(250), Some(250), Some(99), None]);
     }
