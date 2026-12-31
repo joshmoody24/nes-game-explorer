@@ -16268,3 +16268,10 @@ Same start, same dice, both arms from late files of the big game:
 - In a game begun from a file nobody goes for a goal before the first round, some 31M frames at this size, in both arms.
 - "Strong" and "fit" in these games' notes mean 100+ energy and 16+ missiles. The marks said 20+; both arms were counted by 16+.
 - The diary's format goes from 6 to 7 with this. The fourth number of an aim is these halvings; in diaries of format 7 that branches wrote on Dec 30 before 835d8bc9 it is how many tries more than the nearest's.
+
+## Who holds more is sometimes priced dearer: the two smallest cases (known since Dec 29 and 30, still open)
+
+`Laid::prices` (`roads.rs`) counts only the tries of those who compare with her, which is a different crowd for each of two. Both cases were ignored tests in `goals.rs`; git keeps them (01d759cd).
+
+- **More of a supply:** one with none and one with 1 stand before the same fight. The weaker made a step in one try, the stronger failed twice. Those two failures count against the stronger alone, so she is priced dearer.
+- **A further step:** who holds something else and won counts for who holds nothing, but not for who holds one thing, for these two don't compare. So who is further on with both fights is priced dearer than herself six steps earlier.
