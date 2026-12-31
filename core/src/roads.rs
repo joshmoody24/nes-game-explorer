@@ -836,7 +836,7 @@ impl Ways {
         let to = steps.to.get_or_init(|| self.between_rooms(&steps.her));
         // What uses up something else is searched by itself: it may be the cheaper one behind a barrier and the dearer one before it, where the barrier has taken its part.
         let mut apart: BTreeMap<_, Vec<&LastStep>> = BTreeMap::new();
-        last.iter().for_each(|last| apart.entry(Some(&last.uses).filter(|_| !self.barriers.is_empty())).or_default().push(last));
+        last.iter().for_each(|last| apart.entry((!self.barriers.is_empty()).then_some(&last.uses)).or_default().push(last));
         let much = |byte| least(held.much((byte, 255)));
         let price = |step: &Step| step.price(step.last.lacks(&much), &Hers { much: &much, ..Hers::default() });
         apart.values().map(|last| tries_to(last, steps, to, price)).reduce(|mut one, other| {

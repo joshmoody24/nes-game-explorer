@@ -772,7 +772,7 @@ pub fn searches(world: &World) -> Vec<(Point, Search)> {
     let passages = passages(world);
     let most: BTreeMap<usize, u8> = world.archive.hoard.0.iter().zip(most_held(world)).filter(|(entry, _)| entry.is_amount()).map(|(entry, most)| (entry.byte, most)).collect();
     let on_the_way = on_the_way(world);
-    let mut all_ways: BTreeMap<(BTreeSet<Win>, Vec<Barrier>), Arc<Mutex<Ways>>> = BTreeMap::new();
+    let mut all_ways = BTreeMap::<(BTreeSet<Win>, Vec<Barrier>), Arc<Mutex<Ways>>>::new();
     ends_wanted(world).flat_map(|(end, dreamt)| wanted(world, end).into_iter().map(move |goal| (end, dreamt.clone(), goal))).map(|(end, dreamt, goal)| {
         let (items, amounts) = (items_for(world, end, &dreamt), dreamt.amounts());
         let last = match goal {
@@ -1298,7 +1298,7 @@ mod tests {
         let walks = |stood_at: u8, world: &mut World| for _ in 0..30 {
             let mut held = world.archive.find(Id(1)).unwrap().visit.held.to_vec();
             held[k] = stood_at;
-            world.tried(Tried { began: held.clone().into(), most: held.clone().into(), held: held.into(), came: vec![START, STATUES], ..Tried::default() });
+            world.tried(Tried { began: held.clone(), most: held.clone(), held, came: vec![START, STATUES], ..Tried::default() });
         };
         walks(8, &mut world);
         let [before, behind] = prices(&world);
