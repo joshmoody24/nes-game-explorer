@@ -21,7 +21,8 @@ while [ -z "$landed" ]; do
   both=$(git commit-tree -p "$main" -p "$reviewed" -m "Merge $branch" "$tree")
   git push -q github --delete "landing-$branch" 2> /dev/null || true # a landing that was killed left it
   git push -q github "$both:refs/heads/landing-$branch" # the queue plays only what is on GitHub
-  job=$("$queue" add --who land --cores 4 --memory 6G --minutes 10 --why "the suite before $branch lands" --first --commit "$both" -- tools/test) && "$queue" wait "$job" && green=yes || green=
+  # Not on the thinkpad: beside other jobs it took over 10 minutes twice, on unit it's 6. 9905 was such a job.
+  job=$("$queue" add --who land --on unit --cores 4 --memory 6G --minutes 20 --rehearsal 9905 --look "nothing, it ends by itself" --why "the suite before $branch lands" --first --commit "$both" -- tools/test) && "$queue" wait "$job" && green=yes || green=
   git push -q github --delete "landing-$branch"
   [ -n "$green" ] || refuse "tools/test didn't end well on $branch with main (job ${job:-refused})"
   git push -q github "$both:refs/heads/main" && landed=yes || { git fetch -q github; [ "$(git rev-parse github/main)" != "$main" ]; }

@@ -398,7 +398,7 @@ fn worked_backward(world: &World, takes: impl IntoIterator<Item = Win>) -> BTree
 /// The rooms where dreams came to an end from, each with how many tries of play one passage cost all dreams there, whatever they took, without what was asked of what
 /// happened in them; None: none is told of any more.
 fn doors(world: &World, end: Point, dreamt: &Dreamt) -> Vec<Way> {
-    let a_try = (world.frames - world.dreamt).div_ceil(world.tries.max(1)).max(1);
+    let a_try = world.played().div_ceil(world.tries.max(1)).max(1);
     dreamt.from.iter().filter_map(|from| {
         let askings = world.asked_for(end, *from);
         // Where what is fought for wasn't won, nobody could come: the hardest of it tells which those are.

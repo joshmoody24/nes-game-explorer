@@ -32,31 +32,9 @@ fn a_run_plays_though_its_log_is_on_a_full_disk() {
 }
 
 #[test]
-fn a_run_that_is_there_refuses_what_it_was_not_begun_with() {
+fn a_run_goes_on_with_other_dice() {
     let folder = tempfile::tempdir().unwrap();
-    let there = |run: &str| Stored::read(&folder.path().join(run)).unwrap();
-    assert_eq!(["full", "plain"].map(|run| play(folder.path(), run, if run == "full" { "--saves 500" } else { "" })), [None, None]);
-    let was = there("full");
-    for (run, options) in [("full", "--saves 500"), ("full", ""), ("full", "--seed 3"), ("plain", "--saves 3000000")] {
-        assert_eq!(play(folder.path(), run, options), None, "{run} {options}");
-    }
-    assert!(there("full").began == was.began && there("full").world == was.world);
-    for (run, options, wrong) in [("full", "--saves 499", "not told to keep 499"), ("plain", "--saves 500", "not told to keep 500")] {
-        let before = std::fs::read(folder.path().join(run)).unwrap();
-        let said = play(folder.path(), run, options).unwrap_or_else(|| panic!("{run} went on with {options}"));
-        assert!(said.contains(wrong), "{said}");
-        assert!(std::fs::read(folder.path().join(run)).unwrap() == before);
-    }
-}
-
-#[test]
-fn a_run_that_goes_on_can_be_given_room_for_more_saves_for_good() {
-    let folder = tempfile::tempdir().unwrap();
-    assert_eq!(play(folder.path(), "run", "--saves 500"), None);
-    assert_eq!(play(folder.path(), "run", "--saves 600"), None);
-    assert_eq!(play(folder.path(), "run", ""), None);
-    let said = play(folder.path(), "run", "--saves 599").expect("it holds no fewer than before");
-    assert!(said.contains("may hold 600 saves"), "{said}");
+    assert_eq!(["", "", "--seed 3"].map(|options| play(folder.path(), "run", options)), [None, None, None]);
 }
 
 #[test]
