@@ -16844,3 +16844,29 @@ Read above all for what goes wrong where landings meet: some twenty changes of p
 - **From the review of 01:13, still open:** tanks and room for missiles are never lent in dreams; an item that fell once leaves the list, as in a game over that empties the bag.
 
 Its half page on the design: one search over states (room, what she holds) would do what ten functions in `goals.rs` do by hand, and filling up would be a step like any other. The size is the question. It goes into the research on who gets the next try, beside two fresh answers without prices.
+
+## The whole way is priced, not the last fight (Dec 31, branch whole-way)
+
+Before the last boss lies a hall with five barriers. His 32 hits took some 45 missiles, that was known. That the barriers take their share wasn't added, so savers with 33 or 50 missiles counted as ready, and nobody was sent to fill up or with more.
+
+- **Cause:** each barrier was a goal once, and what a step of it takes stands in the run file. But the moment somebody stood behind it, it was forgotten for everybody, also for who still has it before her.
+- **The rule: a fight that somebody won is still before all others.** Leaving its room into one found later means that fight first. The price takes the steps of the whole way, each with what it uses up; what she is short of falls on the last steps, and a step without costs what who had none paid. So energy counts as missiles do. Whoever fetches, fetches as much as the way on from there takes.
+- **To the unit:** what is left to her is reckoned by what she holds. Tries are told apart by doublings as before.
+- **Without missiles, but with much energy, nobody ever tried a hit.** The price hoped it would do (64 tries a hit) and sent all draws to who had 52 to 59 missiles. Now she counts as holding no more of the rest than anybody had who tried it without.
+- **In the big stored game** (copy of 21.8B, played on 250M frames by the branch so that it learned what the barriers take; nothing is played in the count of draws, jobs 10351, 10355):
+
+| draws for the last boss, of 20,000 | who | price |
+|---|---|---|
+| 19,853 | 107 to 118 missiles, 320 to 380 energy, two rooms before the hall's first | 4,684 tries |
+| 0 | 16 to 53 missiles, in the hall | 17,600 to 26,400 |
+
+- **What then came of it** (first look, one game, 210M frames more, jobs 10360, 10367): the fullest two rooms before the hall went from 96 missiles and 120 energy to 105 and 260; three rooms before from 99 and 190 to 107 and 340. The old program had brought nobody fuller there from 22 to 24 billion frames.
+- **How much the hall takes:** the lines of the 600 who had come furthest at him had used 42 missiles for the barriers' 40 steps and 8 for 6 hits (job 10350). Short walks use much more: from the hall's door with 105 missiles and 350 energy, or 115 and 480, nobody reached him in 50,400 tries (nine walks, furthest 35 of 72 steps, 2 to 3 missiles a step; job 10371). A walk goes on from the first that hits, the crowd from the thriftiest.
+- **How full she is** is told in one way now: a basket halves by doublings whether a fight's use is known or not (review of 13:13, points 4 and 5). And what takes several steps is priced also by itself where it is made, so who lacks few does it there.
+- **Time to find who goes** (one thread, 21 billion frames, job 10393 and 10394): 29.0 and 23.8 s on main, 20.8 and 21.4 s here.
+- **Weak:**
+  - What crossing a room takes isn't in the price: from the red door to the hall it is tens of energy (job 10357).
+  - The order of fights goes by the order in which rooms were found.
+  - A way from elsewhere is chosen for the least of her level and priced to the unit.
+  - The barrier whose steps nobody measured counts by its steps alone.
+- Scripts: ~/metroid-work/whole-way/s (price.rs says whom the program sends, hallnow.rs who stands where).

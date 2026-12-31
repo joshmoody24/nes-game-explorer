@@ -362,3 +362,4 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **yes, as a test** · A small game whose boss needs filling up (`hungry game`). Main loses 15 of 15, filled by hand 10 of 10 win (toy; Dec 30, "The hungry game: a test for filling up").
 - **no** · Judge a rule by eight games at the last hall. The same program: 6 of 8, then 3 of 8 (late; Dec 30, "Who is the first to have something goes toward goals at once").
 - **yes** · Tell how far she is, not how many rooms: goals, who holds what they take, what is in the way (`show`, diary). Under 4% more diary, play the same (late, toy; Dec 31, "The diary tells her goals, and `show` how far she is").
+- **yes** · Price a goal by all that the way there uses up, the fights before it too, to the unit. In the big stored game 19,853 of 20,000 draws for the last boss go to who holds 107 to 118 missiles, none to who holds 16 to 53 (late; Dec 31, "The whole way is priced, not the last fight").
