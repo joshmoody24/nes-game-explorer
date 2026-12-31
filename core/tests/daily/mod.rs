@@ -4,7 +4,6 @@ use std::process::Command;
 use explorer_core::clip::{film, Way};
 use explorer_core::console::{FRAMES_A_SECOND, SWITCHES, TURBO};
 use explorer_core::dreams::pushed;
-use explorer_core::lend::takes;
 use explorer_core::place::SCREEN;
 use explorer_core::play::even_odds;
 use explorer_core::run::begin_at;
@@ -293,8 +292,7 @@ fn a_room_behind_two_doors_she_cannot_open_takes_both_doors_open() {
     let behind: Vec<Vec<Thing>> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).map(|end| end.took.clone()).collect();
     println!("{behind:?}");
     assert!(behind.len() >= 2, "{} of 36 dreams, where 17 of 96 did when this was written", behind.len());
-    let took = takes(&behind);
-    assert!(OPEN.iter().all(|&byte| took.contains(&Thing { byte, bits: 1, least: 1 })), "{took:?}");
+    assert!(behind.iter().all(|took| OPEN.iter().all(|&byte| took.contains(&Thing { byte, bits: 1, least: 1 }))), "{behind:?}");
 }
 
 /// The way there is open from the start, but tries from where a door went find it too.
