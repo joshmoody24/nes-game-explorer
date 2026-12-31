@@ -86,7 +86,7 @@ fn a_run_that_beats_the_game_says_by_which_save_and_films_it_to_the_last_words()
     // 36 of 48 games got home in so many frames, most of them at once
     let (said, world) = (0..8).find_map(|seed| {
         let _ = std::fs::remove_file(&run);
-        begin_at(&run, whereabouts(), BUDGET, &game(), home.clone()).unwrap();
+        begin_at(&run, whereabouts(), &game(), home.clone()).unwrap();
         let said = String::from_utf8(output(&mut explorer(&path, "play", &[&play[..], &["--seed", &seed.to_string()]].concat()))).unwrap();
         println!("{said}");
         let world = Stored::read(&run).unwrap().world;
@@ -144,7 +144,7 @@ fn the_buttons_alone_show_the_win_and_too_few_are_refused() {
     assert!(film(&Way::read(&too_few).unwrap(), &game(), 1.0, &video).unwrap_err().to_string().contains("doesn't end"));
 
     let path = folder.path().join("m.run");
-    begin(&path, whereabouts(), BUDGET, &game()).unwrap();
+    begin(&path, whereabouts(), &game()).unwrap();
     let world = go_on(&path, &game(), &limits(100_000, 4)).unwrap();
     let mut console = game().console().unwrap();
     let title = from_switching_on(&mut console, &Stored::read(&path).unwrap().began.first).unwrap().unwrap();
@@ -165,7 +165,7 @@ fn the_buttons_alone_show_the_win_and_too_few_are_refused() {
 fn a_film_of_all_there_is_begins_at_switching_on_and_one_of_the_last_seconds_ends_at_the_save() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("m.run");
-    begin(&path, whereabouts(), BUDGET, &game()).unwrap();
+    begin(&path, whereabouts(), &game()).unwrap();
     let world = go_on(&path, &game(), &limits(300_000, 4)).unwrap();
     let (id, save) = world.archive.saves().max_by_key(|(_, save)| save.visit.length).unwrap();
     let length = save.visit.length as u32 * FRAMES_PER_STEP;
@@ -336,8 +336,8 @@ fn shots_are_spent_by_the_one_switch_that_shoots_and_with_less_energy_play_goes_
 fn the_map_is_the_games_own() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("m.run");
-    begin(&path, whereabouts(), 3_000, &game()).unwrap();
-    let world = go_on(&path, &game(), &limits(5_000_000, 4)).unwrap();
+    begin(&path, whereabouts(), &game()).unwrap();
+    let world = go_on(&path, &game(), &Limits { saves: 3_000, ..limits(5_000_000, 4) }).unwrap();
     let (mut console, mut packer) = (game().console().unwrap(), packer(&path));
     let mut rooms: HashMap<(Point, Point), usize> = HashMap::new();
     for (_, save) in world.archive.saves() {

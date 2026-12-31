@@ -59,7 +59,7 @@ fn whereabouts() -> Whereabouts {
 fn new_run(name: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!("{name}-{}.run", std::process::id()));
     let _ = std::fs::remove_file(&path);
-    begin(&path, whereabouts(), BUDGET, &game()).unwrap();
+    begin(&path, whereabouts(), &game()).unwrap();
     path
 }
 
@@ -217,7 +217,7 @@ fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
 }
 
 fn limits(frames: u64, threads: usize) -> Limits {
-    Limits { frames, time: Duration::from_secs(600), threads, seed: 5, saves: None, chunk: 1_000_000 }
+    Limits { frames, time: Duration::from_secs(600), threads, seed: 5, saves: BUDGET, chunk: 1_000_000 }
 }
 
 fn packer(run: &Path) -> Packer {
@@ -379,7 +379,7 @@ struct Opened {
 fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
     let folder = tempfile::tempdir().unwrap();
     let [path, damaged] = ["whole.run", "damaged.run"].map(|name| folder.path().join(name));
-    begin(&path, whereabouts(), BUDGET, &game()).unwrap();
+    begin(&path, whereabouts(), &game()).unwrap();
     go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
     let (began, whole) = read(&path, &game()).unwrap();
     let ids = |world: &World| world.archive.saves().map(|(id, _)| id).collect::<BTreeSet<Id>>();
@@ -777,9 +777,9 @@ fn a_damaged_file_is_refused() {
 fn a_new_run_leaves_one_alone_that_is_there() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("a.run");
-    begin(&path, whereabouts(), BUDGET, &game()).unwrap();
+    begin(&path, whereabouts(), &game()).unwrap();
     let was = std::fs::read(&path).unwrap();
-    assert!(begin(&path, whereabouts(), BUDGET, &game()).is_err(), "a run is there already");
+    assert!(begin(&path, whereabouts(), &game()).is_err(), "a run is there already");
     assert_eq!(std::fs::read(&path).unwrap(), was);
     assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
 }

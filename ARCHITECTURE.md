@@ -8,8 +8,8 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 
 1. A run keeps **save states**.
 2. Every save stands at a **place**: where on the map (its rooms are one screen each), and how far a number is moved on that wins something there.
-3. At a place a save stays until another there makes it unnecessary: one with as much of all that surely counts, and more of it or a way no longer. Past the run's
-   cap every place gives up saves in turn: first whom another in the room covers, the foremost too; then the oldest, then the foremost;
+3. At a place a save stays until another there makes it unnecessary: one with as much of all that surely counts, and more of it or a way no longer. Once the memory
+   is full every place gives up saves in turn: first whom another in the room covers, the foremost too; then the oldest, then the foremost;
    last of all whom nobody in any room covers.
 4. Of each place one save is the foremost, and the next to play is drawn from those. All the others wait there until a goal sends them.
 5. A **try** presses random buttons from it and offers what it finds.
@@ -40,6 +40,7 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | `roads.rs` | how many tries a room or a win lies away, by what she holds | why anybody wants to go there |
 | `world.rs` | what a run knows. What it doesn't keep, nobody knows later | threads |
 | `run.rs`, `pool.rs` | the order of all this, and the threads that do it | |
+| `memory.rs` | whether the program took all the memory it may: then some saves go | what a save is |
 | `file.rs` | how a run's file is written and read, and which programs can go on with it | what the world is made of |
 | `lines.rs`, `packed.rs` | what she pressed to each living save, and its state from that; how small a state is held | why a save lives |
 | `shared.rs` | that equal lists are in memory once | what they are lists of |
