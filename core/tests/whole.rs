@@ -18,7 +18,7 @@ use explorer_core::diary::{self, Diary, Entry};
 use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, names, Asked, Pushed, Dream, Learned, Leaves, Mark, Move, Origin};
 use explorer_core::file::{self, Stored};
-use explorer_core::fights;
+use explorer_core::fights::{self, Costs};
 use explorer_core::game::{buttons as buttons_of, enter, PRESSES};
 use explorer_core::goals::Aim;
 use explorer_core::hands::{Hands, Lesson};
@@ -994,16 +994,25 @@ fn a_saves_presses_from_the_start_give_its_state() {
 }
 
 #[test]
-fn one_thread_and_one_seed_play_the_same_also_after_a_restart_with_hands_learned_before_and_after() {
+fn one_thread_and_one_seed_play_the_same_also_after_a_restart_with_presses_learned_before_and_after() {
     let (path, limits) = (new_run("same"), limits(3_000_000, 1));
+    let (began, mut world) = read(&path, &game()).unwrap();
+    let room = world.archive.saves().find_map(|(_, save)| save.place.room()).unwrap();
+    let number = Pushed { room, number: Move::down(X), leaves: vec![(DEAD, 1, 1)], signs: Vec::new(), at: Some(0) };
+    let line = fights::line(&number).unwrap().0;
+    world.pushed = vec![number];
+    world.costs.insert((room, line), Costs { made_by: [7; 40].into(), ..Costs::default() });
+    std::fs::remove_file(&path).unwrap();
+    file::begin(&path, &began, &world).unwrap();
     let (played, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
-    let by_hands: Vec<u64> = diary::read(&path).unwrap().map(Result::unwrap).filter(|(_, entry)| matches!(entry, Entry::Tried { how: How::Hands, .. })).map(|(frames, _)| frames).collect();
+    let tries: Vec<(u64, How)> = diary::read(&path).unwrap().map(Result::unwrap).filter_map(|(frames, entry)| match entry { Entry::Tried { how, .. } => Some((frames, how)), _ => None }).collect();
+    println!("{:?}", [How::Random, How::Hands, How::Known].map(|its| tries.iter().filter(|(_, how)| *how == its).count()));
     let is_between = |file: &&Vec<u8>| {
         std::fs::write(&path, file).unwrap();
         let written = Stored::read(&path).unwrap().world.frames;
-        by_hands.iter().any(|&frames| frames < written) && by_hands.iter().any(|&frames| frames > written)
+        [How::Hands, How::Known].iter().all(|its| [true, false].iter().all(|&before| tries.iter().any(|(frames, how)| how == its && (*frames < written) == before)))
     };
-    files.iter().find(is_between).expect("the file is written between two tries by hands");
+    files.iter().find(is_between).expect("the file is written between two tries by hands, and between two by presses that hit before");
     assert!(go_on(&path, &game(), &limits).unwrap() == played);
     std::fs::remove_file(path).unwrap();
 }
