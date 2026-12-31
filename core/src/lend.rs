@@ -49,7 +49,7 @@ impl Lent {
         }
     }
 
-    /// Since when there is as much of these as now.
+    /// Since when there was ever as much of these.
     pub fn since(&self, things: &BTreeSet<Win>) -> u64 {
         things.iter().filter_map(|thing| self.0.get(thing)).map(|(_, since)| *since).max().unwrap_or(0)
     }
