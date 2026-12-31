@@ -139,7 +139,7 @@ impl Choice {
             heard => heard.expect("finding who goes failed"),
         };
         (self.finding, self.lost, self.toward, self.priced_at) = (None, lost, toward, priced_at);
-        self.newcomers = world.archive.since(newest).collect();
+        self.newcomers = world.archive.since(newest).map(|(id, _)| id).collect();
         self.let_join(world);
         self.leave_out_unsought(world);
         self.took += began.elapsed();
@@ -265,6 +265,7 @@ mod tests {
         let mut world = World::new(vec![0; 3], &[], 100);
         let entry = |byte, mask, kind| Entry { byte, mask, kind };
         world.archive.rehoard(Hoard(vec![entry(0, 1, Kind::Item), entry(1, 255, Kind::Item), entry(2, 255, Kind::Proven)]), Vec::new());
+        world.tally.see(&[1, 2, 9]);
         for (id, held) in (1..).zip([vec![1, 2, 1], vec![1, 1, 9]]) {
             let place = Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None };
             let save = Save { look: Some(id as i64), ground: Id(id), ..Save::there(place, held) };
