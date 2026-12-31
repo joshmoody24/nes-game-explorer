@@ -16674,3 +16674,29 @@ Known weak: amounts are told apart by doublings, and she counts as the fullest o
 
 FILL_UP and walk.rs are still in. The hungry little game, 80M frames, dice 9101 to 9104, all lost: the most shots without the half 9, 10, 12, 12, with it 5, 12, 13, 8 (code before the reviews). So it fills up as much without; that it wins, neither showed.
 Time to find who goes, three stored games, before and after, the better of two runs on a shared machine, both programs without ways-quicker: 25.8 and 28.1 s, 28.1 and 30.9 s, 9.5 and 9.8 s.
+
+## A number that tells her row is no fight (Dec 31, branch place-not-fight)
+
+Byte 79 is one up in each room further down. Dreams see something follow when it goes on, so it was moved on like a boss's health: 118,026 steps at [19,-7] of the natural game alone, and nobody could win it.
+
+- **The rule:** of all tries whose picture ended some screens further on, count for each byte how often it came just as many on, and how often it stayed or went the other way. If the first is more, across or down, the byte says where she is and is no longer pushed.
+- **On real tries** (10M frames, in the natural game 100M, on copies; jobs 10302, 10303), came along to stayed behind, down:
+
+| file | 79 | the nearest other number that is pushed |
+|---|---|---|
+| fresh game 9701, 1.0B | 1928 to 1025 | none over 0.01 |
+| fresh game 9702, 1.0B | 4001 to 1054 | none over 0.01 |
+| natural game, 15B | 13600 to 4124 | 101: 2112 to 22766 |
+| both bosses dead, 47.8B | 2042 to 587 | 101: 397 to 3506 |
+| at the last boss, 47.9B | 2839 to 535 | 56: 332 to 3544 |
+
+- **What stays:** both bosses (1035), the last boss and what stands before him (153, 1883 to 1915), the red doors (911 to 959). In tiny/ the room's number is one that says where; energy, shots, boots, the kills, the door and a boss's health aren't.
+- **More than half of the tries was the first form, and wrong:** in the natural game 79 came along in only 47 of 100. In the others it changed a screen early or late.
+- **Counted by her room instead of the picture** it is less clear: 35 to 51 of 100. The game changes the byte as the picture passes a border, not as she does.
+- **What doesn't part them** (jobs 10106 to 10183, files as they lie): the supplies' rule (`is_where`), whether it changes while the picture stands (4 of 10 changes of 79 do), whether the same picture shows the same number, whether it goes back within one stay (the last boss's barriers heal: 48 up to 619 down).
+- **Weak:**
+  - A file from before counts from nothing, so 79 stays pushed until the tries of that program say otherwise.
+  - A map's number that comes along in another measure (four a row, or half a screen a step) passes unseen, unless it does in the other direction.
+  - Numbers that are neither a fight nor a place stay in: 56, 101, 813, 1145, 1223.
+  - A game whose picture never scrolls or turns a screen says nothing.
+- Scripts: ~/metroid-work/place-not-fight/s (told.rs counts it in any file).
