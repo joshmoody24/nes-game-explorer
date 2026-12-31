@@ -223,9 +223,9 @@ impl Toward {
         all
     }
 
-    /// Not for an end that somebody stood in: who goes there is the fuller already, and who goes for a number of it fetches by the prices.
+    /// Not for an end that somebody stood in: who goes there is the fuller already, and who goes for a number of it fetches by the prices. Nor while nobody knows a way.
     pub fn fills_up(&self, world: &World) -> bool {
-        !world.rooms.contains_key(&self.end) && self.search.asks.use_up().next().is_some()
+        self.is_priced() && !world.rooms.contains_key(&self.end) && self.search.asks.use_up().next().is_some()
     }
 
     /// Each by the halvings that it allows. One that lets nobody nearer in is none.
@@ -269,7 +269,12 @@ impl Toward {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.next_door.is_empty() && self.teams.values().all(|team| team.rooms.is_empty())
+        self.next_door.is_empty() && !self.is_priced()
+    }
+
+    /// Whether somebody knows a way.
+    fn is_priced(&self) -> bool {
+        self.teams.values().any(|team| !team.rooms.is_empty())
     }
 
     /// What is wished for at the end: to stand there, or a number of that room at its own end

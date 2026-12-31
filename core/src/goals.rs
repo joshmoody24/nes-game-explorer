@@ -1547,16 +1547,27 @@ mod tests {
         assert_eq!(told(&world).iter().map(|told| (told.goal, told.foremost.as_ref().unwrap().id)).collect::<Vec<_>>(), [(number, Id(1))]);
     }
 
+    /// The second time a fight on the way uses something up, and another saver is where that is won: no road leads from her to the door.
     #[test]
-    fn who_stands_next_door_has_turns_though_nobody_knows_a_way() {
-        let mut world = world_of(&[([0; 3], STATUES)]);
-        world.dreams.clear();
-        dream(&mut world, &[HIS], 3);
-        let (mut choice, mut dice) = (Choice::new(1), Dice::new(&[1]));
-        choice.new_round(&world);
-        assert_eq!(choice.progress.iter().map(|goal| (goal.going, goal.lost, goal.next_door)).collect::<Vec<_>>(), [(0, 1, 1)]);
-        let sent: Vec<Sent> = (0..99).filter_map(|_| choice.pick(&world, &mut dice).1).map(|aim| aim.sent).collect();
-        assert!(sent.len() > 10 && sent.iter().all(|sent| *sent == Sent::NextDoor), "{sent:?}");
+    fn who_stands_next_door_has_turns_though_nobody_knows_a_way_and_for_that_nobody_fills_up() {
+        let mut his = world_of(&[([0; 3], STATUES)]);
+        his.dreams.clear();
+        dream(&mut his, &[HIS], 3);
+        let door = [51, 0];
+        let mut fight = world_with_a_fight(&[([0; 3], door, 0, 0), ([0, 0, 40], HER_ROOM, 0, 0)]);
+        fight.rooms.insert(door, 4);
+        fight.tally.see(&[0, 0, 0, 4, 0, 0, 0, 0, 0, 0]); // or no dream could be lent it
+        fight.dreams = vec![came(door, BEHIND, &[Thing { byte: 3, bits: 4, least: 4 }]); 3];
+        fight.roads.came(3, &nothing(), To::Won(2, 255));
+        (0..9).for_each(|_| fought(&mut fight, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
+        assert!(who_goes(&fight)[0].search.asks.use_up().next().is_some());
+        for world in [his, fight] {
+            let (mut choice, mut dice) = (Choice::new(1), Dice::new(&[1]));
+            choice.new_round(&world);
+            assert_eq!(choice.progress.iter().map(|goal| (goal.going, goal.next_door)).collect::<Vec<_>>(), [(0, 1)]);
+            let sent: Vec<Sent> = (0..99).filter_map(|_| choice.pick(&world, &mut dice).1).map(|aim| aim.sent).collect();
+            assert!(sent.len() > 10 && sent.iter().all(|sent| *sent == Sent::NextDoor), "{sent:?}");
+        }
     }
 
     /// Whoever that is, and the room that she is to go to. Once somebody came to the end, only who is fuller goes there.
