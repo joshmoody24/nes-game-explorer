@@ -1,6 +1,6 @@
 # How the code is put together
 
-How a change is judged before it lands: [REVIEW.md](REVIEW.md).
+How a change is judged before it lands: [REVIEW.md](REVIEW.md); how the whole program is, now and then: [COMPLEXITY.md](COMPLEXITY.md).
 
 True of the commit it sits in: whoever moves a decision changes this page with it.
 
