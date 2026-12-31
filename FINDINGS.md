@@ -16486,3 +16486,14 @@ Before, a goal took what *every* dream had taken that came there, from whatever 
 - **Weak:** what fewer than three dreams took counts as junk, from whichever door; a door that two dreams came through with something of their own looks open to everybody till tries there fail, and since dreams-once that door may not be asked again until twice as much was played, for dreams.rs counts how sure an end is over all its doors. Amounts of energy or missiles are still told for all doors together. Of all things she lacks only those won in a fight are gone through in every order, for only they bar a door; of the others she reckons with one at a time, so who needs two together is told too low a price until vain tries raise it.
 - **One look at play** (jobs 9901, 9902; on from both bosses' deaths in seed 9702, both-22-1000M, one dice, 8 threads, 5 minutes; at fc3aa8c8, before true-supplies, saves-by-memory and dreams-once came in, so the program that landed wasn't looked at): 135,312 living savers beat both, 130,725 with main; 447 rooms in both, 131,364 places against 131,480. No harm seen in rooms or kills, and no gain. In the last 250 s it played 116M frames and 86,738 tries toward goals, main 153M and 141,740: a quarter and 39% fewer, one pair on a shared machine, not explained.
 - **Who goes takes longer to find** (jobs 9811, 9869; before the last mend, which adds at most a search per fight she runs short in): 52 s against 35 s in that game, 8 to 10 s against 2 s in a late one of Mother Brain (one-9801), for 56 things tell savers apart there where 6 did. The second is over the mark set before, twice as long. A thread of its own finds it, so with several threads nobody waits, but the prices in play are older. Leaving out what somebody came without helps nothing: 47 of the 56 stay.
+
+## Audit (Dec 31, 06:52)
+Read only, six hours and some twenty landings after the last one. Turns, savers and rooms from the logs, one command for both sides.
+
+1. **Nobody goes from next door:** in the natural game 0 of 1,053,418 goal turns toward the next room of the last area began in the room before it, where 791 saves stand at a closed red door; no new room from 12 to 15 billion frames. Being looked at.
+2. **Today's program was never played from switching on.** A pair to 1,000M frames beside Dec 30's (253 and 223 rooms) runs now; it can only show big harm.
+3. **Between two landings:** dreams count how sure an end is by room, the ways to it tell needs by door: a second door may stay unasked. Shown in a made-up world; to be mended.
+4. **"455 rooms" was misread for hours:** the show must say how far she is. Being built.
+5. **Reviews:** some 30 of 77 blocked something; they stay. Nearly all builders ran past 200K tokens.
+
+The hands missed two of their marks (travel 2.72 instead of 3; the form that plays keeps 0.66 to 0.80 of the trail's gain) and stay by what play shows: no harm in six pairs, the little game sooner in 8 of 8.
