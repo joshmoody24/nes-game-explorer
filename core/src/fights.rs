@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::archive::Save;
 use crate::counts::{Entry, Held, Hoard, Kind};
 use crate::dreams::{Pushed, Win, NO_LUCK};
-use crate::goals::{supplies, Goal, Way};
+use crate::goals::{supplies, Came, Goal, Way};
 use crate::lend::Thing;
 use crate::lines::Id;
 use crate::place::Point;
@@ -103,8 +103,8 @@ pub fn line(one: &Pushed) -> Option<(Entry, u8)> {
 
 /// Of the numbers in a room, the one thing each leaves that most of these dreams from there took to an end. No dream was lent it, and one that began where it was won already
 /// doesn't tell of it: so here enough of them do, and not all.
-pub fn won_next_door<'a>(world: &'a World, room: Point, took: &[Vec<Thing>]) -> BTreeMap<Thing, &'a Pushed> {
-    let times = |thing: &Thing| took.iter().filter(|took| took.contains(thing)).count();
+pub fn won_next_door<'a>(world: &'a World, room: Point, dreams: &[Came]) -> BTreeMap<Thing, &'a Pushed> {
+    let times = |thing: &Thing| dreams.iter().filter(|came| came.took.contains(thing)).count();
     let numbers: Vec<&Pushed> = world.pushed.iter().rev().filter(|one| one.room == room && one.at.is_some()).collect();
     // What two of them leave doesn't tell which it was.
     let its_own = |one: &Pushed, thing: &Thing| numbers.iter().filter(|other| other.wins().any(|won| won == *thing)).all(|other| other.number == one.number);

@@ -263,9 +263,14 @@ impl World {
         self.came(dream).find(|came| came.room == end)
     }
 
-    /// The askings of room that tell what coming from there to end costs. Once somebody stands in the end nobody is told of coming there: then those up to the last who came.
-    pub fn asked_for(&self, end: Point, room: Point) -> Vec<&Dream> {
-        let mut askings: Vec<&Dream> = self.dreams.iter().filter(|dream| dream.room == room && dream.tries.is_some()).collect();
+    /// From where this dream made its last step to the end: the last room on its way that somebody stood in by now.
+    pub fn door(&self, dream: &Dream, end: &End) -> Point {
+        end.through.iter().copied().rfind(|room| self.rooms.contains_key(room)).unwrap_or(dream.room)
+    }
+
+    /// The askings of these rooms that tell what coming from there to end costs. Once somebody stands in the end nobody is told of coming there: then those up to the last who came.
+    pub fn asked_for(&self, end: Point, rooms: &BTreeSet<Point>) -> Vec<&Dream> {
+        let mut askings: Vec<&Dream> = self.dreams.iter().filter(|dream| rooms.contains(&dream.room) && dream.tries.is_some()).collect();
         if self.rooms.contains_key(&end) {
             askings.truncate(askings.iter().rposition(|dream| self.came_to(end, dream).is_some()).map_or(0, |last| last + 1));
         }
@@ -443,7 +448,7 @@ mod tests {
         let mut world = World::new(vec![0; 4], &[], 1000);
         let hoard = |kinds: &[Kind]| Hoard((0..).zip(kinds).map(|(byte, &kind)| Entry { byte, mask: 255, kind }).collect());
         let took = |byte| vec![Thing { byte, bits: 255, least: 3 }];
-        let dream = |byte| vec![Dream { ends: vec![End { room: [9, 9], took: took(byte), at: 1 }], ..Dream::default() }];
+        let dream = |byte| vec![Dream { ends: vec![End { room: [9, 9], took: took(byte), at: 1, through: Vec::new() }], ..Dream::default() }];
         let tried = |world: &mut World, held: Held| world.tried(Tried { held, came: vec![[0, 0], [1, 0]], ..Tried::default() });
         let mut noted = Vec::new();
         let by = |things: &[((usize, u8), u8)]| Holding::new(things.iter().copied());
