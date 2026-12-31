@@ -13,7 +13,7 @@ use crate::dreams::{ever_won, once_sure, pushed, Dream, Move, Origin, Pushed};
 use crate::dice::Dice;
 use crate::fights::{fought, AllCosts, Fought};
 use crate::goals;
-use crate::lend::End;
+use crate::lend::{End, Lent};
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
@@ -31,6 +31,9 @@ pub struct World {
     pub tally: Tally,
     pub evidence: Evidence,
     pub dreams: Vec<Dream>,
+    /// What the dreams could be lent
+    #[serde(default)]
+    pub lent: Lent,
     #[serde(skip)] // these follow from the dreams (World::learn_pushed)
     pub pushed: Vec<Pushed>,
     /// By every try, whether or not a save was kept where it came to or of what it won: where the crowd has long been, nothing new is
@@ -47,6 +50,10 @@ pub struct World {
     pub tries_for_goals: u64,
     pub made: u64,
     pub beaten: Option<Id>,
+    /// The sum of each program that played it, with the run's frames when it began to. Runs from before Dec 31, 2026 don't say who began them
+    #[serde(default)]
+    pub programs: Vec<(u64, String)>,
+    /// The run's frames when it last learned, and what was dreamt since
     learned_at: u64,
 }
 
@@ -58,6 +65,7 @@ impl World {
             tally: Tally::new(origin, clocks),
             evidence: Evidence::default(),
             dreams: Vec::new(),
+            lent: Lent::default(),
             pushed: Vec::new(),
             roads: Roads::default(),
             costs: AllCosts::new(),
@@ -68,6 +76,7 @@ impl World {
             tries_for_goals: 0,
             made: 0,
             beaten: None,
+            programs: Vec::new(),
             learned_at: 0,
         }
     }
@@ -112,6 +121,7 @@ impl World {
     pub fn dreamt(&mut self, dreams: Vec<Dream>) {
         let frames: u64 = dreams.iter().map(|dream| dream.frames).sum();
         (self.frames, self.dreamt) = (self.frames + frames, self.dreamt + frames);
+        self.learned_at += frames; // or after many dreams nobody would play before the next
         self.roads.things.extend(goals::taken(&dreams)); // from here on tries say how much they held of it
         self.dreams.extend(dreams);
         self.learn_pushed();
@@ -241,7 +251,11 @@ impl World {
 
     /// The rooms a dream came to, but for those it came to by being lent another whereabouts: it saw no way there.
     pub fn came<'a>(&'a self, dream: &'a Dream) -> impl Iterator<Item = &'a End> {
-        dream.ends.iter().filter(|end| end.took.iter().all(|thing| !self.evidence.says_where(thing.byte)))
+        dream.ends.iter().filter(|end| self.is_way(end))
+    }
+
+    pub fn is_way(&self, end: &End) -> bool {
+        end.took.iter().all(|thing| !self.evidence.says_where(thing.byte))
     }
 
     pub fn came_to<'a>(&'a self, end: Point, dream: &'a Dream) -> Option<&'a End> {
@@ -255,6 +269,11 @@ impl World {
             askings.truncate(askings.iter().rposition(|dream| self.came_to(end, dream).is_some()).map_or(0, |last| last + 1));
         }
         askings
+    }
+
+    /// Of all frames those that weren't dreamt: a clock that stands still while she dreams.
+    pub fn played(&self) -> u64 {
+        self.frames - self.dreamt
     }
 
     /// Whether it is time to learn anew what is worth holding.
@@ -314,6 +333,9 @@ mod tests {
         let places = LEARN_EVERY / LEARN_FRAMES_A_PLACE + 1;
         (1..=places).for_each(|at| find(&mut world, at, Id(1), cell(at), vec![0; 4]));
         assert!(!learns(&mut world, places * LEARN_FRAMES_A_PLACE) && learns(&mut world, places * LEARN_FRAMES_A_PLACE + 1));
+        assert!(!learns(&mut world, 1));
+        world.dreamt(vec![Dream { frames: 2 * places * LEARN_FRAMES_A_PLACE, ..Dream::default() }]);
+        assert!(!world.learns_next(), "after many dreams she plays first");
     }
 
     #[test]

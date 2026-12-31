@@ -8,8 +8,8 @@ True of the commit it sits in: whoever moves a decision changes this page with i
 
 1. A run keeps **save states**.
 2. Every save stands at a **place**: where on the map (its rooms are one screen each), and how far a number is moved on that wins something there.
-3. At a place a save stays until another there makes it unnecessary: one with as much of all that surely counts, and more of it or a way no longer. Past the run's
-   cap every place gives up saves in turn: first whom another in the room covers, the foremost too; then the oldest, then the foremost;
+3. At a place a save stays until another there makes it unnecessary: one with as much of all that surely counts, and more of it or a way no longer. Once the memory
+   is full every place gives up saves in turn: first whom another in the room covers, the foremost too; then the oldest, then the foremost;
    last of all whom nobody in any room covers.
 4. Of each place one save is the foremost, and the next to play is drawn from those. All the others wait there until a goal sends them.
 5. A **try** presses random buttons from it, or lets her **hands** choose them, half of those for no goal or on their way to another room, and offers what it finds. For a goal they go to the next room on her way as somebody went there before, else to one random point near her after the other. Her hands know only what random presses lately did to how she moves.
@@ -34,14 +34,15 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | `choice.rs` | which save is next, that every other free turn goes by room, newer ones more often, who joins those going to an end between rounds, that every end has as many turns as any other, and how many of them fill up | how a try is played |
 | `counts.rs`, `supplies.rs` | which bytes are items; which are supplies, by trying it; which say only where she is | choice |
 | `dreams.rs` | which numbers win something when they go on as they went; which rooms are dreamt in | the run; only answers leave it, never a state |
-| `lend.rs` | which new rooms lent things lead to, and the fewest that are enough | the run; only answers leave it, never a state |
-| `goals.rs` | what an end is: the step into a new room that somebody could make, or while none is known one that moves a number on in the last end reached; what they take, and the ways there | how a thing is lent and played on with (`lend.rs` says what came of it); who goes there (`turns.rs`) |
+| `lend.rs` | which new rooms lent things lead to, and the fewest that are enough; since when there was how much to lend | the run; only answers leave it, never a state |
+| `goals.rs` | what an end is: the step into a new room that somebody could make, or while none is known one that moves a number on in the last end reached; what each way there takes, by the dreams that came that way | how a thing is lent and played on with (`lend.rs` says what came of it); who goes there (`turns.rs`) |
 | `fights.rs` | which number is to be moved on, step by step, and whether her supplies last | what a room or a monster is; how dear a step is (`roads.rs`) |
 | `turns.rs` | who goes toward an end and with what, and who of them is next: the nearest, by turns of those who hold much and little | how a price is reckoned (`goals.rs`, `roads.rs`) |
 | `walk.rs` | where a try to fill up for fights starts, and when it goes back or begins anew | which turns fill up (`choice.rs`) |
 | `roads.rs` | how many tries a room or a win lies away, by what she holds | why anybody wants to go there |
 | `world.rs` | what a run knows. What it doesn't keep, nobody knows later | threads |
 | `run.rs`, `pool.rs` | the order of all this, and the threads that do it | |
+| `memory.rs` | whether the program took all the memory it may: then some saves go | what a save is |
 | `file.rs` | how a run's file is written and read, and which programs can go on with it | what the world is made of |
 | `lines.rs`, `packed.rs` | what she pressed to each living save, and its state from that; how small a state is held | why a save lives |
 | `shared.rs` | that equal lists are in memory once | what they are lists of |

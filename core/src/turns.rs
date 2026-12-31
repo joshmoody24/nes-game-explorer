@@ -12,12 +12,12 @@ use crate::archive::{Archive, Save};
 use crate::choice::{cumulative, rarely_tried};
 use crate::counts::{fullness, least, level, Hoard};
 use crate::dice::Dice;
-use crate::dreams::{Pushed, Win};
+use crate::dreams::Win;
 use crate::fights::gives_out;
 use crate::goals::{holding, searches, supplies, Aim, Asks, Goal, Search};
 use crate::lines::Id;
 use crate::place::{Place, Point};
-use crate::roads::{Far, Holding, To};
+use crate::roads::{Far, Holding, Passage, To};
 use crate::world::World;
 
 /// Who goes toward each end, and how.
@@ -34,12 +34,12 @@ pub fn who_goes(world: &World) -> Vec<Toward> {
 /// until one came through without it or many failed.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Means {
-    /// The items she hasn't, of those that every dream took: of an amount too little only makes it less likely
+    /// The items she hasn't, of those that dreams took: of an amount too little only makes it less likely
     pub lacks: BTreeSet<Goal>,
     /// Of what tells passages apart
     pub holding: Holding,
-    /// The supply that gives out before she has won what she has to fight for, and how much of it would do
-    pub short: Option<Goal>,
+    /// Of the fights for what she lacks, those she doesn't last to the end of: the supply that gives out, and how much of it would do
+    pub short: BTreeMap<Passage, Goal>,
     /// How often the most that anybody holds of each amount is to be halved, until she holds as much: of all that the end asks for or the way uses up
     pub halvings: u8,
 }
@@ -49,15 +49,15 @@ impl Means {
         let held = &asks.goes_with(hoard, save);
         let holds = |(byte, bits): Win| hoard.of_byte(held, byte) & bits == bits;
         let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| !item.wins().is_some_and(holds)).copied().collect();
-        let steps = |item| asks.ways_to(item).iter().map(|way| (way, way.to_go(hoard, save)));
-        let before_her: Vec<_> = lacks.iter().filter_map(|item| steps(item).min_by_key(|(way, steps)| (!way.is_fought_where(save), *steps))).collect();
+        let fights = lacks.iter().flat_map(|item| asks.ways_to(item)).filter(|way| way.moves.is_some());
+        let short = fights.filter_map(|fight| Some((fight.last.passage(), gives_out(fight, fight.to_go(hoard, save), hoard, held, &asks.most)?))).collect();
         let amounts = asks.amounts.iter().copied().chain(asks.use_up());
         let halvings = |byte| level(asks.most.get(&byte).copied().unwrap_or(0)).saturating_sub(level(hoard.of_byte(held, byte)));
-        Means { short: gives_out(&before_her, hoard, held, &asks.most), holding: holding(&asks.things, hoard, held), halvings: amounts.map(halvings).max().unwrap_or(0), lacks }
+        Means { short, holding: holding(&asks.things, hoard, held), halvings: amounts.map(halvings).max().unwrap_or(0), lacks }
     }
 
     fn ways(&self, search: &Search) -> Ways {
-        search.ways(&self.holding, &self.lacks, self.short)
+        search.ways(&self.holding, &self.lacks, &self.short)
     }
 }
 
@@ -197,8 +197,7 @@ impl Toward {
     /// How many tries to go on to the end, and to win something first
     pub fn prices(&self, world: &World, means: &Means, save: &Save) -> [Option<u64>; 2] {
         let Some(Team { ways: [on, first], .. }) = self.teams.get(means) else { return [None; 2] };
-        let price = |far, goes: bool| goes.then(|| self.search.price(far, world, save)).flatten();
-        [price(on, self.goes_on(world, means, save)), price(first, true)]
+        [on, first].map(|far| self.search.price(far, world, save))
     }
 
     fn alike<'a>(&self, world: &World, savers: impl Iterator<Item = (Id, &'a Save)>) -> BTreeMap<Means, Vec<(Id, &'a Save)>> {
@@ -220,12 +219,6 @@ impl Toward {
             all.entry(Means::of(asks, hoard, one)).or_default().extend(alike);
         }
         all
-    }
-
-    /// Without an item it is worth a try from where the last step is, but for one that is fought for, wherever: whoever tries that, fights.
-    fn goes_on(&self, world: &World, means: &Means, save: &Save) -> bool {
-        let is_there = || world.room_of(&save.place).is_some_and(|room| self.search.is_last(room));
-        means.lacks.is_empty() || is_there() && !world.pushed.iter().flat_map(Pushed::wins).any(|won| means.lacks.contains(&won.into()))
     }
 
     /// Not for an end that somebody stood in: who goes there is the fuller already.
@@ -320,7 +313,7 @@ mod tests {
     }
 
     fn means(team: u8) -> Means {
-        Means { holding: Holding::new([((0, 255), team)]), lacks: BTreeSet::new(), short: None, halvings: team }
+        Means { holding: Holding::new([((0, 255), team)]), lacks: BTreeSet::new(), short: BTreeMap::new(), halvings: team }
     }
 
     /// Of each saver her team, her room, and how far she has to go from there

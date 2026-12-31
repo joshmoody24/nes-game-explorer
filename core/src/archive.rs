@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound::{Excluded, Unbounded};
 use std::sync::Arc;
 
-use anyhow::ensure;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{de::Error, Deserialize, Deserializer, Serialize, Serializer};
 
@@ -105,6 +104,7 @@ fn read_saves<'de, D: Deserializer<'de>>(from: D) -> Result<BTreeMap<Id, Arc<Sav
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Archive {
     pub hoard: Hoard,
+    /// Live saves at most. What a file says no longer counts: run.rs asks the memory
     pub(crate) budget: usize,
     /// Shared with its copies: only a save that changes is made twice
     #[serde(serialize_with = "write_saves", deserialize_with = "read_saves")]
@@ -127,10 +127,11 @@ impl Archive {
         Archive { hoard: Hoard::default(), budget, saves: BTreeMap::new(), spots: FxHashMap::default(), brought: FxHashMap::default(), played: FxHashMap::default(), crowded_out: 0 }
     }
 
-    pub fn give_room(&mut self, budget: usize) -> anyhow::Result<()> {
-        ensure!(budget >= self.budget, "a run that may hold {} saves can be given room for more, not told to keep {budget}", self.budget);
-        self.budget = budget;
-        Ok(())
+    /// Room for a sixteenth fewer than it holds now, or had room for. Returns for how many.
+    pub fn shrink(&mut self) -> usize {
+        let most = self.len().min(self.budget);
+        self.budget = most - most / SLACK;
+        self.budget
     }
 
     pub fn len(&self) -> usize {
@@ -286,7 +287,7 @@ impl Archive {
     /// covers, the foremost too; then the oldest, the foremost last. Whom nobody in any room covers goes after all others: what she holds, nobody else would.
     /// playing: a start whose finds are still to come.
     pub fn trim(&mut self, playing: Id) {
-        if self.saves.len() <= self.budget + self.budget / SLACK {
+        if self.saves.len() <= self.budget.saturating_add(self.budget / SLACK) {
             return;
         }
         let uncovered = self.uncovered();
@@ -436,6 +437,16 @@ mod tests {
         assert_eq!(left(&archive, 5, 0), [1, 2, 4, 5, 7], "2 holds all that 6 does, in another room");
         assert_eq!(left(&archive, 4, 0), [1, 2, 4, 5], "nobody but 1 holds nine, and nobody but 4 her item");
         assert_eq!(left(&archive, 3, 0), [2, 4, 5], "each is the only one of her kind: every place in turn");
+    }
+
+    #[test]
+    fn whoever_shrinks_holds_fewer_each_time() {
+        let mut archive = Archive::new(usize::MAX);
+        archive.rehoard(hoard(0), Vec::new());
+        let most = |archive: &mut Archive, ids: std::ops::Range<u64>| ids.map(|id| { archive.offer(Id(id), at(id as i64, [0; 5])); archive.trim(Id(0)); archive.len() }).max();
+        assert_eq!(most(&mut archive, 1..65), Some(64));
+        assert_eq!((archive.shrink(), most(&mut archive, 65..200)), (60, Some(63)));
+        assert_eq!((archive.shrink(), most(&mut archive, 200..300)), (57, Some(60)));
     }
 
     #[test]

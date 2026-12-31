@@ -16474,3 +16474,37 @@ Timed on stored games on the unit, one thread; in play everybody waits meanwhile
 - **What didn't help:** remembering who stands where something was won, and looking at each of them again: 0.12 to 0.15 s, for nearly all saves stand in such rooms. They have to be kept in order.
 - **Can differ:** if somebody who alone held the most goes within a round, that most counts till the round ends. In made-up worlds 6 of 70,271 starts differed with room for 16 saves, none with room for 40 or 200.
 - **Not checked:** the deliberate breaks of walk.rs. Of the 16 in making room 8 were caught, the other half was never judged.
+
+## A room is dreamt in again when its answer could be another (Dec 31, branch dreams-once)
+
+A third of all frames went to dreams whether or not there was anything to ask: in 7.0 billion frames of game 9702 (from switching on) 43,960 askings, 2,336M frames. Counted on its diary, before building: which askings would each rule have made, and what did those tell? "Sure" is a room that three dreams named before anybody stood there, which is what makes it a goal.
+
+| asked again | askings | M frames | rooms named, of 134 | sure, of 83 |
+|---|---|---|---|---|
+| when the run is twice as long | 1,728 | 98 | 68 | 5 |
+| the same, or something new to lend | 5,500 | 299 | 99 | 8 |
+| the same, but counted from the room's last news | 6,423 | 387 | 103 | 46 |
+| **the same, counted from its last news or first asking** | **9,167** | **533** | **127** | **68** |
+| that, and anew with each thing to lend | 17,797 | 968 | 129 | 69 |
+
+- **Built: the fourth.** News is what fewer than four askings told so far (a room nobody stood in, a number that wins). The share of a third, the three turns and the list of rooms to ask soon went out; what dreams don't use, play gets.
+- **More to lend** is a new thing, or a higher `level` of one (1, 2-3, 4-7, ..; the table reckoned with twice as much), that some dream took. The first form counted whatever a save holds: junk turned up nearly every round, all rooms were asked each time, and dreams took 150M of a fresh game's first 300M frames (job 9647).
+- **Asked again within the round, or goals come too late.** Three dreams make a goal, and the first form asked a room once a round: in 24 small games of 2.5M frames (tiny) no goal led anybody to a new room, on main in 5 (jobs 9833, 9834). The table had counted such repeats, the program didn't make them. Now what may be luck is asked again at once: 5 of 24 (job 9853). The clock of all this is the frames played, which stand still meanwhile.
+- **Played, one fresh game each, 300M frames, dice 41 (a first look, before the repeats within a round):** dreams took 68M instead of 97M (jobs 9675, 9655). Rooms 107 and 104, one energy tank and missiles in both, the first goal known at 7M and at 43M.
+- **Nothing caps the dreams' share.** Reckoned: with 60 rooms and 8,000 places a round may dream 3.5M frames between two rounds of play of 2M, if all rooms are due each time.
+- **Look here first if she is stuck and holds something new:** it counts as more to lend only once some dream took it. A room asked for the first time at 1,000M and last at 5,000M would wait until 9,000M. The same if she lost a thing, the room was asked meanwhile, and she has it again.
+- **The wait between rounds counts play alone now:** after many dreams the next round of play would have had no try.
+- **The table is a floor:** the rule could only choose among askings that were made. It counts a thing as new to lend when a dream first took it.
+- **A file from before** says no time of its dreams: every room begins anew when the run goes on: asked at once, a round later, two later, .. Its diary is set aside, for a dream there has a field more (format 10).
+- Script: ~/metroid-work/dreams-once/s/ask.rs (job 9622).
+
+## Each way to a room with what its own dreams took (Dec 31, branch ways-side-by-side)
+
+Before, a goal took what *every* dream had taken that came there, from whatever door. So bombs from the west and boots from the east cancelled each other, and one odd dream made a boss's death needless: in two stored games of seed 9702 some 68 dreams passed the statues, one of them without the second boss dead, and of the three things that nearly all took only one was still asked for.
+
+- **Now:** each dream keeps the room it began in, and what it took. Who lacks something comes through a door as often as the dreams from there that took none of what she lacks: a way that one dream in 68 found costs 68 times as much. If none did without, she is priced as if one had, for nobody knows that it can't be done; vain tries make it dearer. She goes on, or wins any of what she lacks first, whichever costs fewer tries. Only what is won in a fight, as a boss's death, bars the door that all dreams took it to: whoever tries anything there tries that fight. All that a fight leaves is won at once, and she fills up only for the fight she goes to, not for all together, or wins another thing first, whichever costs fewer tries.
+- **Things that change the chance are asked for too,** if three dreams took them: so many who come through hold Ice, that with it the way is cheaper. Before, only what all had taken was.
+- **Out:** `lend::takes`, the rule in turns.rs of who goes on without an item, and the one that only who stood next door might try without: now it's the price, wherever she stands.
+- **Weak:** what fewer than three dreams took counts as junk, from whichever door; a door that two dreams came through with something of their own looks open to everybody till tries there fail, and since dreams-once that door may not be asked again until twice as much was played, for dreams.rs counts how sure an end is over all its doors. Amounts of energy or missiles are still told for all doors together. Of all things she lacks only those won in a fight are gone through in every order, for only they bar a door; of the others she reckons with one at a time, so who needs two together is told too low a price until vain tries raise it.
+- **One look at play** (jobs 9901, 9902; on from both bosses' deaths in seed 9702, both-22-1000M, one dice, 8 threads, 5 minutes; at fc3aa8c8, before true-supplies, saves-by-memory and dreams-once came in, so the program that landed wasn't looked at): 135,312 living savers beat both, 130,725 with main; 447 rooms in both, 131,364 places against 131,480. No harm seen in rooms or kills, and no gain. In the last 250 s it played 116M frames and 86,738 tries toward goals, main 153M and 141,740: a quarter and 39% fewer, one pair on a shared machine, not explained.
+- **Who goes takes longer to find** (jobs 9811, 9869; before the last mend, which adds at most a search per fight she runs short in): 52 s against 35 s in that game, 8 to 10 s against 2 s in a late one of Mother Brain (one-9801), for 56 things tell savers apart there where 6 did. The second is over the mark set before, twice as long. A thread of its own finds it, so with several threads nobody waits, but the prices in play are older. Leaving out what somebody came without helps nothing: 47 of the 56 stay.
