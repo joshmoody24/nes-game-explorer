@@ -52,7 +52,8 @@ impl Holding {
         Holding::new(things.iter().filter_map(|&thing| Some((thing, self.says(thing)?))))
     }
 
-    fn says(&self, thing: Win) -> Option<u8> {
+    /// None: tries from before it told passages apart don't say.
+    pub fn says(&self, thing: Win) -> Option<u8> {
         self.things.binary_search(&thing).ok().map(|k| self.much[k])
     }
 
