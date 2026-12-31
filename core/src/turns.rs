@@ -166,7 +166,7 @@ impl Toward {
             let (&stand, spots) = rooms.iter_mut().nth(from)?;
             if let Some(id) = any_of(spots, archive, dice) {
                 let (price, first, _) = stand;
-                return Some((id, Aim { end: self.end, first, price, beyond: price - least }));
+                return Some((id, Aim { end: self.end, first, price, beyond: price - least, fills_up: false }));
             }
             rooms.remove(&stand);
         }
