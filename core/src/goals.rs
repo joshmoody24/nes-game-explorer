@@ -1547,6 +1547,18 @@ mod tests {
         assert_eq!(told(&world).iter().map(|told| (told.goal, told.foremost.as_ref().unwrap().id)).collect::<Vec<_>>(), [(number, Id(1))]);
     }
 
+    #[test]
+    fn who_stands_next_door_has_turns_though_nobody_knows_a_way() {
+        let mut world = world_of(&[([0; 3], STATUES)]);
+        world.dreams.clear();
+        dream(&mut world, &[HIS], 3);
+        let (mut choice, mut dice) = (Choice::new(1), Dice::new(&[1]));
+        choice.new_round(&world);
+        assert_eq!(choice.progress.iter().map(|goal| (goal.going, goal.lost, goal.next_door)).collect::<Vec<_>>(), [(0, 1, 1)]);
+        let sent: Vec<Sent> = (0..99).filter_map(|_| choice.pick(&world, &mut dice).1).map(|aim| aim.sent).collect();
+        assert!(sent.len() > 10 && sent.iter().all(|sent| *sent == Sent::NextDoor), "{sent:?}");
+    }
+
     /// Whoever that is, and the room that she is to go to. Once somebody came to the end, only who is fuller goes there.
     #[test]
     fn next_door_to_a_room_is_where_dreams_came_from_and_to_a_number_the_room_it_is_in() {

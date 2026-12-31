@@ -257,7 +257,7 @@ mod tests {
         let number = Goal::Hold { what: counts::Entry { byte: 300, mask: 255, kind: Kind::Down }, least: 9, only_in: Some([1, 2]) };
         let way = KnownWay { room: [7, 7], moves: Some(number), took: vec![Took { items: [number].into(), dreams: 3, held_by: 400 }] };
         let saver = Saver { id: Id(3), room: [6, 7], price: 400, lacks: [number].into() };
-        let goal = Progress { goal: Goal::Stand([7, 8]), ways: vec![way.clone()], needs: vec![Need { goal: number, held_by: 400, ways: vec![way] }], going: 300, lost: 2, left_out: Some(500), foremost: Some(saver.clone()), fullest: Some(saver) };
+        let goal = Progress { goal: Goal::Stand([7, 8]), ways: vec![way.clone()], needs: vec![Need { goal: number, held_by: 400, ways: vec![way] }], going: 300, next_door: 20, lost: 2, left_out: Some(500), foremost: Some(saver.clone()), fullest: Some(saver) };
         [Entry::Dreamt(vec![dream]), Entry::Tried { start: Id(9), aim, how: How::Hands, frames: 7, came: vec![[1, 2]], presses: vec![255], saves, won: vec![Goal::Stand([1, 2]), number] }, Entry::Goals(vec![goal])]
     }
 
@@ -265,7 +265,7 @@ mod tests {
     fn diaries_hold_what_this_format_says() {
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &postcard::to_stdvec(&entries()).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3964584171, "what a diary holds changed, and it is read by position, whatever a field's default: raise FORMAT, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 2764915537, "what a diary holds changed, and it is read by position, whatever a field's default: raise FORMAT, and then put this number here");
     }
 
     #[test]

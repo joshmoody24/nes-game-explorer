@@ -94,12 +94,12 @@ impl Fuller {
 pub struct Toward {
     pub end: Point,
     pub search: Arc<Search>,
-    /// Of a room that somebody stood in already, who still goes there. For a number of that room goes whoever the prices send
+    /// Of a room that somebody stood in already, who still goes there
     fuller: Option<Fuller>,
     /// How many more know no way
     pub lost: usize,
     teams: BTreeMap<Means, Team>,
-    /// All in the last rooms before the end, or in its own if a number of it is wished for: whatever they hold, and also who knows no way
+    /// All in the last rooms before the end, or in its own if a number of it is wished for: whatever they hold, and also who knows no way. Who waits is added when her ways are found
     next_door: Spots,
     /// Those of teams whose ways aren't found yet
     waiting: BTreeMap<Means, Vec<Id>>,
@@ -279,6 +279,10 @@ impl Toward {
 
     pub fn going(&self) -> usize {
         self.teams.values().flat_map(|team| team.rooms.values()).flat_map(|spots| spots.values()).map(Vec::len).sum()
+    }
+
+    pub fn how_many_next_door(&self) -> usize {
+        self.next_door.values().map(Vec::len).sum()
     }
 
     /// The nearest of all, and the nearest of those who hold the most of what any way takes of supplies, all together

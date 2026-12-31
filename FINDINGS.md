@@ -16862,10 +16862,10 @@ The bench of who gets through, at its four moments with known answers: 200,000 d
 
 - **The price:** where the prices were right, a goal takes twice as long. That is the bargain: at most twice as long, against never.
 - **For a number of a room** (a boss's health) the last room is that room.
-- **A room somebody came to already** stays a goal only for who comes fuller (`Fuller`), and next door too only they are sent: anybody else would bring nothing new. So at the tiny wall nothing changes.
-- **It comes before filling up.** Filling up rests on the reckoning that she needs more, and this is there for when the reckoning is wrong. So where fights use something up, a goal's turns go half next door, a quarter to filling up, a quarter by the prices; while nobody stands there, as before.
+- **A room somebody came to already** stays a goal only for who comes fuller (`Fuller`), and next door too only they are sent. So at the tiny wall nothing changes. `Fuller` looks at supplies only: who comes with an item that nobody had there, but with less of a supply, gets no turn next door either (older than this rule, open).
+- **It comes before filling up.** Filling up rests on the reckoning that she needs more, and this is there for when the reckoning is wrong. So where fights use something up, a goal's turns go half next door, a quarter to filling up, a quarter by the prices; while nobody stands there, as before. Where nobody knows a way, the half that isn't next door goes to other goals or free turns, as before.
 - **Whether filling up is needless now, the bench can't say:** at none of the four does `FILL_UP` have a turn, for no fight there is known to use anything up.
-- **The diary** tells who sent her: `NextDoor`, `FillsUp` or `Nearest` with price and halvings (format 13).
+- **The diary** tells who sent her: `NextDoor`, `FillsUp` or `Nearest` with price and halvings (format 13). Diary, log and `explorer show` also tell with each goal how many stand next door.
 - **Cost:** none seen (who goes 1.6 to 1.8 s on both sides at 153,000 savers, a draw 1 to 2 µs).
 - **Weak:** the rule was made on two of these moments, and few wins stand behind each answer. Many saves in a last room can still hide the few who can: at the red door 0.03 is one in thirty. Nothing here was played.
 - Scripts: ~/metroid-work/half-next-door/s (draws.rs, score.py).

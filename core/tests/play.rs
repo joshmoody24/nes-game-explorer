@@ -76,7 +76,7 @@ fn what_a_run_did_is_told_to_whoever_asks() {
 fn each_goal_is_told_with_the_tries_that_went_for_it_so_far() {
     let folder = tempfile::tempdir().unwrap();
     let run = folder.path().join("run");
-    let goals = [[1, 0], [2, 0]].map(|room| Progress { goal: Goal::Stand(room), ways: Vec::new(), needs: Vec::new(), going: 0, lost: 0, left_out: None, foremost: None, fullest: None });
+    let goals = [[1, 0], [2, 0]].map(|room| Progress { goal: Goal::Stand(room), ways: Vec::new(), needs: Vec::new(), going: 0, next_door: 0, lost: 0, left_out: None, foremost: None, fullest: None });
     let tried = |end: Option<[i64; 2]>| Entry::Tried { start: Id(1), aim: end.map(|end| Aim { end, next: None, first: None, sent: Sent::NextDoor }), how: How::Random, frames: 5, came: Vec::new(), presses: Vec::new(), saves: Vec::new(), won: Vec::new() };
     let mut diary = Diary::open(&run, 0).unwrap();
     let told = || Entry::Goals(goals.to_vec());
