@@ -1,4 +1,4 @@
-//! Who of those who go toward an end has the next turn. How much of each amount is enough for the way, nobody knows. So one basket is for who holds as much as anybody
+//! Who goes toward an end, and who of them has the next turn. How much of each amount is enough for the way, nobody knows. So one basket is for who holds as much as anybody
 //! does, one for who holds half of it, one for a quarter, and so on, and all have as many turns. In each the foremost go: half of its turns are the nearest ones', half
 //! of the others the next ones'. That turns were in vain is seen when who goes is found anew (choice.rs), by the prices.
 #![forbid(unsafe_code)]
@@ -6,21 +6,93 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
+use rustc_hash::FxHashMap;
+
 use crate::archive::{Archive, Save};
 use crate::choice::{cumulative, rarely_tried};
+use crate::counts::{fullness, least, level, Hoard};
 use crate::dice::Dice;
-use crate::dreams::Win;
-use crate::goals::{Aim, Means, Search};
+use crate::dreams::{Pushed, Win};
+use crate::fights::gives_out;
+use crate::goals::{holding, searches, supplies, Aim, Asks, Search};
 use crate::lines::Id;
 use crate::place::{Place, Point};
-use crate::roads::Far;
+use crate::lend::Thing;
+use crate::roads::{Far, Holding};
 use crate::world::World;
+
+/// Who goes toward each end, and how.
+pub fn who_goes(world: &World) -> Vec<Toward> {
+    searches(world).into_iter().map(|(end, search)| {
+        let fuller = world.rooms.get(&end).map(|&room| Fuller::than_who_came_to(room, world, &search.asks.most));
+        let mut toward = Toward { end, search: search.into(), fuller, ..Toward::default() };
+        toward.send(world, world.archive.saves());
+        toward
+    }).collect()
+}
+
+/// What she has to go with: who has the same is of one team. What dreams took changes the chance, nobody knows how much,
+/// until one came through without it or many failed.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Means {
+    /// The items she hasn't, of those that every dream took: of an amount too little only makes it less likely
+    pub lacks: BTreeSet<Thing>,
+    /// Of what tells passages apart
+    pub holding: Holding,
+    /// The supply that gives out before she has won what she has to fight for, and how much of it would do
+    pub short: Option<Thing>,
+    /// How often the most that anybody holds of each amount is to be halved, until she holds as much: of all that the end asks for or the way uses up
+    pub halvings: u8,
+}
+
+impl Means {
+    pub fn of(asks: &Asks, hoard: &Hoard, save: &Save) -> Self {
+        let held = &save.visit.held;
+        // The step that takes it is behind her.
+        let is_done_with = |item: &Thing| save.gave.iter().any(|(thing, there)| *thing == (item.byte, item.bits) && asks.from.contains(there));
+        let lacks: BTreeSet<Thing> = asks.items.iter().filter(|item| !item.is_in(hoard.of_byte(held, item.byte)) && !is_done_with(item)).copied().collect();
+        let steps = |thing: &Thing| asks.fights_for((thing.byte, thing.bits)).map(|fight| (fight, fight.to_go(hoard, save)));
+        let before_her: Vec<_> = lacks.iter().filter_map(|thing| steps(thing).min_by_key(|(fight, steps)| (!fight.is_there(save), *steps))).collect();
+        let amounts = asks.amounts.iter().copied().chain(asks.use_up());
+        let halvings = |byte| level(asks.most.get(&byte).copied().unwrap_or(0)).saturating_sub(level(hoard.of_byte(held, byte)));
+        Means { short: gives_out(&before_her, hoard, held, &asks.most), holding: holding(&asks.things, hoard, held), halvings: amounts.map(halvings).max().unwrap_or(0), lacks }
+    }
+
+    fn ways(&self, search: &Search) -> Ways {
+        search.ways(&self.holding, &self.lacks, self.short)
+    }
+}
+
+/// Who is fuller, all supplies together, than the fullest who came to a room was as she set out. By levels: roads tell no more.
+struct Fuller {
+    room: u32,
+    than: u64,
+    /// The most that anybody holds of each supply that roads tell of
+    most: BTreeMap<Win, u8>,
+}
+
+impl Fuller {
+    fn than_who_came_to(room: u32, world: &World, most: &BTreeMap<usize, u8>) -> Self {
+        let nobody = Fuller { room, than: 0, most: supplies(world).into_iter().map(|supply| (supply, most[&supply.0])).collect() };
+        Fuller { than: world.roads.came_to(room).map(|held| nobody.fullness(held)).max().unwrap_or(0), ..nobody }
+    }
+
+    fn fullness(&self, holding: &Holding) -> u64 {
+        fullness(self.most.iter().map(|(&supply, &most)| (least(holding.much(supply)), most)))
+    }
+
+    fn is(&self, hoard: &Hoard, held: &[u8]) -> bool {
+        self.fullness(&holding(&self.most.keys().copied().collect(), hoard, held)) > self.than
+    }
+}
 
 /// Who goes toward an end
 #[derive(Default)]
 pub struct Toward {
     pub end: Point,
     pub search: Arc<Search>,
+    /// Of an end that somebody stood in, who still goes there
+    fuller: Option<Fuller>,
     /// How many more know no way
     pub lost: usize,
     teams: BTreeMap<Means, Team>,
@@ -67,15 +139,11 @@ fn any_of(spots: &mut Spots, archive: &Archive, dice: &mut Dice) -> Option<Id> {
 }
 
 impl Toward {
-    pub fn new(end: Point, search: Search) -> Self {
-        Toward { end, search: search.into(), ..Toward::default() }
-    }
-
     /// Each to her team: all savers, as who goes is found.
     pub fn send<'a>(&mut self, world: &World, savers: impl Iterator<Item = (Id, &'a Save)>) {
-        let all = self.search.alike(world, savers);
+        let all = self.alike(world, savers);
         for means in all.keys().filter(|means| !self.teams.contains_key(means)).cloned().collect::<Vec<_>>() {
-            let ways = self.search.ways(&means);
+            let ways = means.ways(&self.search);
             self.teams.insert(means, Team::by(ways));
         }
         self.place(world, all);
@@ -92,14 +160,14 @@ impl Toward {
         }
         if !ids.is_empty() {
             // Also who waited may be of yet another team: what the hoard tells of can have changed meanwhile
-            let all = self.search.alike(world, ids.into_iter().filter_map(|id| Some((id, world.archive.find(id)?))));
+            let all = self.alike(world, ids.into_iter().filter_map(|id| Some((id, world.archive.find(id)?))));
             let (known, new): (BTreeMap<_, _>, BTreeMap<_, _>) = all.into_iter().partition(|(means, _)| self.teams.contains_key(means));
             new.into_iter().for_each(|(means, alike)| self.waiting.entry(means).or_default().extend(alike.into_iter().map(|(id, _)| id)));
             self.place(world, known);
         }
         if self.finding.is_none() && !self.waiting.is_empty() {
             let (search, new) = (self.search.clone(), self.waiting.keys().cloned().collect::<Vec<_>>());
-            self.finding = Some(std::thread::spawn(move || new.into_iter().map(|means| (search.ways(&means), means)).collect()));
+            self.finding = Some(std::thread::spawn(move || new.into_iter().map(|means| (means.ways(&search), means)).collect()));
         }
     }
 
@@ -123,7 +191,39 @@ impl Toward {
     pub fn prices(&self, world: &World, means: &Means, save: &Save) -> [Option<u64>; 2] {
         let Some(Team { ways: [on, first], .. }) = self.teams.get(means) else { return [None; 2] };
         let price = |far, goes: bool| goes.then(|| self.search.price(far, world, save)).flatten();
-        [price(on, self.search.goes_on(world, means, save)), price(first, true)]
+        [price(on, self.goes_on(world, means, save)), price(first, true)]
+    }
+
+    fn alike<'a>(&self, world: &World, savers: impl Iterator<Item = (Id, &'a Save)>) -> BTreeMap<Means, Vec<(Id, &'a Save)>> {
+        let asks = &self.search.asks;
+        let mut by_held = FxHashMap::<_, Vec<_>>::default(); // saves are many, what they hold is mostly the same
+        for (id, save) in savers {
+            if let Some(room) = world.room_of(&save.place).filter(|room| self.search.is_last(*room) || self.fuller.as_ref().is_none_or(|fuller| fuller.room != *room)) {
+                let fights_there = asks.fights.iter().any(|fight| fight.is_there(save));
+                by_held.entry((&save.visit.held, &save.gave, fights_there.then_some(room))).or_default().push((id, save));
+            }
+        }
+        let mut all: BTreeMap<Means, Vec<_>> = BTreeMap::new();
+        for ((held, ..), alike) in by_held {
+            let hoard = &world.archive.hoard;
+            let one = alike[0].1;
+            if self.fuller.as_ref().is_some_and(|fuller| world.room_of(&one.place) != Some(fuller.room) && !fuller.is(hoard, held)) {
+                continue;
+            }
+            all.entry(Means::of(asks, hoard, one)).or_default().extend(alike);
+        }
+        all
+    }
+
+    /// Without an item it is worth a try from where the last step is, but for one that is fought for, wherever: whoever tries that, fights.
+    fn goes_on(&self, world: &World, means: &Means, save: &Save) -> bool {
+        let is_there = || world.room_of(&save.place).is_some_and(|room| self.search.is_last(room));
+        means.lacks.is_empty() || is_there() && !world.pushed.iter().flat_map(Pushed::wins).any(|won| means.lacks.contains(&won))
+    }
+
+    /// Not for an end that somebody stood in: who goes there is the fuller already.
+    pub fn fills_up(&self) -> bool {
+        self.fuller.is_none() && self.search.asks.use_up().next().is_some()
     }
 
     /// Each by the halvings that it allows. One that lets nobody nearer in is none.
@@ -163,15 +263,12 @@ impl Toward {
 }
 
 #[cfg(test)]
-use crate::{counts::Hoard, goals::Asks};
-
-#[cfg(test)]
 impl Toward {
     fn stands(&self) -> impl Iterator<Item = (&Means, Stand, Id)> + '_ {
         self.teams.iter().flat_map(|(means, team)| team.rooms.iter().flat_map(move |(stand, spots)| spots.values().flatten().map(move |id| (means, *stand, *id))))
     }
 
-    pub fn who_goes(&self) -> impl Iterator<Item = (Id, &Means)> + '_ {
+    pub fn each(&self) -> impl Iterator<Item = (Id, &Means)> + '_ {
         self.stands().map(|(means, _, id)| (id, means))
     }
 
@@ -181,7 +278,7 @@ impl Toward {
 
     /// To an end that asks nothing
     pub fn by(ways: Ways) -> Self {
-        let means = Means::of(&Asks::default(), &Hoard::default(), 0, &[], &BTreeSet::new());
+        let means = Means::of(&Asks::default(), &Hoard::default(), &Save::there(Place::Beaten, Vec::new()));
         Toward { teams: [(means, Team::by(ways))].into(), ..Toward::default() }
     }
 
@@ -199,11 +296,10 @@ mod tests {
 
     use super::*;
     use crate::counts::{Entry, Kind};
-    use crate::keep::Visit;
     use crate::roads::Holding;
 
     fn save(cell: i64, held: [u8; 2]) -> Save {
-        Save { place: Place::Scroll { room: [0, 0], cell: [cell, 0], pushed: None }, visit: Visit { held: held.into(), length: 1 }, parent: Id(0), position: [0, 0], look: Some(0), at: 0, tries: 0, ground: Id(cell as u64), before: None, came_in: None, gave: Default::default(), state: Default::default() }
+        Save { ground: Id(cell as u64), ..Save::there(Place::Scroll { room: [0, 0], cell: [cell, 0], pushed: None }, held.into()) }
     }
 
     fn archive(saves: &[(u64, Save)]) -> Archive {
@@ -301,5 +397,13 @@ mod tests {
         assert_eq!(parts(&mut toward, &archive(&saves[3..]), 9).into_keys().collect::<Vec<_>>(), [4]);
         assert!(toward.pick(&archive(&[]), &mut Dice::new(&[1])).is_none());
         assert!(toward.is_empty());
+    }
+
+    #[test]
+    fn she_holds_as_much_as_half_the_most_if_she_does_so_of_each_amount() {
+        let hoard = Hoard([2, 3].map(|byte| Entry { byte, mask: 255, kind: Kind::Proven }).to_vec());
+        let asks = Asks { amounts: [2, 3].into(), most: [(2, 40), (3, 200)].into(), ..Asks::default() };
+        let halvings = |held: [u8; 2]| Means::of(&asks, &hoard, &save(0, held)).halvings;
+        assert_eq!([[40, 200], [40, 100], [20, 200], [40, 50], [40, 0]].map(halvings), [0, 1, 1, 2, 8]);
     }
 }

@@ -16361,6 +16361,17 @@ Found by reading; Metroid shows none of them. Each has a test on a made-up progr
 - **A still bar at the bottom** hid the scroll. Now the longest stretch of lines with one scroll counts. **Weak:** a still part at the top that is larger than what scrolls hides it now, and didn't before. Better would be to follow the part whose scroll changes over play.
 - **Same play as before?** Metroid from switching on, two dice, 15M frames, one thread: the same file (job 9428). The tiny game: the same file up to the leak's mend, another one with the check and the interrupt in (jobs 9446 to 9448). Why wasn't looked into; it leaves that interrupt on.
 
+## Free turns to rooms by when they last brought a place: worse in fresh games (Dec 31, 03:55; branch dry-rooms, tag saved-dry-rooms)
+In place of the rule that gives half of the free turns to rooms by newness. Counted because half of the late free tries begin in rooms dry for 1,000+ tries.
+
+| 100M frames | with | main |
+|---|---|---|
+| rooms, three fresh games | 60, 72, 60 | 77, 83, 77 |
+| places | 7,975, 9,766, 8,208 | 10,581, 11,282, 10,453 |
+| natural game from 10 billion: free tries in dry rooms / new places / new rooms | 39% / 38 / 0 | 56% / 32 / 0 |
+
+**Why, as a guess, not tested:** old rooms go on bringing small places for long, so "lately brought something" sends her back where newness drove her on. **Untested:** newness as it is, but without the rooms that have gone dry.
+
 ## A shot in flight is no supply: a button spends what it takes from, not what it sets anew (Dec 31, branch true-supplies)
 
 Three of the five "supplies" of a 7,014M-frame game of Metroid, and of the 10B game, were none: bytes 986, 1002 and 1018, the state of three shots in flight. More play couldn't correct it: the judge asked only whether B alone makes the byte fall, and of a shot's own state that stays true for ever (it falls from 7 to 0 when B fires the next). "Is less of it worse?" said no as firmly as it can. Dec 23 met the same family (1004, 1020: "one true fact asked 24 times") and had no rule.
