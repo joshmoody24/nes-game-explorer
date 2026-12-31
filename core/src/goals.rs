@@ -443,8 +443,7 @@ pub fn to_lend(world: &World) -> Vec<Thing> {
 pub fn to_tell(world: &World, hoard: &Hoard) -> Vec<Entry> {
     let wanted = rooms_wanted(world);
     let next_door: BTreeSet<Thing> = wanted.values().flat_map(|dreamt| dreamt.won_next_door(world)).map(|(thing, _)| thing).collect();
-    let mut tries = Tries::of(&world.roads);
-    let items = wanted.iter().map(|(end, dreamt)| (*end, dreamt.of_today(world))).flat_map(|(end, dreamt)| items_for(world, tries.to(&dreamt).1, end, &dreamt));
+    let items = wanted.iter().flat_map(|(end, dreamt)| items_for(world, *end, &dreamt.of_today(world)));
     let asked: BTreeSet<Goal> = items.chain(next_door.iter().copied().map(Goal::from)).collect();
     let is_end = |room| world.rooms.contains_key(room) && wanted.contains_key(room);
     let numbers = world.pushed.iter().filter(|one| is_end(&one.room) || one.wins().any(|won| asked.contains(&won.into()))).filter_map(|one| Some(line(one)?.0));
@@ -473,8 +472,8 @@ impl<'a> Tries<'a> {
 }
 
 /// The items that this end asks for: not what somebody came there without.
-fn items_for(world: &World, roads: &Roads, end: Point, dreamt: &Dreamt) -> BTreeSet<Goal> {
-    let came_without = |item: &Goal| world.rooms.get(&end).zip(item.wins()).is_some_and(|(&room, item)| roads.came_without(room, item));
+fn items_for(world: &World, end: Point, dreamt: &Dreamt) -> BTreeSet<Goal> {
+    let came_without = |item: &Goal| world.rooms.get(&end).zip(item.wins()).is_some_and(|(&room, item)| world.roads.came_without(room, item));
     dreamt.items().into_iter().filter(|item| !came_without(item)).collect()
 }
 
@@ -745,7 +744,7 @@ pub fn searches(world: &World) -> Vec<(Point, Search)> {
     let mut all_ways: BTreeMap<(Gave, BTreeSet<Win>), Arc<Mutex<Ways>>> = BTreeMap::new();
     ends_wanted(world).flat_map(|(end, dreamt)| wanted(world, end).into_iter().map(move |goal| (end, dreamt.clone(), goal))).map(|(end, dreamt, goal)| {
         let (given, roads) = tries.to(&dreamt);
-        let (items, amounts) = (items_for(world, roads, end, &dreamt), dreamt.amounts());
+        let (items, amounts) = (items_for(world, end, &dreamt), dreamt.amounts());
         let last = match goal {
             Goal::Stand(_) => doors(world, roads, end, &dreamt, &items),
             Goal::Hold { .. } => fight(world, goal, None).into_iter().map(|fight| Way { took: these_of(dreamt.all(), &items), ..fight }).collect(),
@@ -1999,13 +1998,15 @@ mod tests {
 
     #[test]
     fn whoever_came_there_after_giving_what_she_had_won_is_no_proof_that_nobody_needs_it() {
-        let asks_for_it_after = |gave_in: Point| {
+        let asks_for_it_after = |gave: Gave| {
             let mut world = world_reached(&[[1, 1, 32]], &[([1, 2, 64], START), ([0, 2, 64], START)]);
-            world.tried(Tried { held: world.archive.hoard.held(&[0, 1, 32]), gave: [((HIS.byte, HIS.bits), gave_in)].into(), came: vec![STATUES, BEHIND], ..Tried::default() });
+            world.tried(Tried { held: world.archive.hoard.held(&[0, 1, 32]), gave, came: vec![STATUES, BEHIND], ..Tried::default() });
             ids(goers(&world))[1] == [2]
         };
-        assert!(asks_for_it_after(STATUES));
-        assert!(!asks_for_it_after(HER_ROOM), "what she swapped it for elsewhere opened nothing here");
+        let given_in = |room| [((HIS.byte, HIS.bits), room)].into();
+        assert!(asks_for_it_after(given_in(STATUES)));
+        assert!(asks_for_it_after(given_in(START)), "a try from next door may have used it at the statues");
+        assert!(!asks_for_it_after(Gave::new()), "she never had it");
     }
 
     #[test]

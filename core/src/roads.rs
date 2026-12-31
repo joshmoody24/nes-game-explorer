@@ -424,10 +424,12 @@ impl Roads {
     }
 
     /// Whether anybody who hadn't this as she set out came to the room, and didn't win it on the way: where no more came than won it, each may have.
+    /// Nor had she given it anywhere, for it may have opened the way.
     pub fn came_without(&self, room: u32, thing: Win) -> bool {
         self.rooms.values().any(|exits| {
             let times = |to: To, its: &usize| exits.came.get(&to).and_then(|counts| counts.0.get(its)).copied().unwrap_or(0);
-            let hadnt = exits.tries.0.keys().filter(|&&its| self.holdings[its].says(thing) == Some(0));
+            let gave = |its: &usize| self.gave.get(its).is_some_and(|gave| gave.iter().any(|(given, _)| *given == thing));
+            let hadnt = exits.tries.0.keys().filter(|&its| self.holdings[*its].says(thing) == Some(0) && !gave(its));
             hadnt.into_iter().any(|its| times(To::Room(room), its) > times(To::Won(thing.0, thing.1), its))
         })
     }
