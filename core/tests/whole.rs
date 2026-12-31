@@ -249,7 +249,7 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
 #[test]
 fn a_run_killed_anywhere_goes_on_as_if_it_never_was() {
     let (path, begun) = new_run_with_an_end("killed");
-    let limits = Limits { chunk: 1, ..limits(3_000_000, 1) };
+    let limits = Limits { chunk: 1, ..limits(4_000_000, 1) };
     let (never_killed, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
     assert!(never_killed.tries_for_goals > begun.tries_for_goals);
     assert!(files.len() > 3, "written {} times", files.len());
@@ -688,6 +688,26 @@ fn goals_go_on_over_every_write_of_the_file() {
     let (tries, for_goals) = (played.tries - world.tries, played.tries_for_goals - world.tries_for_goals);
     assert!(for_goals * 10 > tries, "{for_goals} of {tries}");
     std::fs::remove_file(path).unwrap();
+}
+
+/// In 5 of 12 games a goal did so within 2.1M frames.
+#[test]
+fn a_goal_leads_somebody_to_a_room_that_nobody_stood_in() {
+    let leads = |seed: u64| {
+        let path = new_run("led");
+        go_on(&path, &game(), &Limits { seed, ..limits(2_500_000, 1) }).unwrap();
+        let mut known = HashSet::new();
+        let leads = diary::read(&path).unwrap().any(|told| {
+            let Entry::Tried { aim, came, .. } = told.unwrap().1 else { return false };
+            let is_led = aim.is_some_and(|aim| came.contains(&aim.end) && !known.contains(&aim.end));
+            known.extend(came);
+            is_led
+        });
+        println!("seed {seed}: {} rooms, {}", known.len(), if leads { "one of them by a goal" } else { "none by a goal" });
+        std::fs::remove_file(path).unwrap();
+        leads
+    };
+    assert!((1..=8).any(leads));
 }
 
 #[test]

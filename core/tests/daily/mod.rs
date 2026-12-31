@@ -54,7 +54,7 @@ fn apart(a: &[u8], b: &[u8]) -> usize {
 /// The first four of these runs that were tried got home, after 29M to 46M frames.
 #[test]
 #[ignore = "tools/test daily"]
-fn somebody_gets_home_from_switching_on_and_goals_brought_somebody_to_new_rooms() {
+fn somebody_gets_home_from_switching_on() {
     let folder = tempfile::tempdir().unwrap();
     let play = |seed: u64| {
         let run = format!("{seed}.run");
@@ -64,16 +64,7 @@ fn somebody_gets_home_from_switching_on_and_goals_brought_somebody_to_new_rooms(
         assert!(!said.contains("nobody knows the buttons"), "a film begins at switching on");
         folder.path().join(run)
     };
-    let run = (0..4).map(play).find(|run| Stored::read(run).unwrap().world.beaten.is_some()).expect("one of four gets home");
-    let tries = diary::read(&run).unwrap().filter_map(|told| if let Entry::Tried { aim, came, .. } = told.unwrap().1 { Some((aim, came)) } else { None });
-    let mut known = HashSet::new();
-    let by_goals = tries.filter(|(aim, came)| {
-        let is_first = aim.as_ref().is_some_and(|aim| came.contains(&aim.end) && !known.contains(&aim.end));
-        known.extend(came.iter().copied());
-        is_first
-    }).count();
-    println!("goals brought somebody first to {by_goals} of {} rooms", known.len());
-    assert!(by_goals > 0);
+    assert!((0..4).map(play).any(|run| Stored::read(&run).unwrap().world.beaten.is_some()), "one of four gets home");
 }
 
 #[test]
