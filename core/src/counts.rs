@@ -141,10 +141,13 @@ pub struct Memories {
     pub after: Vec<u8>,
     /// Where it ended; None: nobody can say
     pub room: Option<Point>,
+    /// How many screens further on its picture ended, across and down; none if nobody can say
+    pub screens: Point,
 }
 
 /// How often each byte changed from the start of a try to its end, and how.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)] // files of before Dec 31, 2026, don't say what went along
 struct Changes {
     up: u32,
     down: u32,
@@ -156,6 +159,8 @@ struct Changes {
     exchanged_down: u32,
     /// Lost some bits, kept others and won none, and isn't as when the game began: Kraid's raised statue, 130, can become 128
     gave_way: u32,
+    /// By as many as the picture came screens on, across and down
+    along: [u32; 2],
 }
 
 impl Changes {
@@ -189,6 +194,9 @@ pub struct Tally {
     clocks: BTreeSet<usize>,
     changes: Vec<Changes>,
     steps: u32,
+    /// Tries whose picture ended in another column of screens than it began in, and in another row
+    #[serde(default)]
+    came_on: [u32; 2],
     /// Bits that some save the run kept had otherwise than the origin: one byte can hold several wins, and must go on counting after the first
     differed: Vec<u8>,
     /// For each room, the bytes that some try ended there with away from the origin's value
@@ -198,7 +206,7 @@ pub struct Tally {
 
 impl Tally {
     pub fn new(origin: Vec<u8>, clocks: &[usize]) -> Self {
-        Tally { clocks: clocks.iter().copied().collect(), changes: vec![Changes::default(); origin.len()], differed: vec![0; origin.len()], origin, steps: 0, away: FxHashMap::default() }
+        Tally { clocks: clocks.iter().copied().collect(), changes: vec![Changes::default(); origin.len()], differed: vec![0; origin.len()], origin, steps: 0, came_on: [0; 2], away: FxHashMap::default() }
     }
 
     pub fn count(&mut self, before: &[u8], now: &[u8], room: Option<Point>) {
@@ -216,6 +224,20 @@ impl Tally {
         let Some(room) = room else { return };
         let away = self.away.entry(room).or_insert_with(|| vec![false; now.len()]);
         away.iter_mut().zip(now.iter().zip(&self.origin)).for_each(|(away, (now, origin))| *away |= now != origin);
+    }
+
+    /// A try whose picture ended so many screens further on, across and down.
+    pub fn came_on(&mut self, before: &[u8], now: &[u8], screens: Point) {
+        for k in (0..2).filter(|&k| screens[k] != 0) {
+            self.came_on[k] += 1;
+            let went_along = |(was, is): (&u8, &u8)| is.wrapping_sub(*was) == screens[k] as u8;
+            self.changes.iter_mut().zip(before.iter().zip(now)).filter(|(_, bytes)| went_along(*bytes)).for_each(|(changes, _)| changes.along[k] += 1);
+        }
+    }
+
+    /// Whether it tells the row or the column of the picture, as a map does: more often than not, a picture that came so many screens on took it as many on.
+    pub fn says_where(&self, byte: usize) -> bool {
+        self.changes[byte].along.iter().zip(self.came_on).any(|(along, all)| 2 * along > all)
     }
 
     /// The memory of a save that is kept
