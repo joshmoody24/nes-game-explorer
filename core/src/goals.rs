@@ -1476,7 +1476,7 @@ mod tests {
     fn where_it_was_not_won_nobody_could_come_and_that_tells_nothing_of_the_way_on() {
         let mut world = world_with_a_fight(&[]);
         (world.frames, world.tries) = (10_000, 100);
-        let won = Found { number: Move { byte: 4, rises: true }, marks: Vec::new(), wins: 1, tries: 1, at: Some(9) };
+        let won = Found { number: Move { byte: 4, rises: true }, marks: Vec::new(), wins: 1, tries: 1, at: Some(9), before: None };
         let asked = |found: Vec<Found>| Dream { room: STATUES, tries: Some(30), found, ..Dream::default() };
         let price = |world: &World| doors_behind(world)[0].1;
         let at_first = price(&world);

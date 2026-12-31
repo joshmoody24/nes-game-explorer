@@ -690,7 +690,7 @@ mod tests {
         let asked = |byte| {
             let mut world = world(&[[0, 0]]);
             world.tally = Tally::new(vec![0; 4], &[clock]);
-            let found = Found { number: Move::down(byte), marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None };
+            let found = Found { number: Move::down(byte), marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None, before: None };
             world.dreams = [(1, vec![]), (100, vec![found])].map(|(asked_at, found)| Dream { room: [0, 0], asked_at, found, ..Dream::default() }).to_vec();
             world.frames = 101;
             let is_due = !asked_now(&world).is_empty();

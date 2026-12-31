@@ -500,7 +500,7 @@ mod tests {
         let is_item = |world: &World| world.worth_holding(&world.evidence).items().any(|item| (item.byte, item.mask) == (1, 255));
         assert!(!is_item(&world));
 
-        let found = crate::dreams::Found { number: Move::down(2), marks: vec![(1, 3, 2), (3, 1, 1)], wins: 9, tries: 9, at: None };
+        let found = crate::dreams::Found { number: Move::down(2), marks: vec![(1, 3, 2), (3, 1, 1)], wins: 9, tries: 9, at: None, before: None };
         world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number: found.number, held: 2, failed: 0 }], ..Dream::default() }]);
         assert!(is_item(&world));
         let has_level = |memory: [u8; 4]| crate::dreams::still_to_go(&world.pushed, ROOM, &memory).is_some();
@@ -516,7 +516,7 @@ mod tests {
         const ROW: usize = 0;
         const HEALTH: usize = 2;
         let mut world = World::new(vec![0; 4], &[], 1000);
-        let found = [ROW, HEALTH].map(|byte| crate::dreams::Found { number: Move::down(byte), marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None });
+        let found = [ROW, HEALTH].map(|byte| crate::dreams::Found { number: Move::down(byte), marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None, before: None });
         let again = found.iter().map(|one| Again { number: one.number, held: 2, failed: 0 }).collect();
         world.dreamt(vec![Dream { found: found.to_vec(), again, ..Dream::default() }]);
         let mut fights_after = |tries: std::ops::Range<u8>| {
@@ -536,7 +536,7 @@ mod tests {
     #[test]
     fn a_name_that_no_longer_holds_counts_no_more_and_its_saves_stay() {
         let number = Move::down(2);
-        let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None };
+        let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None, before: None };
         let asked = |held, failed| Dream { room: [0, 0], found: vec![found.clone(); held as usize], again: vec![Again { number, held, failed }], ..Dream::default() };
         let mut world = World::new(vec![0; 4], &[], 1000);
         world.dreamt(vec![asked(2, 2)]);
@@ -553,7 +553,7 @@ mod tests {
     #[test]
     fn once_tries_show_that_a_number_is_no_fight_nobody_keeps_a_place_by_it_though_nobody_dreams() {
         let number = Move::down(0);
-        let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None };
+        let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None, before: None };
         let mut world = World::new(vec![0; 4], &[], 1000);
         world.dreamt(vec![Dream { found: vec![found], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }]);
         find(&mut world, 1, Id(0), Place::Scroll { room: [0, 0], cell: [0, 0], pushed: Some((number, 9)) }, vec![9, 0, 0, 0]);
@@ -572,7 +572,7 @@ mod tests {
         const HERE: Point = [0, 0];
         const ELSEWHERE: Point = [9, 9];
         const CLOCK: usize = 0;
-        let found = |byte| crate::dreams::Found { number: Move::down(byte), marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: Some(0) };
+        let found = |byte| crate::dreams::Found { number: Move::down(byte), marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: Some(0), before: None };
         let asked = |room, sure: &[usize], once: &[usize]| Dream { room, found: sure.iter().chain(once).map(|&byte| found(byte)).collect(), again: sure.iter().map(|&byte| Again { number: Move::down(byte), held: 2, failed: 0 }).collect(), ..Dream::default() };
         let mut world = World::new(vec![0; 4], &[CLOCK], 1000);
         world.rooms.insert(HERE, 0);
@@ -595,7 +595,7 @@ mod tests {
     #[test]
     fn a_clock_never_counts_whatever_dreams_say() {
         let number = Move::down(2);
-        let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None };
+        let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None, before: None };
         let named = |clocks: &[usize]| {
             let mut world = World::new(vec![0; 4], clocks, 1000);
             world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }]);
