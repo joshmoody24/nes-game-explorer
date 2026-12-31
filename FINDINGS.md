@@ -16894,3 +16894,33 @@ Read above all for what goes wrong where landings meet: some twenty changes of p
 - **An item that fell once.** Falls through a game over are what keeps junk off the list: while they went unseen, 7 of 11 games named junk, and 0 of 10 since. To forgive them, something else has to prove an item, such as a dream that opens a way with it.
 
 Its half page on the design: one search over states (room, what she holds) would do what ten functions in `goals.rs` do by hand, and filling up would be a step like any other. The size is the question. It goes into the research on who gets the next try, beside two fresh answers without prices.
+
+## The first red door: the chain was known and dropped twice (Dec 31, branch used-up)
+
+Every fresh game stood for some 100M frames or more before its first red door, at 105 rooms or so. The goal behind it asked for nothing but energy, and 97% of its turns went with no missile. By the design the chain should run by itself: standing there takes the game's note "open", the door's number leaves the note, and moving that takes missiles. Walked link by link in game 9702 at 1.0 billion frames:
+
+- **The same win at another place each time.** The game writes the note into the next free place of a list. Four dreams came through and took it at three places, none of them three times, so no fight was known next door and nothing was asked for. In game 9701 eight of ten dreams happened to take the same place. Now the dreams are counted that took anything only this number leaves, and the thing most of them took is asked for.
+- **The end that lies behind the beginning.** Hits bring the number from 5 to 1, and the one that opens the door sets it to 80, for as long as it stands open. Dreams noted 80 as the value where it wins. Falling towards 80, a door with nothing in it is past its end, so play saw no hit, learned neither what one takes nor which press lands it, and told nobody apart who had hit already. All 21 such notes in 9702 say 80, and those of all four door numbers in 9701. Now a dream notes the value before the winning step too, and a win that set the number against its way counts as one step past that.
+- **What a hit takes isn't told by dreams, and needn't be:** with both links mended play finds out by itself (after 140M frames 27 hits and 33 missiles in that room).
+
+Whom the end's turns go to in that game, 200,000 draws, reckoned, not played (its notes of 80 set to 0, as dreams would tell now):
+
+| | to who has hits in the door already | to who has no missile, before a whole door | time through, by the bench (the best possible: 1) |
+|---|---|---|---|
+| before | none | - | at least 139 |
+| now | 64% | 16% | 39 |
+| now, with what a hit takes known | 45% | 1% | 36 |
+
+Played, a first look: from that moment (1,000.7M) to 1140M, two dice each (jobs 10475, 10488). No gain is shown from there:
+
+| | first through the door at | rooms at 1140M |
+|---|---|---|
+| main 8b844fcc | 1010.1M, 1036.0M | 173, 189 |
+| this | 1008.0M, 1007.1M | 171, 191 |
+
+Four plays of earlier forms of main came through at 1001M to 1014M, five of earlier forms of this branch at 1005M to 1010M. So whoever is before the door by then gets in soon either way. Whether a game from switching on comes there and through sooner is still to be played.
+
+- **Old files:** their notes of 80 count till the first win that a dream sees under this program; then only wins that say what was before count. A program of before reads the new files and ignores the new field. A diary of before is set aside, and a new one begun.
+- **Who has won is told by the number.** Once the door is open its number stands at 80, further from its end than for who has hit nothing. An opened door stayed the goal, and the fight seemed 80 steps long instead of 5. Now dreams note where the number stood when they first saw it move too, and who is there with it further off than halfway from there to where wins set it has nothing left to do. Seen in stored games by a reviewer, 1,378 of 5,000 draws; shown by a test. Old notes don't say where it stood, so there it holds only after new dreams.
+- **Weak:** once the door has closed behind her, who won and has it noted at another place than the one asked for counts as not having won, till she stands behind the door. **Tried and taken out again:** every place that a dream took counts as the win. In two games played past the door none of those marks was ever won at the door in play. They were won elsewhere, one of them 19 times at two other rooms, and 433 savers before the door held it from there: it would have believed those.
+- Scripts: ~/metroid-work/used-up/s.
