@@ -68,6 +68,9 @@ pub struct End {
     pub took: Vec<Thing>,
     /// With which try of the asking she first came there
     pub at: u64,
+    /// The rooms the line was in until then, one after the other; none: dreams of before Dec 31, 2026, don't say
+    #[serde(default)]
+    pub through: Vec<Point>,
 }
 
 pub(crate) struct Lender<'a> {
@@ -97,6 +100,8 @@ pub(crate) struct Line {
     pub now_at: Point,
     /// Where it is sure in which room she is
     pub room: Option<Point>,
+    /// All that it was in, from the asked one on, one after the other
+    through: Vec<Point>,
 }
 
 impl<'a> Lender<'a> {
@@ -115,13 +120,14 @@ impl<'a> Lender<'a> {
     pub fn copy(&mut self, start: &Rc<Origin>, room: Point, dice: &mut Dice) -> Option<Line> {
         let mut held = self.things.to_vec();
         dice.shuffle(&mut held); // took finds the last of them needed first
-        let mut line = Line { start: start.clone(), won: Vec::new(), unmoved: None, now: self.lent(start, &held), held, presses: Vec::new(), now_at: start.position, room: Some(room) };
+        let mut line = Line { start: start.clone(), won: Vec::new(), unmoved: None, now: self.lent(start, &held), held, presses: Vec::new(), now_at: start.position, room: Some(room), through: vec![room] };
         if start.way_in.is_empty() {
             return Some(line);
         }
         let way_in: Vec<u16> = start.way_in.iter().map(|&press| buttons(press)).collect();
         self.play(&mut line, &way_in, |_, _, _| ());
         line.presses.extend(way_in);
+        line.through = vec![room];
         (line.room == Some(room)).then_some(line)
     }
 
@@ -130,7 +136,7 @@ impl<'a> Lender<'a> {
         let start = Rc::new(Origin { state: won.now.clone(), position: won.now_at, way_in: Vec::new() });
         let unmoved = Line { presses: [&line.presses, &buttons[..=won.step]].concat(), ..line.clone() };
         let (now, now_at, held) = (self.lent(&start, &line.held), won.now_at, line.held.clone());
-        Line { start, won: [&line.won[..], &won.things].concat(), unmoved: Some(Rc::new(unmoved)), held, presses: Vec::new(), now, now_at, room: Some(room) }
+        Line { start, won: [&line.won[..], &won.things].concat(), unmoved: Some(Rc::new(unmoved)), held, presses: Vec::new(), now, now_at, room: Some(room), through: vec![room] }
     }
 
     /// Whether no line here left one of these yet. They are no news from now on.
@@ -160,7 +166,8 @@ impl<'a> Lender<'a> {
         let Some(marks) = self.player.outlives(marks, &after, &mut Dice::new(&[0])) else { return };
         for room in new {
             if let Some(took) = self.took(&line, room, &after) {
-                self.ends.push(End { room, took, at: self.tries });
+                let through = line.through.iter().take_while(|before| **before != room).copied().collect();
+                self.ends.push(End { room, took, at: self.tries, through });
             }
         }
         let marks = self.not_by_itself(marks, &after, &line);
@@ -182,6 +189,7 @@ impl<'a> Lender<'a> {
             camera.step(player.console, &line.now);
             line.room = player.whereabouts.place(camera.position, camera.scroll, &player.memory_of(&line.now), &[]).room().filter(|_| camera.sure());
             came.extend(line.room);
+            line.through.extend(line.room.filter(|room| line.through.last() != Some(room)));
             saw(player.console, &camera, &line.now);
         }
         line.now_at = camera.position;
