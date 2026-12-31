@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, Hoard, Memories, Tally};
-use crate::dreams::{pushed, Pushed, Dream, Origin};
+use crate::dreams::{ever_won, pushed, Pushed, Dream, Origin};
 use crate::fights::{fought, AllCosts, Fought};
 use crate::goals;
 use crate::lend::End;
@@ -117,7 +117,10 @@ impl World {
     }
 
     pub fn learn_pushed(&mut self) {
-        self.pushed = pushed(&self.dreams, self.newest_room(), |byte| self.tally.counts(byte));
+        self.pushed = pushed(&self.dreams, |byte| self.tally.counts(byte));
+        let perhaps = goals::last_reached(self).map(|end| ever_won(&self.dreams, end)).unwrap_or_default();
+        let is_new = |one: &Pushed| !self.pushed.iter().any(|sure| (sure.room, sure.number) == (one.room, one.number));
+        self.pushed.extend(perhaps.into_iter().filter(is_new).collect::<Vec<_>>());
         self.pushed.retain(|one| !self.tally.is_clock(one.number.byte)); // its places would be as many as it has values
     }
 
@@ -127,11 +130,6 @@ impl World {
         hoard.0.extend(goals::to_tell(self, &hoard));
         hoard.0.sort_by_key(|entry| (entry.byte, entry.mask));
         hoard
-    }
-
-    /// That anybody stood in
-    pub fn newest_room(&self) -> Option<Point> {
-        self.rooms.iter().max_by_key(|(_, number)| **number).map(|(room, _)| *room)
     }
 
     /// Its number.
@@ -440,6 +438,25 @@ mod tests {
         assert_eq!(split(&world), 3);
         world.dreamt(vec![asked(0, 9999)]);
         assert_eq!((world.pushed.len(), split(&world), world.archive.saves().count()), (0, 0, 3));
+    }
+
+    #[test]
+    fn whoever_is_in_the_midst_of_a_fight_stays_there_while_others_walk_into_new_rooms() {
+        const HERE: Point = [0, 0];
+        const ELSEWHERE: Point = [9, 9];
+        let found = |byte| crate::dreams::Found { number: Move::down(byte), marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: Some(0) };
+        let asked = |room, sure: &[usize], once: &[usize]| Dream { room, found: sure.iter().chain(once).map(|&byte| found(byte)).collect(), again: sure.iter().map(|&byte| Again { number: Move::down(byte), held: 2, failed: 0 }).collect(), ..Dream::default() };
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        world.rooms.insert(HERE, 0);
+        world.dreamt(vec![asked(HERE, &[2], &[3])]);
+        for (id, left) in [(1, 90), (2, 50)] {
+            find(&mut world, id, Id(id - 1), Place::Scroll { room: HERE, cell: [0, 0], pushed: Some((Move::down(3), left)) }, vec![0, 0, 0, left]);
+        }
+        world.rooms.insert(ELSEWHERE, 1);
+        world.dreamt(vec![asked(ELSEWHERE, &[], &[3])]);
+        assert_eq!(world.archive.split_by_numbers(), 2);
+        world.dreamt(vec![asked(ELSEWHERE, &[2], &[])]);
+        assert_eq!(world.archive.split_by_numbers(), 0, "that is an end, and she reached it");
     }
 
     #[test]

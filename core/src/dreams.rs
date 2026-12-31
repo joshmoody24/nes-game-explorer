@@ -580,14 +580,9 @@ pub fn names(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> FxHashMap<Poin
 
 /// The numbers of a run's dreams that count, as they were first named, the likelier to win first among those of one asking. Among thousands of numbers some win by
 /// luck: a name counts while it held more often when asked again than luck explains. Others hold in every room alike, as a clock's does.
-pub fn pushed(dreams: &[Dream], newest: Option<Point>, counts: impl Fn(usize) -> bool) -> Vec<Pushed> {
+pub fn pushed(dreams: &[Dream], counts: impl Fn(usize) -> bool) -> Vec<Pushed> {
     let (answers, leaves) = (answers(dreams), leaves(dreams));
     let holds = |answers: &Answers| !is_luck(answers.held, answers.failed, WRONG);
-    let wins_at = |room: Point, number: Move| {
-        let mut at: Vec<u8> = dreams.iter().filter(|other| other.room == room).flat_map(|other| &other.found).filter_map(|found| found.at.filter(|_| found.number == number)).collect();
-        at.sort_unstable();
-        at.get(at.len() / 2).copied()
-    };
     let mut pushed: Vec<Pushed> = Vec::new();
     for dream in dreams {
         let mut found: Vec<&Found> = dream.found.iter().filter(|found| holds(&answers[&(dream.room, found.number)])).collect();
@@ -595,14 +590,23 @@ pub fn pushed(dreams: &[Dream], newest: Option<Point>, counts: impl Fn(usize) ->
         for number in found.into_iter().map(|found| found.number) {
             let left = &leaves[&dream.room][&number];
             if !left.is_empty() && !pushed.iter().any(|one| (one.room, one.number) == (dream.room, number)) {
-                pushed.push(Pushed { room: dream.room, number, leaves: left.clone(), signs: signs(left, &counts), at: wins_at(dream.room, number) });
+                pushed.push(Pushed { room: dream.room, number, leaves: left.clone(), signs: signs(left, &counts), at: wins_at(dreams, dream.room, number) });
             }
         }
     }
-    let ever: BTreeSet<(Point, Move)> = dreams.iter().filter(|dream| Some(dream.room) == newest).flat_map(|dream| dream.found.iter().map(|found| (dream.room, found.number))).collect();
-    let unsure = ever.into_iter().filter(|which| !pushed.iter().any(|one| (one.room, one.number) == *which)).collect::<Vec<_>>();
-    pushed.extend(unsure.into_iter().map(|(room, number)| Pushed { room, number, leaves: Vec::new(), signs: Vec::new(), at: wins_at(room, number) }));
     pushed
+}
+
+/// The numbers that ever won something in this room, though it may have been luck. Nobody knows what their wins leave.
+pub fn ever_won(dreams: &[Dream], room: Point) -> Vec<Pushed> {
+    let numbers: BTreeSet<Move> = dreams.iter().filter(|dream| dream.room == room).flat_map(|dream| &dream.found).map(|found| found.number).collect();
+    numbers.into_iter().map(|number| Pushed { room, number, leaves: Vec::new(), signs: Vec::new(), at: wins_at(dreams, room, number) }).collect()
+}
+
+fn wins_at(dreams: &[Dream], room: Point, number: Move) -> Option<u8> {
+    let mut at: Vec<u8> = dreams.iter().filter(|other| other.room == room).flat_map(|other| &other.found).filter_map(|found| found.at.filter(|_| found.number == number)).collect();
+    at.sort_unstable();
+    at.get(at.len() / 2).copied()
 }
 
 /// The rooms where a mark is an event of the place: not named far from there in both more askings and more rooms than in and beside it. What setting bytes
@@ -644,7 +648,7 @@ mod tests {
     use crate::console::{START, UP};
 
     fn pushed(dreams: &[Dream]) -> Vec<Pushed> {
-        super::pushed(dreams, None, |_| false)
+        super::pushed(dreams, |_| false)
     }
 
     const HERE: Point = [1, 0];
@@ -704,12 +708,12 @@ mod tests {
     }
 
     #[test]
-    fn in_the_newest_room_each_number_that_ever_won_something_counts_but_what_it_leaves_is_no_more_worth_holding() {
+    fn of_a_number_that_won_perhaps_by_luck_nobody_says_what_it_leaves() {
         let once = |room, number, mark| Dream { again: Vec::new(), ..dream(room, number, mark) };
         let dreams = [dream(HERE, NUMBER, KRAID), once(HERE, OTHER, RIDLEY), once(HERE, OTHER, RIDLEY), once(FAR, OTHER, RIDLEY)];
-        let of = |newest| super::pushed(&dreams, newest, |_| false).into_iter().map(|one| (one.room, one.number, one.leaves)).collect::<Vec<_>>();
-        let sure = (HERE, NUMBER, vec![KRAID]);
-        assert_eq!([of(None), of(Some(BESIDE)), of(Some(HERE))], [vec![sure.clone()], vec![sure.clone()], vec![sure, (HERE, OTHER, Vec::new())]]);
+        let told = |all: Vec<Pushed>| all.into_iter().map(|one| (one.room, one.number, one.leaves)).collect::<Vec<_>>();
+        assert_eq!(told(pushed(&dreams)), [(HERE, NUMBER, vec![KRAID])]);
+        assert_eq!([BESIDE, HERE].map(|room| told(ever_won(&dreams, room))), [vec![], vec![(HERE, NUMBER, Vec::new()), (HERE, OTHER, Vec::new())]]);
     }
 
     #[test]
@@ -743,7 +747,7 @@ mod tests {
         let won = |marks: &[Mark]| Dream { found: vec![Found { number: NUMBER, marks: marks.to_vec(), wins: 7, tries: 40, at: None }], ..dream(HERE, NUMBER, KRAID) };
         let killed = [won(&[(ROOM_FOR_MISSILES, 85, 80), KRAID]), won(&[(ROOM_FOR_MISSILES, 127, 101), KRAID])];
         let copies_held_his_kill = won(&[(ROOM_FOR_MISSILES, 203, 139)]);
-        let signs = |dreams: &[Dream]| super::pushed(dreams, None, |byte| byte == ROOM_FOR_MISSILES).remove(0).signs;
+        let signs = |dreams: &[Dream]| super::pushed(dreams, |byte| byte == ROOM_FOR_MISSILES).remove(0).signs;
         assert_eq!([signs(&killed[..1]), signs(&killed), signs(&[killed[0].clone(), copies_held_his_kill.clone()])], [[KRAID], [KRAID], [KRAID]]);
         assert_eq!(names(&killed, |byte| byte == ROOM_FOR_MISSILES)[&HERE], Leaves::from([(NUMBER, vec![KRAID])]), "what he is asked again with");
         assert_eq!(signs(&[copies_held_his_kill]), [(ROOM_FOR_MISSILES, 203, 139)]);

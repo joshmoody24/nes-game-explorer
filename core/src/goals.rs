@@ -1,5 +1,5 @@
 //! Goals, worked backward from an end: its last step, that nobody took yet. That leads into a room that dreams came to and nobody stood in (lend.rs); or while none is known (sought) it
-//! moves a number on in the newest room that anybody stood in, for who stands there too. Who holds all it takes goes there; who lacks something goes where that was won.
+//! moves a number on in the last end that anybody reached, for who stands there too. Who holds all it takes goes there; who lacks something goes where that was won.
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -166,15 +166,22 @@ fn unsure_ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
     ends(world).filter(|(room, dreamt)| !world.rooms.contains_key(room) && !dreamt.is_sure())
 }
 
-/// The ends of which it is known what they take: dreams that come there again tell nothing new. While there is none, the room that somebody stood in last, if it was one or has a
-/// number to move on: what is behind that, nobody knows yet, and whoever comes there fuller may do what she couldn't.
+/// Of the rooms that somebody stood in, the last that dreams had surely come to or where a number surely wins something. A new room that is neither ends nothing: she may have
+/// walked into it anywhere, while others are in the midst of a fight.
+pub fn last_reached(world: &World) -> Option<Point> {
+    let dreamt = ends_of(world).into_iter().filter(|(_, dreamt)| dreamt.is_sure()).map(|(room, _)| room);
+    let numbers = world.pushed.iter().filter(|one| one.at.is_some() && !one.leaves.is_empty()).map(|one| one.room);
+    dreamt.chain(numbers).filter_map(|room| Some((*world.rooms.get(&room)?, room))).max().map(|(_, room)| room)
+}
+
+/// The ends of which it is known what they take: dreams that come there again tell nothing new. While there is none, the last that somebody reached: what is behind that, nobody
+/// knows yet, and whoever comes there fuller may do what she couldn't.
 fn sought(world: &World) -> Ends {
     let (reached, open): (Ends, Ends) = ends_of(world).into_iter().filter(|(_, dreamt)| dreamt.is_sure()).partition(|(room, _)| world.rooms.contains_key(room));
     if !open.is_empty() {
         return open;
     }
-    let numbers = |room: &Point| world.pushed.iter().any(|one| one.room == *room && one.at.is_some());
-    world.newest_room().filter(|room| reached.contains_key(room) || numbers(room)).map(|room| (room, reached.get(&room).cloned().unwrap_or_default())).into_iter().collect()
+    last_reached(world).map(|room| (room, reached.get(&room).cloned().unwrap_or_default())).into_iter().collect()
 }
 
 pub fn sure_ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
@@ -1509,7 +1516,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_end_takes_the_place_of_one_that_was_reached_which_stays_only_while_nobody_stood_in_a_newer_room() {
+    fn a_new_end_takes_the_place_of_one_that_was_reached_which_stays_whatever_new_room_somebody_walks_into() {
         const FURTHER: Point = [20, 20];
         let mut world = world_reached(&[[1, 0, 1]], &[([1, 0, 9], START)]);
         let ends = |world: &World| sure_ends(world).map(|(end, _)| end).collect::<Vec<_>>();
@@ -1519,7 +1526,7 @@ mod tests {
         world.rooms.insert(FURTHER, 5);
         assert_eq!(ends(&world), [FURTHER]);
         world.rooms.insert([21, 20], 6);
-        assert!(ends(&world).is_empty(), "somebody got further, though no dream did");
+        assert_eq!(ends(&world), [FURTHER]);
     }
 
     const HITS: Entry = Entry { byte: 0, mask: 255, kind: Kind::Up };
@@ -1533,7 +1540,7 @@ mod tests {
         world.archive.rehoard(hoard, held);
         world.dreams.clear();
         world.rooms.insert(BEHIND, 4);
-        world.pushed = vec![Pushed { room: BEHIND, number: Move { byte: 0, rises: true }, leaves: Vec::new(), signs: Vec::new(), at: Some(9) }];
+        world.pushed = vec![Pushed { room: BEHIND, number: Move { byte: 0, rises: true }, leaves: vec![(9, 1, 1)], signs: Vec::new(), at: Some(9) }];
         world.tried(Tried { held: world.archive.hoard.held(&[0, 0, 8]), came: vec![STATUES, BEHIND], ..Tried::default() });
         world
     }
@@ -1578,7 +1585,7 @@ mod tests {
     }
 
     #[test]
-    fn a_number_is_an_end_until_somebody_there_has_it_at_its_own_or_stands_in_a_newer_room() {
+    fn a_number_is_an_end_until_some_there_have_it_at_its_own_or_another_end_is_reached() {
         let ends = |world: &World| going(&world.for_who_goes()).iter().map(|toward| (toward.end, toward.search.asks.fights.last().map(|fight| fight.number))).collect::<Vec<_>>();
         let mut world = world_with_hits(&[([8, 0, 1], BEHIND), ([9, 0, 1], START)]);
         assert_eq!(ends(&world), [(BEHIND, Some(HITS))], "elsewhere the byte tells of something else");
@@ -1589,8 +1596,13 @@ mod tests {
         world.archive.all_mut().for_each(|(_, save)| save.visit.held = [9, 255, 1].into());
         assert!(ids(goers(&world)).iter().all(Vec::is_empty));
         assert_eq!(to_tell(&world, &Hoard::default()), [HITS, FALLS], "or nobody could see that it is");
-        world.rooms.insert([20, 20], 5);
-        assert!(ends(&world).is_empty() && to_tell(&world, &Hoard::default()).is_empty());
+        const ELSEWHERE: Point = [20, 20];
+        world.rooms.insert(ELSEWHERE, 5);
+        assert_eq!(to_tell(&world, &Hoard::default()), [HITS, FALLS], "she walked into any new room");
+        world.pushed.push(Pushed { room: ELSEWHERE, leaves: Vec::new(), ..world.pushed[0].clone() });
+        assert_eq!(sure_ends(&world).map(|(end, _)| end).collect::<Vec<_>>(), [BEHIND], "a number won there once, perhaps by luck");
+        world.pushed.last_mut().unwrap().leaves = vec![(9, 1, 1)];
+        assert_eq!(sure_ends(&world).map(|(end, _)| end).collect::<Vec<_>>(), [ELSEWHERE]);
     }
 
     #[test]
