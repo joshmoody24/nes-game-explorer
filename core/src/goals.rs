@@ -356,10 +356,10 @@ impl Search {
         self.asks.price(far, world.room_of(&save.place)?, &world.archive.hoard, &save.visit.held)
     }
 
-    /// Without an item it is worth a try from where the last step is, but for one that is fought for: whoever tries that, fights.
+    /// Without an item it is worth a try from where the last step is, but for one that is fought for, wherever: whoever tries that, fights.
     pub fn goes_on(&self, world: &World, means: &Means, save: &Save) -> bool {
         let is_there = || world.room_of(&save.place).is_some_and(|room| self.is_last(room));
-        means.lacks.is_empty() || is_there() && !means.lacks.iter().any(|thing| self.asks.is_fought_for(thing))
+        means.lacks.is_empty() || is_there() && !world.pushed.iter().flat_map(Pushed::wins).any(|won| means.lacks.contains(&won))
     }
 
     fn is_last(&self, room: u32) -> bool {
@@ -1470,10 +1470,11 @@ mod tests {
     }
 
     #[test]
-    fn who_goes_on_from_next_door_without_an_item_keeps_nobody_from_fetching() {
+    fn who_lacks_an_item_goes_on_from_next_door_unless_it_is_fought_for_whether_or_not_the_hoard_tells_of_the_fight() {
         let mut world = world_of(&[([1, 0, 0], STATUES), ([0, 0, 0], START)]);
-        world.rooms.remove(&HER_ROOM);
-        assert_eq!(ids(goers(&world)), [vec![1], vec![2]], "hers is won nowhere");
+        assert_eq!(ids(goers(&world)), [vec![], vec![2]], "from the statues nobody knows a way to hers");
+        world.pushed.retain(|one| one.room != HER_ROOM);
+        assert_eq!(ids(goers(&world)), [vec![1], vec![2]], "nobody knows where hers is won");
     }
 
     #[test]
