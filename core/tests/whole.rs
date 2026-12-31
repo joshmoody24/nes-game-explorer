@@ -712,7 +712,7 @@ fn who_walks_out_of_his_room_has_not_wounded_him() {
     let before_him = before_him(&mut console);
     let him = Pushed { room: HIS_ROOM, number: Move::down(HEALTH), leaves: vec![(DEAD, 1, 1)], signs: Vec::new(), at: Some(0) };
     let listed = Listed { hoard: Hoard(vec![fights::line(&him).unwrap().0]), pushed: vec![him] };
-    let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: None }, position: [256, 0], before: None, length: 0, state: before_him.clone(), hands: None, way: Vec::new() };
+    let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: None }, position: [256, 0], before: None, length: 0, state: before_him.clone(), by: By::Random, way: Vec::new() };
     let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
     let (mut wounds, mut left) = (0, 0);
     for _ in 0..1_000 {
