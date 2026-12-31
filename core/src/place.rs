@@ -28,6 +28,11 @@ pub enum Place {
     },
 }
 
+/// The px in the middle of a room or a cell, by its number and size
+pub fn middle(at: Point, size: Point) -> Point {
+    [0, 1].map(|k| at[k] * size[k] + size[k] / 2)
+}
+
 impl Place {
     pub fn room(&self) -> Option<Point> {
         match self {
@@ -137,6 +142,11 @@ mod tests {
     fn stands(from: Point, scrolls: &[Point]) -> Vec<(Point, bool)> {
         let mut camera = Camera::at(from, from.map(|p| p.rem_euclid(480)));
         scrolls.iter().map(|&scroll| { camera.scrolled_to(scroll); (camera.position, camera.sure()) }).collect()
+    }
+
+    #[test]
+    fn the_middle_of_a_room_lies_in_it_on_either_side_of_the_start() {
+        assert_eq!([[0, 0], [2, 1], [-1, -2]].map(|room| middle(room, SCREEN)), [[128, 120], [640, 360], [-128, -360]]);
     }
 
     #[test]
