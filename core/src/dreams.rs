@@ -612,7 +612,8 @@ pub fn once_sure(dreams: &[Dream], may_count: impl Fn(Move) -> bool) -> BTreeSet
         *all = (all.0 + again.held, all.1 + again.failed);
         (!is_luck(all.0, all.1, WRONG)).then_some((room, again.number))
     }).collect();
-    sure.into_iter().filter(|&(room, number)| wins_at(dreams, room, number).is_some()).map(|(room, _)| room).collect()
+    let told: BTreeSet<(Point, Move)> = dreams.iter().flat_map(|dream| dream.found.iter().filter(|found| found.at.is_some()).map(|found| (dream.room, found.number))).collect();
+    sure.intersection(&told).map(|(room, _)| *room).collect()
 }
 
 fn wins_at(dreams: &[Dream], room: Point, number: Move) -> Option<u8> {

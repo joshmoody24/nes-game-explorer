@@ -24,7 +24,7 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | file | what it decides | must not know |
 |---|---|---|
 | `play.rs` | how one try is played | which save is next, what stays |
-| `listening.rs` | whether the game listens, ended, waits for START; whether a refill lasts | what a place is called, saves |
+| `listening.rs` | whether the game listens, ended, waits for START; whether a refill lasts | how rooms are told apart (it only remembers in which ones a wait ends), saves |
 | `place.rs` | where the camera is, and what a place is called | who stays or is chosen |
 | `game.rs` | how a new run gets into play; the numbers every game's run goes by | which game |
 | `drift.rs` | which games are refused at a new run, as they play on from a save in another way | how the run plays |
