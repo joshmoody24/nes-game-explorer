@@ -16790,7 +16790,7 @@ Byte 79 is one up in each room further down. Dreams see something follow when it
 - **What stays:** both bosses (1035), the last boss and what stands before him (153, 1883 to 1915), the red doors (911 to 959). In tiny/ the room's number is one that says where; energy, shots, boots, the kills, the door and a boss's health aren't.
 - **What it changed:** the savers whose place was told by 79 are told apart by their cell alone: 19,581 of 1.7M in the natural game, 6,050 of 149,000 and 1,143 of 231,000 in the fresh ones. Goal turns: none went to 79 at these moments on main either (30M frames on each fresh game, main and branch, jobs 10321 to 10324; natural game, 10302), so no turn is seen to be saved. It keeps away what happened before: 452M frames for "win 97&4 first".
 - **Two forms that were wrong:** "came along in more than half of the tries" (in the natural game 79 did so in 47 of 100; in others it was a screen early or late), and "oftener than it stayed" without the luck test: a single try could take a fight out, and its savers' places are then merged for good (first review).
-- **Borders crossed instead of the way measured:** as clear in Metroid (13600 to 4124 in the natural game), but in tiny/ 683 to 587, for a slide of a few pixels over a border counted as a screen. Measured, 1160 to 471.
+- **Borders crossed instead of the way measured:** in Metroid as clear or clearer (natural game 13600 to 4124, 9702 4001 to 1054). But in tiny/, which slides from room to room, a few pixels over a border counted as a screen: its room's number came along 968 to 830 by borders, 1160 to 471 measured, the same tries.
 - **What doesn't part them** (jobs 10106 to 10250, files as they lie): the supplies' rule (`is_where`), whether it changes while the picture stands (4 of 10 changes of 79 do), whether the same picture shows the same number, whether it goes back within one stay (the last boss's barriers heal: 48 up to 619 down).
 - **Why `supplies.rs` keeps its own rule:** it also throws out numbers that hang on the room and don't go with the picture (natural game: 35, 40, 60, 1032, 1402, 1482; each came along in under 2 of 100 savers). With this rule alone they would count as supplies.
 - **Weak:**
@@ -16798,4 +16798,5 @@ Byte 79 is one up in each room further down. Dreams see something follow when it
   - A map's number that comes along in another measure (four a row, or half a screen a step) passes unseen, unless it does in the other direction.
   - Numbers that are neither a fight nor a place stay in: 56, 101, 813, 1145, 1223.
   - A game whose picture never scrolls or turns a screen says nothing.
+  - Tries count as if each were by itself. Seven in a row from one save could take a fight out in a game that hardly crossed a screen before.
 - Scripts: ~/metroid-work/place-not-fight/s (told.rs counts it in any file).
