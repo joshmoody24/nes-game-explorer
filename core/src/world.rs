@@ -86,8 +86,9 @@ impl World {
         self.frames += tried.frames;
         self.tries += 1;
         self.tries_for_goals += u64::from(tried.for_a_goal);
-        if let Some(Memories { before, after, room }) = &tried.memories {
+        if let Some(Memories { before, after, room, screens }) = &tried.memories {
             self.tally.count(before, after, *room);
+            self.tally.came_on(before, after, *screens);
         }
         let mut all_won: Vec<Goal> = tried.came.iter().filter(|room| !self.rooms.contains_key(*room)).copied().map(Goal::Stand).collect();
         let came: Vec<u32> = tried.came.iter().map(|&room| {
@@ -134,7 +135,10 @@ impl World {
     }
 
     pub fn learn_pushed(&mut self) {
-        let may_count = |number: Move| !self.tally.is_clock(number.byte); // its places would be as many as it has values
+        let mut may_count: BTreeSet<usize> = self.dreams.iter().flat_map(|dream| &dream.found).map(|found| found.number.byte).collect();
+        may_count.retain(|&byte| !self.tally.is_clock(byte)); // its places would be as many as it has values
+        may_count.retain(|&byte| !self.tally.goes_with_picture(byte)); // it is no fight, and nobody can bring a map's number to an end
+        let may_count = |number: Move| may_count.contains(&number.byte);
         self.pushed = pushed(&self.dreams, |byte| self.tally.counts(byte)).into_iter().filter(|one| may_count(one.number)).collect();
         // What an end is may change with each dream. But places made one can't be parted again: so where numbers win, sure once is enough.
         let sure = self.pushed.iter().filter(|one| one.at.is_some()).map(|one| one.room).collect();
@@ -421,7 +425,7 @@ mod tests {
     fn what_a_try_won_is_an_item_though_no_save_of_it_is_kept_and_what_a_game_over_undoes_is_none() {
         let mut world = World::new(vec![0; 4], &[], 1000);
         let mut items = |[before, after]: [u8; 2], room| {
-            world.tried(Tried { memories: Some(Memories { before: vec![0, before, 0, 0], after: vec![0, after, 0, 0], room }), ..Tried::default() });
+            world.tried(Tried { memories: Some(Memories { before: vec![0, before, 0, 0], after: vec![0, after, 0, 0], room, screens: [0, 0] }), ..Tried::default() });
             world.worth_holding(&world.evidence).items().count()
         };
         (1..200).for_each(|_| assert_eq!(items([0, 0], Some([0, 0])), 0));
@@ -499,6 +503,28 @@ mod tests {
         world.tally.count(&[0, 0, 0, 1], &[0, 0, 0, 2], None);
         world.judged(world.evidence.clone(), None);
         assert_eq!(world.pushed[0].signs, [(1, 3, 2), (3, 1, 1)], "now both count something");
+    }
+
+    #[test]
+    fn a_number_that_tells_her_row_is_no_fight_and_no_single_try_makes_one_of_a_health() {
+        const ROW: usize = 0;
+        const HEALTH: usize = 2;
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        let found = [ROW, HEALTH].map(|byte| crate::dreams::Found { number: Move::down(byte), marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None });
+        let again = found.iter().map(|one| Again { number: one.number, held: 2, failed: 0 }).collect();
+        world.dreamt(vec![Dream { found: found.to_vec(), again, ..Dream::default() }]);
+        let mut fights_after = |tries: std::ops::Range<u8>| {
+            for step in tries {
+                let up = step % 2;
+                let row = 14 - (1 - up) + u8::from(step % 5 == 4); // where two rows meet the game may already tell the next
+                let memories = Memories { before: vec![14 - up, 0, 91 - step, 0], after: vec![row, 0, 90 - step, 0], room: Some([0, 0]), screens: [0, i64::from(up) * 2 - 1] };
+                world.tried(Tried { memories: Some(memories), ..Tried::default() });
+            }
+            world.judged(world.evidence.clone(), None);
+            world.pushed.iter().map(|one| one.number.byte).collect::<Vec<_>>()
+        };
+        assert_eq!(fights_after(0..1), [ROW, HEALTH], "both came a row up with her, once");
+        assert_eq!(fights_after(1..40), [HEALTH]);
     }
 
     #[test]
