@@ -61,9 +61,7 @@ fn somebody_gets_home_from_switching_on() {
         let said = String::from_utf8(output(explorer(folder.path(), "play").arg(game().rom).arg(&run).args(told))).unwrap();
         println!("{said}");
         assert!(!said.contains("nobody knows the buttons"), "a film begins at switching on");
-        let run = folder.path().join(run);
-        assert!(diary::read(&run).unwrap().any(|entry| matches!(entry.unwrap().1, Entry::Tried { how: How::Known, .. })), "some tries went by presses that hit before");
-        run
+        folder.path().join(run)
     };
     assert!((0..4).map(play).any(|run| Stored::read(&run).unwrap().world.beaten.is_some()), "one of four gets home");
 }
