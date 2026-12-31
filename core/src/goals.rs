@@ -153,7 +153,7 @@ impl Asks {
     /// How much of all supplies together she holds, as halvings of the most that anybody does of each. None: every fight is known to use some up.
     pub fn halvings_of_all(&self, holds: impl Fn(usize) -> u8) -> Option<u8> {
         let all = |hers: &dyn Fn(usize, u8) -> u8| fullness(self.most.iter().map(|(&byte, &most)| (hers(byte, most), most))).max(1).ilog2();
-        self.fights.iter().any(|fight| fight.uses.is_empty()).then(|| (all(&|_, most| most) - all(&|byte, _| holds(byte))) as u8)
+        self.fights.iter().any(|fight| fight.uses.is_empty()).then(|| all(&|_, most| most).saturating_sub(all(&|byte, _| holds(byte))) as u8) // who was made since may hold more
     }
 
     /// The supplies that the fights use up
@@ -539,11 +539,13 @@ struct Known<'a> {
     ways: &'a mut Ways,
     /// The ways on for who still lacks these items and holds this: whatever the order in which she wins them
     onward: FxHashMap<(BTreeSet<Goal>, Holding), Arc<Far>>,
+    /// The ways on for who may still fetch these and holds this: whatever the order in which she fetches them
+    fetching: FxHashMap<(BTreeSet<Goal>, Holding), Arc<Far>>,
 }
 
 impl<'a> Known<'a> {
     fn by(ways: &'a mut Ways) -> Self {
-        Known { ways, onward: FxHashMap::default() }
+        Known { ways, onward: FxHashMap::default(), fetching: FxHashMap::default() }
     }
 }
 
@@ -632,9 +634,14 @@ impl Search {
     /// Where to fetch this amount first, and then perhaps those beside it: a fight may use up several.
     fn fetching(&self, known: &mut Known, amount: &Goal, beside: &BTreeSet<Goal>, lacks: &BTreeSet<Goal>, holding: &Holding, had: &Holding) -> Vec<LastStep> {
         self.to_win(known, amount, holding, holding, |known, _, then| {
-            let more: LastSteps = beside.iter().flat_map(|next| self.fetching(known, next, &(beside - &[*next].into()), lacks, &then, had)).collect();
-            let on = self.straight_or_fighting(known, lacks, &then, had);
-            known.ways.find(&(&on | &more), &then)
+            let key = (beside.clone(), then);
+            if let Some(on) = known.fetching.get(&key) { return on.clone() }
+            let then = &key.1;
+            let more: LastSteps = beside.iter().flat_map(|next| self.fetching(known, next, &(beside - &[*next].into()), lacks, then, had)).collect();
+            let on = self.straight_or_fighting(known, lacks, then, had);
+            let on = known.ways.find(&(&on | &more), then);
+            known.fetching.insert(key, on.clone());
+            on
         })
     }
 
@@ -1350,6 +1357,26 @@ mod tests {
         let search = Search { asks, amounts, ways };
         let [_, first] = search.on_or_first(&mut search.ways.lock().unwrap(), &nothing(), &things);
         assert_eq!(first.len(), 25, "twelve fights, what all need of the one supply and what each needs of the other: 12! orders would take days");
+    }
+
+    #[test]
+    fn many_supplies_of_one_fight_are_put_in_order_in_no_time() {
+        let world = world_with_a_fight(&[]);
+        let supplies: BTreeSet<Win> = (20..32).map(|byte| (byte, 255)).collect();
+        let fight = Way { moves: Some(some(1)), uses: supplies.iter().map(|&(byte, _)| (byte, 40.0)).collect(), ..LastStep { upto: 9, ..LastStep::to(1, Some(To::Room(2))) }.into() };
+        let first = supplies.iter().map(|&(byte, bits)| ((byte, bits), vec![LastStep::to(1, Some(To::Won(byte, bits))).into()])).collect();
+        let most = supplies.iter().map(|&(byte, _)| (byte, 200)).collect();
+        let amounts = fight.needs(&most).collect();
+        let asks = Asks { last: vec![fight.clone()], first, fights: vec![fight], most, ..Asks::default() };
+        let search = Search { asks, amounts, ways: Arc::new(Mutex::new(Ways::new(&world.roads, supplies, &Passages::new()))) };
+        let [_, first] = search.on_or_first(&mut search.ways.lock().unwrap(), &nothing(), &BTreeSet::new());
+        assert_eq!(first.len(), 12);
+    }
+
+    #[test]
+    fn who_was_made_since_and_is_fuller_than_anybody_was_is_of_the_first_basket() {
+        let asks = Asks { fights: vec![LastStep::to(1, None).into()], most: BTreeMap::from([(2, 10)]), ..Asks::default() };
+        assert_eq!([0, 4, 10, 40].map(|much| asks.halvings_of_all(|_| much).unwrap() > 0), [true, true, false, false]);
     }
 
     /// A dying save can hold any amount for a moment, and no more than what lasts counts as held.
