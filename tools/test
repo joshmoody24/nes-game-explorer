@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The tests, some 80 s: they play the little game (tiny/). TEST_ROM=<a ROM> also plays that one with its translated code against the plain console.
+# The tests that each landing passes, some MINUTES minutes on 4 cores: they play the little game (tiny/). TEST_ROM=<a ROM> also plays that one with its translated code against the plain console.
 # Usage: tools/test [cargo test arguments]
+#        tools/test daily     those that take minutes (core/tests/daily/)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 nix eval --raw .#default.drvPath > /dev/null # the package names files of ours that may be gone
@@ -9,5 +10,6 @@ if [ -n "${JOB_OUT:-}" ] && [ -w /dev/shm ]; then
   CARGO_TARGET_DIR=$(mktemp -d -p /dev/shm); export CARGO_TARGET_DIR
   trap 'rm -rf "$CARGO_TARGET_DIR"' EXIT
 fi
+[ "${1:-}" != daily ] || set -- --test whole -- --ignored daily::
 cd core
 ../tools/dev sh -c 'cargo clippy --all-targets -- -D warnings && cargo test "$@"' sh "$@"

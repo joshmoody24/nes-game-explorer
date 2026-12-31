@@ -33,12 +33,14 @@ later rooms play joins it by itself while a run plays on. All that goes to `~/ex
 never a save. A copy holds everything any save holds, she plays on, and whatever happens is asked further. A new room opened: how little of all that is enough
 (`lend.rs`)? A number moved: does it win her something if that goes on happening (`dreams.rs`; so she learns to wear a monster down)?
 
-**Goals.** Up to half of the tries are for something: a room that dreams came to and nobody stood in yet. What the dreams needed to get there
+**Goals.** Up to half of the tries are for something: a room that dreams came to and nobody stood in yet, or while none is known, a number moved on in the
+newest room. What the dreams needed to get there
 she goes and wins first, if she lacks it. The other tries are free play (`goals.rs`).
 
 ## Working on it
 
-- `tools/test`: clippy and all tests, which play whole runs of `tiny/`, our own little game.
+- `tools/test`: clippy and the tests that each landing passes, which play whole runs of `tiny/`, our own little game. `tools/test daily`: those that take
+  minutes, once a day, and before a change to dreams, supplies, films or how a win is seen lands.
 - `explorer verdict`: is a change better? It reads pairs of numbers, an old and a new game of the same dice in each, and says BETTER, WORSE, SAME or TOO CLOSE, by
   how much and how sure. Ask after every pair, stop once it is clear.
 - `tools/hungry <commit> <seed>...`: does she fill up before a fight she can't win otherwise? A game of tiny's that asks only that, beside main (`tiny/README.md`).

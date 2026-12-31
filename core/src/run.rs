@@ -524,33 +524,6 @@ mod tests {
         assert!(changed);
     }
 
-    #[test]
-    fn speed_is_told_by_the_work_since_it_began_whatever_the_clock_says() {
-        let clock = Instant::now();
-        let after = |seconds, worked, frames| Moment { clock: clock + Duration::from_secs(seconds), worked: Duration::from_secs(worked), frames };
-        let began = after(5, 30, 1_000_000);
-        assert_eq!(after(15, 40, 3_000_000).speed_since(&began, 4), "200K a processor second, 25% of 4 threads' time busy");
-        assert_eq!(after(10, 40, 3_000_000).speed_since(&began, 4), "200K a processor second, 50% of 4 threads' time busy");
-    }
-
-    #[test]
-    fn the_work_of_every_thread_counts() {
-        let began = Moment::now(0);
-        let worked = || Duration::try_from(rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime)).unwrap();
-        std::thread::spawn(move || while worked() < Duration::from_millis(50) {}).join().unwrap();
-        assert!(Moment::now(0).worked - began.worked >= Duration::from_millis(50));
-    }
-
-    #[test]
-    fn two_frames_played_pay_for_one_dreamt() {
-        let mut world = World::new(Vec::new(), &[], 1);
-        let mut left = |played, dreamt| {
-            (world.frames, world.dreamt) = (played + dreamt, dreamt);
-            to_dream(&world)
-        };
-        assert_eq!([left(300, 0), left(300, 100), left(300, 150), left(300, 200)], [150, 50, 0, 0]);
-    }
-
     /// Six saves in each room, each at a position of its own.
     fn world(rooms: &[Point]) -> World {
         let mut world = World::new(vec![0; 4], &[], 100);

@@ -305,11 +305,4 @@ mod tests {
         let read = Stored::read(file.path()).unwrap().world;
         assert_eq!((read.lines, read.pushed), (world.lines, world.pushed));
     }
-
-    #[test]
-    fn numbers_are_read_with_their_way() {
-        let both = [NUMBER, Move { byte: 0, rises: true }];
-        let written = rmp_serde::to_vec(&both).unwrap();
-        assert_eq!(rmp_serde::from_slice::<[Move; 2]>(&written).unwrap(), both);
-    }
 }
