@@ -193,7 +193,7 @@ fn asked_there(rom: &str, room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: 
     }
     states.truncate(20); // later ones may have shot at the door
     let position = [256 * at(room)[0], 240 * at(room)[1]];
-    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names: Leaves::new(), seed: 0 };
+    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names: Leaves::new(), at: 0, seed: 0 };
     let never_changed = &never_changed(&seen);
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..seeds).map(|seed| {

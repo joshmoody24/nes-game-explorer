@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
 use crate::dice::Dice;
-use crate::dreams::{Dreamer, Mark, Origin, Won, LOOK};
+use crate::dreams::{Dreamer, Mark, Origin, Win, Won, LOOK};
 use crate::game::buttons;
 use crate::place::{Camera, Point};
 
@@ -31,6 +31,24 @@ impl Thing {
 
     pub fn is_amount(&self) -> bool {
         self.bits == 255
+    }
+}
+
+/// The most of each thing that there ever was to lend, as long as it hasn't doubled.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Lent {
+    most: BTreeMap<Win, u8>,
+    /// The run's frames when there was last something new, or twice as much of it
+    pub since: u64,
+}
+
+impl Lent {
+    pub fn see(&mut self, things: &[Thing], frames: u64) {
+        let more: Vec<_> = things.iter().filter(|thing| self.most.get(&(thing.byte, thing.bits)).is_none_or(|most| thing.least / 2 >= *most)).map(|thing| ((thing.byte, thing.bits), thing.least)).collect();
+        if !more.is_empty() {
+            self.most.extend(more);
+            self.since = frames;
+        }
     }
 }
 

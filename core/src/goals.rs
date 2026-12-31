@@ -192,11 +192,6 @@ pub fn sure_ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
     sought(world).into_iter().map(|(room, dreamt)| (room, dreamt.of_today(world)))
 }
 
-/// Where to dream soon: from there dreams came to an end that isn't sure yet.
-pub fn unsure(world: &World) -> BTreeSet<Point> {
-    unsure_ends(world).flat_map(|(_, dreamt)| dreamt.from).collect()
-}
-
 /// Each end as the run tells of it. lost: of the sure ones, how many knew no way when that was last found.
 pub fn told(world: &World, lost: &BTreeMap<Point, usize>) -> Vec<String> {
     let thing = |thing: &Thing| if thing.is_amount() { format!("{} from {}", thing.byte, thing.least) } else { format!("{}&{}", thing.byte, thing.bits) };
@@ -1664,19 +1659,6 @@ mod tests {
         dream(&mut world, &[HERS, Thing { byte: 2, bits: 255, least: 5 }], 1);
         assert_eq!(behind(&world).takes(), [HERS, Thing { byte: 2, bits: 255, least: 4 }], "one did without his");
         assert_eq!(ids(goers(&world)), [vec![], vec![1, 2]]);
-    }
-
-    #[test]
-    fn a_room_is_dreamt_in_soon_while_an_end_next_door_is_unsure() {
-        let mut world = world(&[]);
-        assert!(unsure(&world).is_empty());
-        dream(&mut world, &[HIS], 1);
-        assert_eq!(unsure(&world), BTreeSet::from([STATUES]));
-        dream(&mut world, &[HIS], 2);
-        assert!(unsure(&world).is_empty(), "now it is sure");
-        world.dreams.truncate(1);
-        world.rooms.insert(BEHIND, 4);
-        assert!(unsure(&world).is_empty(), "somebody stood there");
     }
 
     #[test]

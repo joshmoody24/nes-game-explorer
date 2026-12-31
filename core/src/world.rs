@@ -12,7 +12,7 @@ use crate::counts::{learned, Hoard, Memories, Tally};
 use crate::dreams::{ever_won, once_sure, pushed, Dream, Move, Origin, Pushed};
 use crate::fights::{fought, AllCosts, Fought};
 use crate::goals;
-use crate::lend::End;
+use crate::lend::{End, Lent};
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
@@ -30,6 +30,9 @@ pub struct World {
     pub tally: Tally,
     pub evidence: Evidence,
     pub dreams: Vec<Dream>,
+    /// What the dreams could be lent
+    #[serde(default)]
+    pub lent: Lent,
     #[serde(skip)] // these follow from the dreams (World::learn_pushed)
     pub pushed: Vec<Pushed>,
     /// By every try, whether or not a save was kept where it came to or of what it won: where the crowd has long been, nothing new is
@@ -57,6 +60,7 @@ impl World {
             tally: Tally::new(origin, clocks),
             evidence: Evidence::default(),
             dreams: Vec::new(),
+            lent: Lent::default(),
             pushed: Vec::new(),
             roads: Roads::default(),
             costs: AllCosts::new(),
