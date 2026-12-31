@@ -445,7 +445,7 @@ impl Prices {
         let laid = Laid::of(tried, passages, bits(tried.holdings.iter().map(|&its| tells(its))));
         let at_first = laid.at_first();
         let by_tries: BTreeMap<usize, Vec<u64>> = ones(&laid.telling).map(|its| (its, laid.prices(&at_first, its))).collect();
-        let no_dearer_than_with_less = |its: usize| ones(&both(&laid.telling, &tried.below[its])).map(|less| by_tries[&less].clone()).reduce(|one, other| each(u64::min, one, &other));
+        let no_dearer_than_with_less = |its: usize| ones(&both(&laid.telling, &tried.below[its])).map(|less| by_tries[&less].clone()).reduce(|one, other| pairwise(u64::min, one, &other));
         let of_tried = ones(&laid.telling).filter_map(|its| Some((tried.holdings[its], no_dearer_than_with_less(its)?))).collect();
         Prices { most, of_tried, at_first }
     }
@@ -455,12 +455,12 @@ impl Prices {
     fn hers(&self, rows: &Rows, her: &Her) -> Vec<u64> {
         let more_there = self.most.as_ref().map(|most| rows.more(&her.held.at_most(most)));
         let is_more = |its: usize| more_there.as_ref().map_or(her.is_more[its], |more| rows.is_more(more, its));
-        let of = |is_in: &dyn Fn(usize) -> bool, pick, start| self.of_tried.iter().filter(|(its, _)| is_in(*its)).fold(start, |all, (_, prices)| each(pick, all, prices));
+        let of = |is_in: &dyn Fn(usize) -> bool, pick, start| self.of_tried.iter().filter(|(its, _)| is_in(*its)).fold(start, |all, (_, prices)| pairwise(pick, all, prices));
         of(&|its| her.is_less[its], u64::min, of(&is_more, u64::max, self.at_first.clone()))
     }
 }
 
-fn each(pick: fn(u64, u64) -> u64, one: Vec<u64>, other: &[u64]) -> Vec<u64> {
+fn pairwise(pick: fn(u64, u64) -> u64, one: Vec<u64>, other: &[u64]) -> Vec<u64> {
     one.into_iter().zip(other).map(|(one, other)| pick(one, *other)).collect()
 }
 
