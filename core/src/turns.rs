@@ -46,10 +46,9 @@ pub struct Means {
 
 impl Means {
     pub fn of(asks: &Asks, hoard: &Hoard, save: &Save) -> Self {
-        let held = &save.visit.held;
-        // The step that takes it is behind her.
-        let is_done_with = |item: &Goal| save.gave.iter().any(|(thing, there)| Some(*thing) == item.wins() && asks.from.contains(there));
-        let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| item.lacks(hoard, save) > 0 && !is_done_with(item)).copied().collect();
+        let held = &asks.goes_with(hoard, save);
+        let holds = |(byte, bits): Win| hoard.of_byte(held, byte) & bits == bits;
+        let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| !item.wins().is_some_and(holds)).copied().collect();
         let steps = |item| asks.ways_to(item).iter().map(|way| (way, way.to_go(hoard, save)));
         let before_her: Vec<_> = lacks.iter().filter_map(|item| steps(item).min_by_key(|(way, steps)| (!way.is_fought_where(save), *steps))).collect();
         let amounts = asks.amounts.iter().copied().chain(asks.use_up());
@@ -197,7 +196,7 @@ impl Toward {
         let mut by_held = FxHashMap::<_, Vec<_>>::default(); // saves are many, what they hold is mostly the same
         for (id, save) in savers {
             if let Some(room) = world.room_of(&save.place).filter(|room| self.search.is_last(*room) || self.fuller.as_ref().is_none_or(|fuller| fuller.room != *room)) {
-                let fights_there = asks.ways().any(|way| way.is_fought_where(save));
+                let fights_there = asks.fights.iter().any(|way| way.is_fought_where(save));
                 by_held.entry((&save.visit.held, &save.gave, fights_there.then_some(room))).or_default().push((id, save));
             }
         }

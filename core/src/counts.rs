@@ -91,7 +91,8 @@ impl Hoard {
         self.0.iter().enumerate().filter(move |(_, entry)| entry.kind == kind).map(|(k, _)| k)
     }
 
-    /// Whatever its place in the list, for that changes with each list. A bit may be told of by an entry of more bits.
+    /// How much of this is held, wherever its line is by now: each new list has another order. It may have lost that line and still tell of its bits by others; but what falls
+    /// is read from its other end, and no other line tells of that.
     pub fn much(&self, held: &[u8], entry: &Entry) -> u8 {
         if entry.kind == Kind::Down {
             return self.0.iter().position(|its| its == entry).map_or(0, |k| held[k]);
