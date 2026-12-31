@@ -314,7 +314,15 @@
  	
 --- x/nes_emu/Nes_Ppu_Impl.h
 +++ x/nes_emu/Nes_Ppu_Impl.h
-@@ -121,7 +121,7 @@
+@@ -41,6 +41,7 @@
+ 	// Mapping
+ 	enum { vaddr_clock_mask = 0x1000 };
+ 	void set_nt_banks( int bank0, int bank1, int bank2, int bank3 );
++	uint8_t const* nametable( int addr ) const { return nt_banks [addr >> 10 & 3]; }
+ 	void set_chr_bank( int addr, int size, long data );
+ 	void set_chr_bank_ex( int addr, int size, long data );
+ 	
+@@ -121,7 +122,7 @@
  	cached_tile_t const& get_sprite_tile( uint8_t const* sprite );
  	uint8_t* get_nametable( int addr ) { return nt_banks [addr >> 10 & 3]; };
  	
@@ -451,3 +459,30 @@
  };
  
  inline Nes_Ppu_Rendering::Nes_Ppu_Rendering()
+--- x/nes_emu/Nes_Emu.h
++++ x/nes_emu/Nes_Emu.h
+@@ -195,6 +195,7 @@
+ 
+ 	// Nametable
+ 	uint8_t* nametable_mem()       { return emu.ppu.impl->nt_ram; }
++	uint8_t const* nametable( int addr ) { return emu.ppu.nametable( addr ); } // as the cartridge lays them out
+ 	long nametable_size() const { return 0x1000; }
+ 
+ 	// Built-in 2K memory
+--- x/libretro/libretro.cpp
++++ x/libretro/libretro.cpp
+@@ -1638,3 +1638,14 @@
+ 
+ void retro_cheat_set(unsigned, bool, const char *)
+ {}
++
++// The tiles behind all that moves, as the game has them now: 30 rows of 32, from the tile at column (of 64) and row (of 60) of its four name tables.
++extern "C" __attribute__((visibility( "default" ))) void retro_ground( unsigned column, unsigned row, uint8_t* tiles )
++{
++	for ( unsigned y = row; y < row + 30; y++ )
++		for ( unsigned x = column; x < column + 32; x++ )
++		{
++			int const table = (y / 30 & 1) << 11 | (x & 32) << 5;
++			*tiles++ = emu->nametable( table ) [y % 30 * 32 + x % 32];
++		}
++}

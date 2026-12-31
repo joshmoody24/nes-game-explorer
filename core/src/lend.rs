@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
@@ -159,18 +160,18 @@ impl<'a> Lender<'a> {
     /// Goes on with the line; says which rooms it came to. saw is shown each step, and the state after it.
     fn play(&mut self, line: &mut Line, presses: &[u16], mut saw: impl FnMut(&Console, &Camera, &[u8])) -> FxHashSet<Point> {
         let player = &mut self.player;
-        let mut camera = Camera::new(player.console, &line.now, line.now_at);
-        let mut came = FxHashSet::default();
         player.load(&line.now);
+        let mut camera = Camera::new(player.console.ground(&line.now), line.now_at, Arc::default());
+        let mut came = FxHashSet::default();
         for &button in presses {
             player.press(button);
             line.now = player.now();
             camera.step(player.console, &line.now);
-            line.room = player.whereabouts.place(camera.position, camera.scroll, &player.memory_of(&line.now), &[]).room().filter(|_| camera.sure());
+            line.room = player.whereabouts.place(camera.position(), camera.scroll(), &player.memory_of(&line.now), &[]).room().filter(|_| camera.sure());
             came.extend(line.room);
             saw(player.console, &camera, &line.now);
         }
-        line.now_at = camera.position;
+        line.now_at = camera.position();
         came
     }
 

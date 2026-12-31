@@ -16,13 +16,6 @@ pub fn apart(a: &[u8], b: &[u8]) -> usize {
     a.iter().zip(b).filter(|(a, b)| a != b).count()
 }
 
-/// Whether START takes the game somewhere: out of a game over, a title, a menu; and the frames that asking took. Puts the game back to state.
-pub fn start_leads_on(console: &mut Console, state: &[u8]) -> Result<(bool, u64)> {
-    let leads = some_differ(console, state, &[0, START].map(|first| [(first, 1), (0, START_EVERY - 1)]))?;
-    console.load(state)?;
-    Ok((leads, u64::from(2 * START_EVERY * FRAMES_PER_STEP)))
-}
-
 /// Whether the game heeds the buttons, now and not after a while; puts it back to state. An item's jingle leaves 2 bytes apart, play 44-469 (Metroid).
 pub fn listens(console: &mut Console, state: &[u8]) -> Result<bool> {
     let heeds = some_differ(console, state, &[RIGHT, LEFT | A].map(|buttons| [(buttons, FROZEN_STEPS)]))?;

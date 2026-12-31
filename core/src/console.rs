@@ -15,6 +15,8 @@ use libloading::Library;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::ground::Ground;
+
 /// Not a real button: the action buttons are pressed for only the first half of the frames.
 pub const TURBO: u16 = 1 << 15;
 const ACTION: u16 = A | B; // by libretro's numbers
@@ -56,6 +58,7 @@ struct GameInfo {
 }
 
 type RetroRun = unsafe extern "C" fn();
+type RetroGround = unsafe extern "C" fn(c_uint, c_uint, *mut u8);
 type RetroSerialize = unsafe extern "C" fn(*mut c_void, usize) -> bool;
 type RetroUnserialize = unsafe extern "C" fn(*const c_void, usize) -> bool;
 
@@ -192,6 +195,7 @@ pub struct Console {
     run: RetroRun,
     serialize: RetroSerialize,
     unserialize: RetroUnserialize,
+    ground: RetroGround,
     state_size: usize,
     layout: Layout,
     counts: *mut Counts,
@@ -229,6 +233,7 @@ impl Console {
                 run: *library.get(c"retro_run")?,
                 serialize: *library.get(c"retro_serialize")?,
                 unserialize: *library.get(c"retro_unserialize")?,
+                ground: *library.get(c"retro_ground")?, // shim/quicknes.patch's
                 state_size: library.get::<unsafe extern "C" fn() -> usize>(c"retro_serialize_size")?(),
                 layout: Layout::default(),
                 counts: library.get::<*mut Counts>(c"retro_interpreted")?.try_as_raw_ptr().context("no counts")?.cast(),
@@ -321,6 +326,11 @@ impl Console {
         let x = (t & 31) * 8 + i64::from(fine & 7) + 256 * (t >> 10 & 1);
         let y = (t >> 5 & 31) * 8 + (t >> 12 & 7) + 240 * (t >> 11 & 1);
         [x, y.min(479)]
+    }
+
+    /// The ground that state shows. The game has to be there now: a state alone doesn't say how the cartridge lays out the tiles.
+    pub fn ground(&self, state: &[u8]) -> Ground {
+        Ground::new(self.scroll(state), |[column, row], tiles| unsafe { (self.ground)(column, row, tiles.as_mut_ptr()) })
     }
 
     /// Whether any line of the last frame showed a picture. While none does, a game writes the next picture, and the scroll's registers hold where to.

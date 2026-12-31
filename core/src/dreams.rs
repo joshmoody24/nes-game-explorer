@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::hash::BuildHasher;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
@@ -247,14 +248,16 @@ impl Watched {
     }
 
     fn moment(&self, console: &Console, whereabouts: &Whereabouts, camera: &Camera, now: &[u8]) -> Moment {
-        let place = whereabouts.place(camera.position, camera.scroll, &console.whole_memory(now), &[]);
-        Moment { state: now.to_vec(), position: camera.position, here: camera.sure() && place.room() == Some(self.room) }
+        let place = whereabouts.place(camera.position(), camera.scroll(), &console.whole_memory(now), &[]);
+        Moment { state: now.to_vec(), position: camera.position(), here: camera.sure() && place.room() == Some(self.room) }
     }
 
     /// The step once a number was moved on before it. The picture may not have scrolled as far as in the try: by the try's position she would be a room off.
-    fn moved_on(&self, console: &Console, whereabouts: &Whereabouts, step: usize, now: &[u8]) -> Moment {
+    fn moved_on(&self, console: &mut Console, whereabouts: &Whereabouts, step: usize, now: &[u8]) -> Moment {
         let before = &self.moments[step];
-        let mut camera = Camera::new(console, &before.state, before.position);
+        console.load(&before.state).expect("a copy plays");
+        let mut camera = Camera::new(console.ground(&before.state), before.position, Arc::default());
+        console.load(now).expect("a copy plays");
         camera.step(console, now);
         self.moment(console, whereabouts, &camera, now)
     }
@@ -682,10 +685,10 @@ mod tests {
         let states: Vec<Vec<u8>> = (0..12).map(|_| { console.hold(0, 4); console.now().unwrap() }).collect();
         let moment = |state: &Vec<u8>, position| Moment { state: state.clone(), position, here: true };
         let from = |room| Watched { room, moments: vec![moment(&states[0], [0, 100]), moment(&states[2], [0, 68])] };
-        let held_up = |room| from(room).moved_on(&console, &whereabouts, 0, &states[1]);
+        let mut held_up = |room| from(room).moved_on(&mut console, &whereabouts, 0, &states[1]);
         assert_eq!((held_up([0, 0]).position, held_up([0, 0]).here, held_up([0, -1]).here), ([0, 84], true, false));
         assert!(held_up([0, 0]).state == states[1]);
-        assert!([[0, 0], [0, -1]].iter().all(|&room| !from(room).moved_on(&console, &whereabouts, 0, &states[9]).here));
+        assert!([[0, 0], [0, -1]].iter().all(|&room| !from(room).moved_on(&mut console, &whereabouts, 0, &states[9]).here));
     }
 
     /// Kraid dead in one line and Ridley in another switched both off for everybody.

@@ -11,10 +11,11 @@ use crate::counts::{learned, Hoard, Memories, Tally};
 use crate::dreams::{pushed, Pushed, Dream, Origin};
 use crate::fights::{fought, AllCosts, Fought};
 use crate::goals;
+use crate::ground::{Ground, Seen};
 use crate::lend::End;
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
-use crate::place::{Place, Point};
+use crate::place::{Place, Point, SCREEN};
 use crate::play::Tried;
 use crate::roads::{Roads, Stand, To};
 use crate::supplies::Evidence;
@@ -38,6 +39,9 @@ pub struct World {
     /// Every room a try came to, by the order first seen
     #[serde(serialize_with = "in_order")]
     pub rooms: FxHashMap<Point, u32>,
+    /// The strange ground that tries were cut to, each once
+    #[serde(default)] // files from before Dec 31, 2026, tell of none
+    pub landings: Arc<Vec<Seen>>,
     pub frames: u64,
     pub dreamt: u64,
     pub tries: u64,
@@ -60,6 +64,7 @@ impl World {
             roads: Roads::default(),
             costs: AllCosts::new(),
             rooms: FxHashMap::default(),
+            landings: Arc::default(),
             frames: 0,
             dreamt: 0,
             tries: 0,
@@ -68,6 +73,17 @@ impl World {
             beaten: None,
             learned_at: 0,
         }
+    }
+
+    /// Where ground lies from now on: where another thread put it meanwhile, or at position, or so far from all other that nobody walks there.
+    pub fn landed(&mut self, ground: &Ground, position: Option<Point>) -> Point {
+        if let Some(placed) = self.landings.iter().filter_map(|seen| seen.slid_to(ground)).max_by_key(|placed| placed.alike) {
+            return placed.position;
+        }
+        let own = || [ground.scroll[0] + SCREEN[0] * ((self.landings.len() as i64 + 1) << 20), ground.scroll[1]];
+        let position = position.unwrap_or_else(own);
+        Arc::make_mut(&mut self.landings).push(Seen { ground: ground.clone(), position });
+        position
     }
 
     pub fn tried(&mut self, tried: Tried) {

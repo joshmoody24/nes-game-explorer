@@ -13,13 +13,12 @@ pub const REPEAT_SPREAD: f64 = 0.09;
 pub const LONG_TRY_SHARE: f64 = 0.1; // a pause (an item's jingle, a door) can outlast a normal try
 pub const LONG_TRY_FACTOR: usize = 4;
 pub const IDLE_STEPS: u32 = 30; // a Metroid game over idled at once
-pub const SETTLE_STEPS: u32 = 3; // Metroid's room loads
+pub const SETTLE_STEPS: u32 = 3; // until what a refill or a dying blow did to her supplies lasts
 pub const QUIET_CHANGES: usize = 24; // Metroid's freezes against its play
 pub const FROZEN_DIFF: usize = 4;
 pub const FROZEN_STEPS: u32 = 4;
 pub const BEATEN_STEPS: u32 = 1000; // the longest wait in play was 272 (elevators, doors, a boss's death); Metroid's ending took 1,504 and more
 pub const START_EVERY: u32 = 8; // steps
-pub const LONGEST_SLIDE: i64 = 32; // px a step, or the picture jumped: at 16, falls counted as jumps (FINDINGS "Two tracking bugs")
 pub const CELL: i64 = 16; // px of a place's side
 
 const HELD: u32 = 16; // frames a switch is held on the way into play, and then let go

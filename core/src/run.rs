@@ -19,6 +19,7 @@ use crate::diary::{self, Diary, Entry, Made};
 use crate::dice::Dice;
 use crate::dreams::{self, Asked, Origin};
 use crate::goals::{self, Aim};
+use crate::ground::{agreed, Ground, Seen};
 use crate::keep::shared;
 use crate::file::{self, Began, Stored};
 use crate::game::{enter, SETTLE_STEPS};
@@ -230,20 +231,39 @@ impl Round {
         let mut choice = run.choice.lock().expect("a thread died");
         let (id, aim) = choice.pick(&run.world, &mut player.dice);
         let save = if fills_up(&aim) { choice.walk.stands().expect("it starts there") } else { run.world.save(id)? }.clone();
+        let landings = run.world.landings.clone();
         drop(choice);
         drop(run);
         let state = player.packer.unpack(&save.state)?;
-        let start = Start { place: save.place, position: save.position, before: save.before, length: save.visit.length, state };
+        let start = Start { place: save.place, position: save.position, before: save.before, length: save.visit.length, state, landings };
         Ok(Some((Chosen { id, save, aim }, start)))
     }
 
     fn play(&self, player: &mut Player) -> Result<()> {
         let mut waits_end = WaitsEnd::default();
         while let Some((chosen, start)) = self.start(player)? {
-            let segment = explore(&mut player.console, &self.whereabouts, &mut waits_end, &self.learned, &start, &mut player.dice)?;
+            let mut segment = explore(&mut player.console, &self.whereabouts, &mut waits_end, &self.learned, &start, &mut player.dice)?;
+            if let Some((ground, find)) = segment.cut_to.take() {
+                let position = self.lies(player, &ground)?;
+                let place = self.whereabouts.place(position, ground.scroll, &player.console.whole_memory(&find.state), &self.learned.pushed);
+                segment.tried.came.extend(place.room().filter(|room| !segment.tried.came.contains(room)));
+                segment.finds.push((place, vec![Find { position, ..find }]));
+            }
             self.take(player, chosen, &start, segment)?;
         }
         Ok(())
+    }
+
+    /// Where strange ground lies: where most of those stand who see the same; if nobody does, far from all other.
+    fn lies(&self, player: &mut Player, ground: &Ground) -> Result<Point> {
+        let stand: Vec<(Packed, Point)> = self.run.read().expect("a thread died").world.archive.foremost().map(|(_, save)| (save.state.clone(), save.position)).collect();
+        let mut seen = Vec::new();
+        for (state, position) in stand {
+            let state = player.packer.unpack(&state)?;
+            player.console.load(&state)?;
+            seen.extend(Seen { ground: player.console.ground(&state), position }.slid_to(ground));
+        }
+        Ok(self.run.write().expect("a thread died").world.landed(ground, agreed(seen)))
     }
 
     /// Where a try ended, by what of it lasts, if she lives on; and the frames that asking took.
@@ -257,7 +277,7 @@ impl Round {
 
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, aim }: Chosen, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, presses, tried, end } = segment;
+        let Segment { finds, presses, tried, end, cut_to: _ } = segment;
         let (end, asked) = end.filter(|_| fills_up(&aim)).map(|end| self.settles(player, id, end)).transpose()?.unwrap_or_default();
         let (frames, came) = (tried.frames + asked, tried.came.clone());
         let mut wanted: Vec<(Place, Find<Vec<u8>>)> = {

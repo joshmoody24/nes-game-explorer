@@ -1,13 +1,15 @@
 //! Where she is: the camera's position in the world, reckoned step by step from the picture's scroll, and the place that makes.
 #![forbid(unsafe_code)]
 use std::hash::BuildHasher;
+use std::sync::Arc;
 
 use rustc_hash::FxBuildHasher;
 use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
 use crate::dreams::{still_to_go, Level, Pushed};
-use crate::game::{CELL, LONGEST_SLIDE, SETTLE_STEPS};
+use crate::game::CELL;
+use crate::ground::{Ground, Placed, Seen};
 use crate::player::Whereabouts;
 
 pub type Point = [i64; 2];
@@ -57,57 +59,69 @@ impl Whereabouts {
     }
 }
 
+/// What a step showed.
+enum Sees {
+    /// Ground she knows
+    Known,
+    Nothing,
+    /// Ground that none of landings is, as if it had always been at [0, 0]
+    Strange(Seen),
+    /// Such ground that stands still
+    Landed(Ground),
+}
+
+/// While what she saw is still there, she goes as the picture slides. Once it is cut she is where that very picture was seen before; if it is among none of landings, nobody knows yet.
 pub struct Camera {
-    pub position: Point,
-    pub scroll: Point,
-    /// Position and scroll when the picture last stood or slid
-    stood: [Point; 2],
-    /// Steps until it does again after a jump
-    settling: u32,
+    here: Seen,
+    landings: Arc<Vec<Seen>>,
+    sees: Sees,
 }
 
 impl Camera {
-    /// position: where the save of state is known to stand. Its picture has to be shown (Console::shows), or she seems elsewhere when it comes back.
-    pub fn new(console: &Console, state: &[u8], position: Point) -> Self {
-        Self::at(position, console.scroll(state))
+    /// position: where who sees ground is known to stand. Its picture has to be shown (Console::shows), or she seems elsewhere when it comes back.
+    pub fn new(ground: Ground, position: Point, landings: Arc<Vec<Seen>>) -> Self {
+        Camera { here: Seen { ground, position }, landings, sees: Sees::Known }
     }
 
-    fn at(position: Point, scroll: Point) -> Self {
-        Camera { position, scroll, stood: [position, scroll], settling: 0 }
+    /// Where she was last known to be.
+    pub fn position(&self) -> Point {
+        self.here.position
     }
 
-    /// Whether a save may be kept there.
+    /// The picture's scroll there
+    pub fn scroll(&self) -> Point {
+        self.here.ground.scroll
+    }
+
+    /// Whether she is there now, so that a save may be kept.
     pub fn sure(&self) -> bool {
-        self.settling == 0
+        matches!(self.sees, Sees::Known)
     }
 
-    /// The game waited (a game over, a title screen, a menu), and nothing says where it goes on.
-    pub fn lose(&mut self) {
-        self.settling = u32::MAX;
+    /// The strange ground that the picture was cut to and stands on.
+    pub fn landed(&self) -> Option<&Ground> {
+        if let Sees::Landed(ground) = &self.sees { Some(ground) } else { None }
     }
 
-    pub fn is_lost(&self) -> bool {
-        self.settling == u32::MAX
-    }
-
+    /// The console has to stand at state.
     pub fn step(&mut self, console: &Console, state: &[u8]) {
-        if console.shows(state) {
-            self.scrolled_to(console.scroll(state));
-        } else {
-            self.settling = self.settling.max(SETTLE_STEPS);
-        }
+        self.sees(console.shows(state).then(|| console.ground(state)));
     }
 
-    fn scrolled_to(&mut self, scroll: Point) {
-        let jumped = (0..2).map(|k| (short_way(scroll[k] - self.scroll[k], 2 * SCREEN[k]).abs(), SCREEN[k])).any(|(moved, turned)| moved > LONGEST_SLIDE && moved != turned);
-        self.settling = if self.is_lost() { u32::MAX } else if jumped { self.settling.max(SETTLE_STEPS) } else { self.settling.saturating_sub(1) };
-        // A jump counts from where the picture last stood: what a redraw scrolls through on its way is no way she went.
-        let [position, from] = if jumped { self.stood } else { [self.position, self.scroll] };
-        self.position = [0, 1].map(|k| position[k] + short_way(scroll[k] - from[k], SCREEN[k]));
-        self.scroll = scroll;
-        if self.sure() {
-            self.stood = [self.position, scroll];
-        }
+    fn sees(&mut self, now: Option<Ground>) {
+        let Some(now) = now else {
+            self.sees = Sees::Nothing;
+            return;
+        };
+        let known = || self.landings.iter().filter_map(|seen| seen.slid_to(&now)).max_by_key(|placed| placed.alike);
+        self.sees = if let Some(Placed { position, .. }) = self.here.slid_to(&now).or_else(known) {
+            self.here = Seen { ground: now, position };
+            Sees::Known
+        } else if matches!(&self.sees, Sees::Strange(before) if before.slid_to(&now).is_some_and(|placed| placed.position == before.position)) {
+            Sees::Landed(now)
+        } else {
+            Sees::Strange(Seen { ground: now, position: [0, 0] })
+        };
     }
 }
 
@@ -127,55 +141,58 @@ pub fn sprite_look(memory: &[u8]) -> i64 {
 mod tests {
     use super::*;
 
-    /// Where the camera stands after each of these scrolls, and whether that is sure.
-    fn stands(from: Point, scrolls: &[Point]) -> Vec<(Point, bool)> {
-        let mut camera = Camera::at(from, from.map(|p| p.rem_euclid(480)));
-        scrolls.iter().map(|&scroll| { camera.scrolled_to(scroll); (camera.position, camera.sure()) }).collect()
+    /// A picture 64 tiles across and 60 down that shows a tile of its own nearly everywhere; number: which.
+    fn picture(number: u64, scroll: Point) -> Ground {
+        Ground::new(scroll, |[column, row], tiles| for (k, tile) in tiles.iter_mut().enumerate() {
+            let [x, y] = [(u64::from(column) + k as u64 % 32) % 64, (u64::from(row) + k as u64 / 32) % 60];
+            *tile = (FxBuildHasher.hash_one((number, x, y)) >> 32) as u8;
+        })
+    }
+
+    /// Where the camera stands after each of these pictures, and whether that is sure.
+    fn stands(from: Point, shown: &[(u64, Point)]) -> Vec<(Point, bool)> {
+        let mut camera = Camera::new(picture(0, from.map(|p| p.rem_euclid(480))), from, Arc::default());
+        shown.iter().map(|&(number, scroll)| { camera.sees(Some(picture(number, scroll))); (camera.position(), camera.sure()) }).collect()
+    }
+
+    fn slid(from: Point, scrolls: &[Point]) -> Vec<(Point, bool)> {
+        stands(from, &scrolls.iter().map(|&scroll| (0, scroll)).collect::<Vec<_>>())
     }
 
     #[test]
     fn the_camera_goes_as_the_picture_slides() {
-        assert_eq!(stands([0, 0], &[[8, 0], [40, 0], [8, 0], [504, 0]]), [([8, 0], true), ([40, 0], true), ([8, 0], true), ([-8, 0], true)]);
-        assert_eq!(stands([0, 470], &[[0, 478], [0, 6]]), [([0, 478], true), ([0, 486], true)]);
-        assert_eq!(stands([0, 0], &[[256, 240]]), [([0, 0], true)], "the other name table");
+        assert_eq!(slid([0, 0], &[[8, 0], [40, 0], [8, 0], [504, 0], [100, 0]]), [([8, 0], true), ([40, 0], true), ([8, 0], true), ([-8, 0], true), ([100, 0], true)]);
+        assert_eq!(slid([0, 470], &[[0, 478], [0, 6], [3, 7]]), [([0, 478], true), ([0, 486], true), ([3, 487], true)]);
     }
 
     #[test]
-    fn a_redraw_that_scrolls_about_moves_nobody() {
-        let redrawn = stands([0, 0], &[[100, 0], [200, 90], [0, 0], [0, 0], [0, 0], [0, 0]]);
-        assert_eq!(redrawn.iter().map(|(_, sure)| *sure).collect::<Vec<_>>(), [false, false, false, false, false, true]);
-        assert_eq!(redrawn[5].0, [0, 0]);
-    }
-
-    #[test]
-    fn a_slide_that_begins_by_turning_to_the_other_table_loses_nothing() {
-        for px in [16, 32] {
-            for k in [0, 1] {
-                let along = |at: i64| if k == 0 { [at, 0] } else { [0, at] };
-                let slid: Vec<Point> = [0].into_iter().chain((0..=(SCREEN[k] - 1) / px).rev().map(|n| n * px)).map(along).collect();
-                assert_eq!(stands(along(SCREEN[k]), &slid).last(), Some(&([0, 0], true)), "{px} px a step along {k}");
-            }
-        }
-    }
-
-    #[test]
-    fn who_is_lost_stays_so() {
-        let mut camera = Camera::at([0, 0], [0, 0]);
-        camera.lose();
-        (0..100).for_each(|_| camera.scrolled_to([0, 0]));
+    fn a_cut_moves_nobody_and_the_old_picture_brings_her_back() {
+        let menu = [(1, [128, 0]), (1, [128, 0]), (2, [100, 200]), (0, [128, 120]), (0, [0, 0])];
+        assert_eq!(stands([0, 0], &menu), [([0, 0], false), ([0, 0], false), ([0, 0], false), ([-128, -120], true), ([0, 0], true)]);
+        let mut camera = Camera::new(picture(0, [0, 0]), [0, 0], Arc::default());
+        camera.sees(None);
         assert!(!camera.sure());
+    }
+
+    #[test]
+    fn she_lands_on_strange_ground_once_it_stands_and_on_known_ground_at_once() {
+        let landings = Arc::new(vec![Seen { ground: picture(1, [0, 0]), position: [5120, 0] }]);
+        let mut camera = Camera::new(picture(0, [0, 0]), [0, 0], landings);
+        let mut sees = |number, scroll| { camera.sees(Some(picture(number, scroll))); (camera.position(), camera.sure(), camera.landed().is_some()) };
+        assert_eq!([(2, [0, 0]), (2, [8, 0]), (3, [8, 0]), (3, [8, 0])].map(|(number, scroll)| sees(number, scroll)), [false, false, false, true].map(|landed| ([0, 0], false, landed)));
+        assert_eq!(sees(1, [16, 0]), ([5136, 0], true, false));
     }
 
     #[test]
     fn while_no_picture_is_shown_nobody_knows_where_it_stands() {
         let mut console = crate::console::tests::tiny().1;
         let start = crate::game::enter(&mut console).unwrap();
-        let mut camera = Camera::new(&console, &start, [0, 0]);
+        let mut camera = Camera::new(console.ground(&start), [0, 0], Arc::default());
         let steps: Vec<_> = (0..60).map(|_| {
             console.hold(crate::console::RIGHT, 4); // on into the next room, which is drawn first
-            let (was, state) = (camera.scroll, console.now().unwrap());
+            let (was, state) = (camera.scroll(), console.now().unwrap());
             camera.step(&console, &state);
-            (console.shows(&state), camera.sure(), camera.scroll == was)
+            (console.shows(&state), camera.sure(), camera.scroll() == was)
         }).collect();
         assert!(steps.iter().any(|(shows, ..)| !shows));
         assert!(steps.iter().all(|&(shows, sure, stood)| shows || !sure && stood), "{steps:?}");

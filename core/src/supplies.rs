@@ -228,14 +228,14 @@ fn reach(player: &mut Player, whereabouts: &Whereabouts, mut state: Vec<u8>, pre
     let console = &mut player.console;
     console.load(&state)?;
     let start: Point = console.scroll(&state);
-    let mut camera = Camera::new(console, &state, start);
+    let mut camera = Camera::new(console.ground(&state), start, Arc::default());
     let mut places = FxHashSet::default();
     for &press in presses {
         console.hold(buttons(press), FRAMES_PER_STEP);
         console.save(&mut state)?;
         let memory = console.whole_memory(&state);
         camera.step(console, &state);
-        places.insert(whereabouts.place(camera.position, camera.scroll, &memory, &[]));
+        places.insert(whereabouts.place(camera.position(), camera.scroll(), &memory, &[]));
     }
     Ok((listens(console, &state)?, places.len()))
 }

@@ -1,6 +1,7 @@
 //! One try: random buttons from a save, and what that found.
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use anyhow::Result;
 use rustc_hash::FxHashMap;
@@ -11,9 +12,10 @@ use crate::counts::{Held, Hoard, Memories};
 use crate::dreams::Pushed;
 use crate::fights;
 use crate::game::{buttons, IDLE_STEPS, LONG_TRY_FACTOR, LONG_TRY_SHARE, PRESSES, REPEAT_PROBABILITY, REPEAT_SPREAD};
+use crate::ground::{Ground, Seen};
 use crate::keep::Visit;
 use crate::lines::Id;
-use crate::listening::{beaten_at_end, listens, start_leads_on, Refills, WaitsEnd, PROBE_FRAMES};
+use crate::listening::{beaten_at_end, Refills, WaitsEnd};
 use crate::place::{sprite_look, Camera, Place, Point};
 use crate::player::Whereabouts;
 
@@ -56,6 +58,8 @@ pub struct Start {
     pub before: Option<Point>,
     pub length: u64,
     pub state: Vec<u8>,
+    /// World::landings
+    pub landings: Arc<Vec<Seen>>,
 }
 
 /// What the run has learned when a try begins.
@@ -94,6 +98,8 @@ pub struct Segment {
     pub tried: Tried,
     /// Where it ended, if she still plays and anybody knows where that is
     pub end: Option<(Place, Find)>,
+    /// The strange ground it came to first, and there. The run finds out where that is; what the try saw after it stays untold.
+    pub cut_to: Option<(Ground, Find)>,
 }
 
 /// What a try showed beside its saves. Which start it had, only who chose it can say: start, held and for_a_goal are left to run.rs.
@@ -189,9 +195,10 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     let mut refills = Refills { trusted: began.clone(), probe_frames: 0 };
     let mut presses = of_a_try(dice);
     let steps = presses.len();
-    let mut camera = Camera::new(console, start_state, start.position);
+    let mut camera = Camera::new(console.ground(start_state), start.position, start.landings.clone());
+    let mut cut_to: Option<(Ground, Find)> = None;
     let mut finds = Finds::default();
-    let (mut idle_steps, mut probe_frames) = (0, 0);
+    let mut idle_steps = 0;
     let mut judged: Option<(Place, Held)> = None; // the last visit held against the others
     let mut at = start.place; // the place last stood at
     let mut state = Vec::new();
@@ -199,11 +206,6 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
         if idle_steps >= IDLE_STEPS {
             *press = (PRESSES.len() - 1) as u8;
             idle_steps = 0;
-            let (leads_on, frames) = start_leads_on(console, &state)?;
-            probe_frames += frames;
-            if leads_on {
-                camera.lose();
-            }
         }
         console.hold(buttons(*press), FRAMES_PER_STEP);
         console.save(&mut state)?;
@@ -216,9 +218,12 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
         if changed.iter().any(|&byte| is_held[byte]) {
             held = hoard.held(&memory);
         }
-        let place = whereabouts.place(camera.position, camera.scroll, &memory, &pushed);
+        let place = whereabouts.place(camera.position(), camera.scroll(), &memory, &pushed);
         at = place;
         let length = start.length + step as u64 + 1;
+        if let (Some(ground), None) = (camera.landed(), &cut_to) {
+            cut_to = Some((ground.clone(), Find { held: held.clone(), length, position: camera.position(), before: rooms.now, look: sprite_look(&memory), state: state.clone() }));
+        }
         if let Some(room) = place.room().filter(|_| camera.sure()) {
             rooms.enter(room);
             if !came.contains(&room) {
@@ -236,25 +241,21 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
                 }
             }
             let visit = Visit { held: held[..].into(), length };
-            finds.keep(hoard, place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position, before: rooms.before, look: sprite_look(&memory), state: state.clone() });
+            finds.keep(hoard, place, &visit, || Find { held: held.clone(), length: visit.length, position: camera.position(), before: rooms.before, look: sprite_look(&memory), state: state.clone() });
         }
     }
     let (is_beaten, frames) = beaten_at_end(console, &state, at.room(), changed.len(), waits_end)?;
-    let end = Find { held, length: start.length + steps as u64, position: camera.position, before: rooms.before, look: sprite_look(&memory), state: state.clone() };
-    let still_plays = is_beaten || !camera.is_lost() || {
-        probe_frames += PROBE_FRAMES;
-        listens(console, &state)?
-    };
+    let end = Find { held, length: start.length + steps as u64, position: camera.position(), before: rooms.before, look: sprite_look(&memory), state: state.clone() };
     let end = if is_beaten {
         finds.of.push((Place::Beaten, vec![end]));
         None
     } else {
-        (still_plays && camera.sure() && at.room().is_some()).then_some((at, end))
+        (camera.sure() && at.room().is_some()).then_some((at, end))
     };
-    let memories = still_plays.then(|| Memories { before, after: memory, room: at.room().filter(|_| camera.sure()) });
-    let frames = steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames;
+    let memories = Some(Memories { before, after: memory, room: at.room().filter(|_| camera.sure()) });
+    let frames = steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + frames;
     let tried = Tried { start: Id::default(), held: Held::new(), for_a_goal: false, before: start.before, frames, came, most, began, landed, memories };
-    Ok(Segment { finds: finds.of, presses, tried, end })
+    Ok(Segment { finds: finds.of, presses, tried, end, cut_to })
 }
 
 #[cfg(test)]
