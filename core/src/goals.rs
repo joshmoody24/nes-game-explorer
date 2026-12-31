@@ -11,7 +11,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
-use crate::counts::{least, level, Entry, Held, Hoard, Kind};
+use crate::counts::{least, level, most_of, Entry, Held, Hoard, Kind};
 use crate::dreams::{Dream, Pushed, Win, A_TRY, NO_LUCK};
 use crate::fights::{fight, fights, line, to_its_end, won_next_door};
 use crate::lend::{self, Thing};
@@ -91,7 +91,7 @@ impl Way {
     fn last_without(&self, lacks: &BTreeSet<Goal>) -> LastStep {
         let without = self.took.iter().filter(|took| took.is_disjoint(lacks)).count();
         let [all, without] = [self.took.len(), without].map(|dreams| dreams.max(1) as u64);
-        LastStep { in_dreams: self.last.in_dreams.map(|tries| (tries * all).div_ceil(without)), ..self.last }
+        LastStep { in_dreams: self.last.in_dreams.map(|tries| (tries * all).div_ceil(without)), ..self.last.clone() }
     }
 
     /// By their bytes
@@ -108,10 +108,24 @@ impl Way {
         })
     }
 
-    /// For how many of its steps so much of a supply lasts, told by levels. None: for all
-    fn lasts_for(&self, supply: usize, much: u8) -> Option<u8> {
-        let steps = f64::from((1u16 << much) - 1) / self.uses[&supply];
-        (steps < f64::from(self.last.upto)).then_some(steps as u8)
+    /// How much of each supply that it uses up she has left after so many of its steps, by levels
+    fn left_after(&self, steps: u8, holding: &Holding) -> Vec<(Win, u8)> {
+        self.uses.iter().map(|(&byte, much)| {
+            let left = f64::from(most_of(holding.much((byte, 255)))) - f64::from(steps) * much;
+            ((byte, 255), level(left.max(0.0).ceil() as u8))
+        }).collect()
+    }
+
+    /// This step of the way for who holds this: each time it is made it costs what it costs who holds what is left to her by then. With less it is no easier.
+    fn as_she_is(&self, last: LastStep, ways: &mut Ways, holding: &Holding) -> LastStep {
+        if self.uses.is_empty() { return last }
+        let left: Vec<_> = (0..u8::MAX).map(|steps| self.left_after(steps, holding)).collect();
+        let by_level = left.chunk_by(|one, next| one == next).scan(0, |dearest, those| {
+            let held = those[0].iter().fold(holding.clone(), |held, &(supply, much)| held.with(supply, much));
+            *dearest = ways.each(&last, &held).max(*dearest);
+            Some((those.len() as u8, *dearest))
+        }).collect();
+        LastStep { by_level: Some(by_level), ..last }
     }
 }
 
@@ -492,15 +506,15 @@ impl Search {
         self.last_steps().any(|last| last.room == room)
     }
 
-    fn last_steps(&self) -> impl Iterator<Item = LastStep> + '_ {
-        self.asks.last.iter().map(|way| way.last)
+    fn last_steps(&self) -> impl Iterator<Item = &LastStep> {
+        self.asks.last.iter().map(|way| &way.last)
     }
 
     /// The last steps for who lacks these, but for those that no dream made without something of these that is fought for: whoever tries anything there tries that.
     fn last_steps_without(&self, ways: &mut Ways, lacks: &BTreeSet<Goal>, holding: &Holding) -> LastSteps {
         let fights = self.fought_for(lacks);
         let open = self.asks.last.iter().filter(|way| way.took.is_empty() || way.took.iter().any(|took| took.is_disjoint(&fights)));
-        open.map(|way| self.as_she_is(ways, way.last_without(lacks), way, holding)).collect()
+        open.map(|way| way.as_she_is(way.last_without(lacks), ways, holding)).collect()
     }
 
     /// On to the end; to win an item first; and to fetch more of an amount first. Each by itself, for a way may look dear from its beginning that is cheap to who has made most of
@@ -511,16 +525,6 @@ impl Search {
         let items = self.winning(ways, known, lacks, lacks, holding);
         let amounts = self.amounts.iter().flat_map(|amount| self.to_win(ways, amount, holding, |ways, _, then| self.onward(ways, known, lacks, then))).collect();
         [on, items, amounts].map(|last| ways.find(&last, holding))
-    }
-
-    /// This step of a way for who holds this. Once a supply gives out that a fight uses up, each step costs her what it costs who has none of it; of several the one that makes
-    /// the whole fight the dearest.
-    fn as_she_is(&self, ways: &mut Ways, last: LastStep, way: &Way, holding: &Holding) -> LastStep {
-        let mut each = |holding: &Holding| ways.find(&[last].into(), holding)[&last.room].tries;
-        let gives_out = way.uses_up().filter_map(|byte| Some((way.lasts_for(byte, holding.much((byte, 255)))?, (byte, 255)))).collect::<Vec<_>>();
-        let dry = gives_out.into_iter().map(|(steps, supply)| (steps, each(&holding.with(supply, 0)))).collect::<Vec<_>>();
-        let hers = if dry.is_empty() { 0 } else { each(holding) };
-        dry.into_iter().map(|runs_dry| LastStep { runs_dry: Some(runs_dry), ..last }).max_by_key(|step| step.tries(last.upto, hers)).unwrap_or(last)
     }
 
     /// What she holds once she has won this too. Of an amount that nobody has as the most that anybody does: that nobody failed with more says nothing for it.
@@ -546,8 +550,8 @@ impl Search {
         let from_anywhere = || on.values().map(price).min().unwrap_or(self.common());
         self.asks.ways_to(goal).iter().filter_map(|way| {
             let then = on.get(&way.last.room).map(price).or_else(|| (!what.is_amount()).then(from_anywhere))?;
-            let last = LastStep { then, upto: if what.is_amount() { enough } else { way.last.upto }, ..way.last };
-            Some(self.as_she_is(ways, last, way, holding))
+            let last = LastStep { then, upto: if what.is_amount() { enough } else { way.last.upto }, ..way.last.clone() };
+            Some(way.as_she_is(last, ways, holding))
         }).collect()
     }
 
@@ -627,6 +631,7 @@ mod tests {
     use crate::choice::Choice;
     use crate::lend::End;
     use crate::counts::{Entry, Tally};
+    use crate::fights::{Costs, Taken};
     use crate::dice::Dice;
     use crate::dreams::{Pushed, Dream, Found, Move};
     use crate::keep::Visit;
@@ -1146,6 +1151,7 @@ mod tests {
         assert_eq!(takes(&world), [win(won)], "his came with it");
         world.pushed[3].leaves.push((3, 4, 4));
         assert_eq!(takes(&world), [HIS, won].map(win), "either may have left it");
+        assert_eq!(to_tell(&world, &Hoard::default()).iter().filter(|entry| entry.is_number()).map(|entry| entry.byte).collect::<Vec<_>>(), [4, 5], "so both are told");
     }
 
     #[test]
@@ -1258,7 +1264,7 @@ mod tests {
         let mut world = world_with_a_fight(&[([1, 2, 40], STATUES, 0, 0)]);
         (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
         let asks = who_goes(&world.for_who_goes()).remove(0).search.asks.clone();
-        let far = Far::from_iter([(1, Step { last: LastStep { upto: 9, ..asks.first[&(3, 4)][0].last }, ..5.into() })]);
+        let far = Far::from_iter([(1, Step { last: LastStep { upto: 9, ..asks.first[&(3, 4)][0].last.clone() }, ..5.into() })]);
         let memory = [1, 2, 2, 0, 3];
         let told = |hoard: &Hoard| {
             let saver = saver(STATUES, hoard.held(&memory));
@@ -1475,6 +1481,43 @@ mod tests {
             who_goes(&world)[0].search.asks.first[&(3, 4)][0].uses_up().collect::<Vec<_>>()
         };
         assert_eq!([used_up(2), used_up(0)], [vec![2], vec![]]);
+    }
+
+    #[test]
+    fn a_step_takes_nothing_of_the_number_that_it_moves_nor_what_steps_elsewhere_take() {
+        let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 0)]);
+        let number = Entry { byte: 4, mask: 255, kind: Kind::Up };
+        let own = Entry { kind: Kind::Proven, ..number };
+        world.archive.rehoard(Hoard([&world.archive.hoard.0[..], &[own]].concat()), vec![[0; 7].into()]);
+        world.roads.things.insert((4, 255));
+        let taking = |bytes: &[usize]| Costs { supplies: bytes.iter().map(|&byte| (byte, Taken { gone: 9, steps: 9, ..Taken::default() })).collect() };
+        world.costs = [((STATUES, number), taking(&[4])), ((HER_ROOM, number), taking(&[2, 4]))].into();
+        let used_up = |only_in| fight(&world, Goal::Hold { what: number, least: 9, only_in: Some(only_in) }, None).unwrap().uses_up().collect::<Vec<_>>();
+        assert_eq!([STATUES, HER_ROOM].map(used_up), [vec![], vec![2]]);
+    }
+
+    /// The first gives out sooner, but without the other a step is dearer.
+    #[test]
+    fn who_holds_more_of_two_supplies_that_a_fight_uses_up_is_never_dearer_however_many_steps_are_left() {
+        let supplies: [Win; 2] = [(2, 255), (5, 255)];
+        let holds = |much: [u8; 2]| Holding::new(supplies.into_iter().zip(much));
+        let mut roads = crate::roads::Roads::default();
+        for (much, vain_tries) in [([0, 0], 900), ([0, 8], 90), ([8, 8], 0)] {
+            roads.came(0, &holds(much), To::Room(1));
+            (0..=vain_tries).for_each(|_| roads.tried(0, &holds(much)));
+        }
+        let mut ways = Ways::new(&roads, supplies.into(), &Passages::new());
+        let way = Way { uses: [(2, 40.0), (5, 25.0)].into(), ..LastStep::to(0, Some(To::Room(1))).into() };
+        let mut tries = |much, steps| way.as_she_is(way.last.clone(), &mut ways, &holds(much)).tries(steps, 0);
+        let all: Vec<[u8; 2]> = (0..=8).flat_map(|one| (0..=8).map(move |other| [one, other])).collect();
+        for steps in 1..12 {
+            let prices: Vec<u64> = all.iter().map(|&much| tries(much, steps)).collect();
+            for (less, dearer) in all.iter().zip(&prices) {
+                let more = all.iter().zip(&prices).filter(|(more, _)| more.iter().zip(less).all(|(more, less)| more >= less));
+                more.for_each(|(more, price)| assert!(price <= dearer, "{steps} steps: {price} with {more:?}, {dearer} with {less:?}"));
+            }
+            assert!(tries([8, 8], steps) * 2 <= tries([0, 0], steps));
+        }
     }
 
     #[test]

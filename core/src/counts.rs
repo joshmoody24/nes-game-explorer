@@ -76,6 +76,11 @@ pub fn least(level: u8) -> u8 {
     level.checked_sub(1).map_or(0, |doublings| 1 << doublings)
 }
 
+/// The most of that level
+pub fn most_of(level: u8) -> u8 {
+    u8::MAX.checked_shr(u8::BITS - u32::from(level)).unwrap_or(0)
+}
+
 /// Of some supplies together: the sum of the parts that she holds of the most anybody does, each given as (hers, the most).
 pub fn fullness(supplies: impl Iterator<Item = (u8, u8)>) -> u64 {
     supplies.map(|(hers, most)| (u64::from(hers) << 32) / u64::from(most.max(1))).sum()

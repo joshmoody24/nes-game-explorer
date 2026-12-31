@@ -350,7 +350,7 @@ mod tests {
         let world = world(true);
         let first = Step { rest: 50, last: LastStep { upto: 10, ..LastStep::to(0, Some(To::Won(2, 255))) }, to: Some(To::Won(2, 255)), ..Step::from(1) };
         let leads = |to_go_on: u64| {
-            let ways = [vec![(0, to_go_on.into())], vec![], vec![(0, first)]].map(|way| Arc::new(Far::from_iter(way)));
+            let ways = [vec![(0, to_go_on.into())], vec![], vec![(0, first.clone())]].map(|way| Arc::new(Far::from_iter(way)));
             let mut toward = Toward::by(ways);
             [(3, 4), (4, 4), (5, 5), (6, 6), (7, 5), (8, 7), (9, 7)].map(|(id, supply)| {
                 let save = Save { place: Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None }, ..next_door(&world, id, [0, 0, supply]) };
