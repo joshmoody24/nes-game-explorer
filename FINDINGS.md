@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** a byte that says where she is, like a game's own room number, is no supply and is lent to nobody ("Where she is, not what she has"). Before that: while a game shows no picture, nobody is sure where she is, and rooms nobody stood in are no longer counted for it ("Where she is while nothing is shown"). Before that: who first wins or fetches something goes on toward a goal at once, not only when who goes is next found anew ("Who is the first to have something"). Before that: late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** a long game no longer keeps gigabytes that it has freed, which killed two ("A long game died of memory nobody used"). Before that: a byte that says where she is, like a game's own room number, is no supply and is lent to nobody ("Where she is, not what she has"). Before that: while a game shows no picture, nobody is sure where she is, and rooms nobody stood in are no longer counted for it ("Where she is while nothing is shown"). Before that: who first wins or fetches something goes on toward a goal at once, not only when who goes is next found anew ("Who is the first to have something"). Before that: late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -16201,3 +16201,19 @@ Asked was a file that grows by what is new instead of being written whole. Looke
 - **Weak:** a file of format 36 has to be turned over once (metroid-work/file-append/s/convert, not in the program). Times are of one machine that others used at the same time: main read the same file in 13.7 to 14.7 s an hour earlier.
 - **Lines:** in the program 39 in, 32 out; in its tests 35 in, 1 out.
 Counted: s/pair.sh, s/reads.rs, s/same.sh and s/whole-game.py; jobs 9024, 9031 (probes), 9097-9099 (what landed), 9074-9076 (the form before).
+
+## A long game died of memory nobody used (Dec 30; tag: marks first; branch memory-death; ~/metroid-work/memory-death)
+Two fresh games were killed at 8 GB, at 1,960M and some 3,000M frames. Played on from the first one's last file, the program uses 1.7 to 2.7 GB; the rest was freed, and malloc kept it: who goes is found every 15M frames, each time on a new thread, and glibc gives a new thread any of its arenas. One after the other grew to the size of an answer, 0.8 GB, and stayed so. **Now one thread finds them all.** Not seen: the two deaths themselves, only this replay of the first.
+
+The dead game played on from its last file, 8 threads, dice 9701, its own memory read from outside every 5 s (jobs 9130, 9131):
+
+| frames | main 84832984 | one thread |
+|---|---|---|
+| 300M on | 8.7 GB, rising | 3.7 GB |
+
+- **What is in it** (jobs 9109, 9120, counted by who asked for it): the world 0.5 GB, an answer to who goes 0.8, a second while it is found anew, freed and kept 3.1 after 170M frames.
+- **It levels off:** the new way in 500M frames 3.4 GB from 2,210M on, 3.5 at 2,406M (job 9140, one run).
+- **Other cures, 170M frames each, most memory held** (jobs 9117-9120, 9109): one thread 3.1 GB; giving back before each finding (malloc_trim) 3.1, for 0.07 s each; at most ten arenas 5.4; no cure 4.9 and 5.0.
+- **The game played is the same** to the byte with one thread: the little game with two dice, fresh Metroid 15M frames, the dead game 4M (jobs 9127-9129).
+- **The big game gains nothing in six minutes:** 8.3 GB both, 12 threads (jobs 9124, 9125).
+- **An end that takes five items,** sure 12M frames before the death, was suspected first: it makes an answer a tenth larger, no more (job 9121).
