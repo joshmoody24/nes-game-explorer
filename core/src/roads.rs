@@ -145,9 +145,9 @@ pub struct LastStep {
     pub room: u32,
     /// None: to where nobody came
     pub to: Option<To>,
-    /// What is won by it, at once or step by step
+    /// What is won by it, at once or step by step. None: that it was made is all there is
     pub wins: Option<Win>,
-    /// How much of what is won there is enough; an item is one
+    /// How much of what is won there is enough, or how many steps; an item is one
     pub upto: u8,
     /// What it cost there, if any came
     pub in_dreams: Option<u64>,
@@ -163,7 +163,7 @@ impl LastStep {
 
     /// How many units who holds this has still to win there
     pub fn lacks(&self, held: &Holding) -> u8 {
-        self.wins.map_or(1, |thing| self.upto.saturating_sub(least(held.much(thing))))
+        self.upto.saturating_sub(self.wins.map_or(0, |thing| least(held.much(thing))))
     }
 
     fn asked(&self) -> Asked {
@@ -179,7 +179,7 @@ pub type Passages = BTreeMap<(u32, u32), u64>;
 pub struct Step {
     /// None: to where nobody came
     pub to: Option<To>,
-    /// To win something: for each unit
+    /// The last step: for each unit
     pub tries: u64,
     /// What the way costs from there on, but for what is to be won on it
     pub rest: u64,
@@ -189,14 +189,14 @@ pub struct Step {
 }
 
 impl Step {
-    /// None: a way leads to there first, or to where nobody came
-    fn wins(&self) -> Option<Win> {
-        self.last.wins.filter(|_| self.to == self.last.to)
+    /// Else a way leads to there first.
+    fn is_last(&self) -> bool {
+        self.to == self.last.to
     }
 
     /// For who lacks so much of what is to be won on the way
     pub fn price(&self, lacks: u8) -> u64 {
-        let times = if self.wins().is_some() { lacks } else { 1 };
+        let times = if self.is_last() { lacks } else { 1 };
         self.tries * u64::from(times) + self.rest + u64::from(lacks) * self.each
     }
 }
@@ -611,7 +611,7 @@ fn tries_to(last: &LastSteps, held: &Holding, steps: &Steps) -> Far {
             continue;
         }
         far.insert(here, step);
-        let [each, tries_there] = if step.wins().is_some() { [step.tries, 0] } else { [step.each, step.tries] };
+        let [each, tries_there] = if step.is_last() { [step.tries, 0] } else { [step.each, step.tries] };
         let on = |to, tries| Step { to: Some(To::Room(to)), tries, rest: step.rest + tries_there, each, ..step };
         next.extend(steps.to.get(&here).into_iter().flatten().filter(|(from, _)| !far.contains_key(from)).map(|&(from, tries)| Reverse((all + tries, from, on(here, tries)))));
     }

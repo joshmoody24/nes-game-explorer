@@ -500,7 +500,7 @@ mod tests {
         }
         let again = |held, failed| Dream { again: vec![Again { number: Move::down(2), held, failed }], ..asked(HERE, &[], &[]) };
         world.dreamt(vec![again(0, 20)]);
-        assert_eq!((goals::sure_ends(&world).count(), world.archive.split_by_numbers()), (0, 2), "what made it an end is doubted, and she keeps her place");
+        assert_eq!((goals::rooms_wanted(&world).len(), world.archive.split_by_numbers()), (0, 2), "what made it an end is doubted, and she keeps her place");
         world.dreamt(vec![again(20, 0)]);
         world.rooms.insert(ELSEWHERE, 1);
         world.dreamt(vec![asked(ELSEWHERE, &[CLOCK], &[3])]);
