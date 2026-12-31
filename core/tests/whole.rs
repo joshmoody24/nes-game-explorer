@@ -737,18 +737,29 @@ fn presses_that_wounded_him_wound_him_oftener_and_only_random_ones_are_remembere
     let mut tries = |by: By| {
         let place = Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: None };
         let start = From { place, position: [256, 0], before: None, length: 0, state: before_him.clone(), by, way: Vec::new() };
-        explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice).unwrap().tried
+        explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice).unwrap()
     };
     let learned = |world: &World| fights::known(world, HIS_ROOM, &[0]).next().map(|(_, presses)| presses.iter().copied().collect::<Vec<_>>());
     let known = (0..5_000).find_map(|_| {
-        world.tried(tries(By::Random));
+        world.tried(tries(By::Random).tried);
         learned(&world)
     }).expect("by then enough of them wounded him");
-    let mut wounds = |by: &dyn Fn() -> By| (0..400).map(|_| tries(by())).filter(|tried| !tried.landed.is_empty()).map(|tried| tried.landed_by.len()).collect::<Vec<_>>();
+    let mut wounds = |by: &dyn Fn() -> By| (0..400).map(|_| tries(by())).filter(|segment| !segment.tried.landed.is_empty()).collect::<Vec<_>>();
     let (random, learned) = (wounds(&|| By::Random), wounds(&|| By::Known(known.clone())));
     println!("of 400 tries at random {} wounded him, by {known:?} {}", random.len(), learned.len());
-    assert!(random.iter().all(|&by| by == 1) && learned.iter().all(|&by| by == 0));
     assert!(2 * learned.len() > 3 * random.len());
+    assert!(learned.iter().all(|segment| segment.tried.landed_by.is_empty()));
+    for segment in &random {
+        console.load(&before_him).unwrap();
+        let lives: Vec<u8> = segment.presses.iter().map(|&press| {
+            console.hold(buttons_of(press), FRAMES_PER_STEP);
+            console.byte(&console.now().unwrap(), HEALTH)
+        }).collect();
+        let wounded_at = lives.iter().position(|left| left == lives.iter().min().unwrap()).unwrap();
+        let steps = |press: u8| segment.presses[..=wounded_at].iter().filter(|its| **its == press).count();
+        let by: Vec<u8> = segment.tried.landed_by.values().copied().collect();
+        assert_eq!(by.iter().map(|&press| steps(press)).collect::<Vec<_>>(), [(0..PRESSES.len() as u8 - 1).map(steps).max().unwrap()], "until the last wound {by:?} was held longest");
+    }
 }
 
 #[test]
