@@ -16399,6 +16399,28 @@ In place of the rule that gives half of the free turns to rooms by newness. Coun
 
 **Why, as a guess, not tested:** old rooms go on bringing small places for long, so "lately brought something" sends her back where newness drove her on. **Untested:** newness as it is, but without the rooms that have gone dry.
 
+## What eight threads wait for, late in a game (Dec 31, branch no-waiting)
+
+A game of 10 billion frames and 2.2M saves, played on for 50M frames with a clock around every lock, 8 threads on whole cores of a rented machine, main (d5e7269e) and the change (d8ad815c) by turns, two plays each (jobs 9803 to 9806).
+
+| | main | change |
+|---|---|---|
+| frames a second of the wall, without rounds in which the list of what counts changed | 729K, 766K | 893K, 928K |
+| seconds of the wall while tries are played | 53.6, 49.4 | 38.5, 40.7 |
+| threads wait for a lock, % of all their time in tries | 23, 23 | 16, 13 |
+| a try holds it to ask which finds are wanted, µs | 195, 182 | 56, 66 |
+| a try holds it to write, µs | 189, 181 | 153, 153 |
+| weighing the saves, all wait, ms each | 185, 183 | 90, 85 |
+| letting all saves compete anew by another list, all wait, s each (job 9851, six each) | 33 to 36 | 11 to 12 |
+
+- **Why:** what a find is held against was looked up saver by saver in a map of millions. Now each place has beside each saver's number what she holds. Who plays at a place was told by sorting some 380 numbers that nearly all are the same for everybody there. And the foremost of all places were found three times for one weighing.
+- **Reckoned:** the 928K leave out a round of 19 s in which a new list was learned; with it that play made 685K. Main met no such round in its plays: there it would have been some 42 s.
+- **Making room for new saves** (65d2c6d2) had the same fault: before one goes who may hold something alone, up to 150,000 others are asked, and each was looked up. Everybody waits meanwhile. On stored games, unit, one thread, the first time and the one after it (job 9937): 1.38M saves 12.7 and 27.1 s, now 4.4 and 6.2; 2.2M saves 28.9 and 43.7 s, now 6.3 and 8.0. Who is left is the same each time. Not timed in play.
+- **Not all of it is less waiting:** of 95 thread-seconds saved, waits give 49, and 27 are in playing the console, which wasn't changed. Emptier memory or other cores may be why; two plays can't say. Without them tries go 1.2x as fast, not 1.3x.
+- **Same play:** one thread, both tiny games from switching on and gone on with, and 20M frames of a young game of Metroid (9,767 saves, 45,333 tries): the same files (jobs 9870, 9871). No game of millions of saves was compared that way.
+- **Costs:** 24 bytes a saver, and copying the world for who goes takes 0.12 s in place of 0.07, once a round.
+- **Still open:** most of those 11 s goes, as reckoned, into asking for every item of every saver who first brought it to her room, though only new items can change the answer. And saying who plays at a place holds the lock 0.1 ms for each save kept.
+
 ## A shot in flight is no supply: a button spends what it takes from, not what it sets anew (Dec 31, branch true-supplies)
 
 Three of the five "supplies" of a 7,014M-frame game of Metroid, and of the 10B game, were none: bytes 986, 1002 and 1018, the state of three shots in flight. More play couldn't correct it: the judge asked only whether B alone makes the byte fall, and of a shot's own state that stays true for ever (it falls from 7 to 0 when B fires the next). "Is less of it worse?" said no as firmly as it can. Dec 23 met the same family (1004, 1020: "one true fact asked 24 times") and had no rule.
