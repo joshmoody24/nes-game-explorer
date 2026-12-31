@@ -230,15 +230,18 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
     let done = AtomicBool::new(false);
     std::thread::scope(|scope| {
         let watcher = scope.spawn(|| {
-            let mut files = vec![std::fs::read(path).unwrap()];
-            while !done.load(Relaxed) {
+            let mut files = Vec::new();
+            loop {
+                let is_last = done.load(Relaxed); // asked before it looks: a file is written just before the end
                 let now = std::fs::read(path).unwrap();
                 if files.last() != Some(&now) {
                     files.push(now);
                 }
+                if is_last {
+                    return files;
+                }
                 std::thread::sleep(Duration::from_millis(5));
             }
-            files
         });
         let given = thing();
         done.store(true, Relaxed);
