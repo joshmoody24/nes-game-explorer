@@ -327,17 +327,17 @@ mod tests {
     }
 
     #[test]
-    fn who_begins_to_use_up_what_she_held_goes_beside_the_others() {
+    fn who_uses_up_half_of_what_she_held_and_comes_no_nearer_leaves_the_turns_to_who_kept_it() {
         let mut world = world_of_a_door();
         let mut choice = choice(&world);
         // One comes next door with all, and one try after another shoots.
         [(13, 9), (14, 4), (15, 3)].into_iter().for_each(|(id, supply)| { let save = next_door(&world, id, [1, 1, supply]); found(&mut world, &mut choice, id, save) });
         let aims = |choice: &mut Choice| {
             let mut dice = Dice::new(&[1]);
-            (0..999).filter_map(|_| { let (id, aim) = choice.pick(&world, &mut dice); Some((id.0, Aim { beyond: 0, ..aim? })) }).collect::<BTreeMap<_, _>>()
+            (0..999).filter_map(|_| { let (id, aim) = choice.pick(&world, &mut dice); Some((id.0, Aim { halvings: 0, ..aim? })) }).collect::<BTreeMap<_, _>>()
         };
         let after = aims(&mut choice);
-        assert_eq!([13, 14, 15].map(|id| &after[&id]), [&Aim { end: [2, 0], first: None, price: 1, ..Aim::default() }; 3]);
+        assert_eq!([13, 14, 15].map(|id| after.get(&id)), [Some(&Aim { end: [2, 0], first: None, price: 1, ..Aim::default() }), None, None]);
         choice.new_round(&world);
         assert_eq!(aims(&mut choice), after, "found anew it is the same");
     }

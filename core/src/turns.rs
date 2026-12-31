@@ -1,8 +1,8 @@
-//! Who of those who go toward an end has the next turn. All who have the same to go with are one team, however many rooms it stands in. Whoever is twice as near
-//! goes twice as often: first the team, by its nearest, then the room she goes from. But half of a team's turns are its nearest's, or many rooms a little further
-//! away would drown them. That turns were in vain is seen when who goes is found anew (choice.rs), by the prices.
+//! Who of those who go toward an end has the next turn. How much of each amount is enough for the way, nobody knows. So one basket is for who holds as much as anybody
+//! does, one for who holds half of it, one for a quarter, and so on, and all have as many turns. In each the foremost go: half of its turns are the nearest ones', half
+//! of the others the next ones'. That turns were in vain is seen when who goes is found anew (choice.rs), by the prices.
 #![forbid(unsafe_code)]
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
@@ -10,7 +10,7 @@ use crate::archive::{Archive, Save};
 use crate::choice::{cumulative, rarely_tried};
 use crate::dice::Dice;
 use crate::dreams::Win;
-use crate::goals::{Aim, Alike, Means, Search};
+use crate::goals::{Aim, Means, Search};
 use crate::lines::Id;
 use crate::place::{Place, Point};
 use crate::roads::Far;
@@ -21,8 +21,6 @@ use crate::world::World;
 pub struct Toward {
     pub end: Point,
     pub search: Arc<Search>,
-    /// What costs all of them the same, whoever it is: what dreams needed from next door. It says nothing of who is nearer
-    pub common: u64,
     /// How many more know no way
     pub lost: usize,
     teams: BTreeMap<Means, Team>,
@@ -34,9 +32,6 @@ pub struct Toward {
 #[derive(Default)]
 struct Team {
     ways: Ways,
-    /// Of who goes on lacking nothing, and of who could win something first: by what they have (Search::alike), how far off the nearest is, or was: she may be gone since
-    nearest: [BTreeMap<Vec<u8>, u64>; 2],
-    wins_first: bool,
     rooms: BTreeMap<Stand, Spots>,
 }
 
@@ -73,11 +68,10 @@ fn any_of(spots: &mut Spots, archive: &Archive, dice: &mut Dice) -> Option<Id> {
 
 impl Toward {
     pub fn new(end: Point, search: Search) -> Self {
-        Toward { end, common: search.common(), search: search.into(), ..Toward::default() }
+        Toward { end, search: search.into(), ..Toward::default() }
     }
 
-    /// Each to her team: all savers, as who goes is found. Whoever has nothing more than one who has a way and is no further off needn't win anything first; of a team all
-    /// do, or nobody.
+    /// Each to her team: all savers, as who goes is found.
     pub fn send<'a>(&mut self, world: &World, savers: impl Iterator<Item = (Id, &'a Save)>) {
         let all = self.search.alike(world, savers);
         for means in all.keys().filter(|means| !self.teams.contains_key(means)).cloned().collect::<Vec<_>>() {
@@ -100,7 +94,7 @@ impl Toward {
             // Also who waited may be of yet another team: what the hoard tells of can have changed meanwhile
             let all = self.search.alike(world, ids.into_iter().filter_map(|id| Some((id, world.archive.find(id)?))));
             let (known, new): (BTreeMap<_, _>, BTreeMap<_, _>) = all.into_iter().partition(|(means, _)| self.teams.contains_key(means));
-            new.into_iter().for_each(|(means, alike)| self.waiting.entry(means).or_default().extend(alike.into_values().flatten().map(|(id, _)| id)));
+            new.into_iter().for_each(|(means, alike)| self.waiting.entry(means).or_default().extend(alike.into_iter().map(|(id, _)| id)));
             self.place(world, known);
         }
         if self.finding.is_none() && !self.waiting.is_empty() {
@@ -109,29 +103,10 @@ impl Toward {
         }
     }
 
-    fn place(&mut self, world: &World, all: BTreeMap<Means, Alike>) {
-        for (means, alike) in &all {
-            let Team { ways, nearest, .. } = self.teams.get_mut(means).expect("she has a team");
-            for (nearest, far) in nearest.iter_mut().zip(ways).skip(usize::from(!means.lacks.is_empty())) {
-                let prices = alike.iter().filter_map(|(have, those)| Some((have, those.iter().filter_map(|(_, save)| self.search.price(far, world, save)).min()?)));
-                prices.for_each(|(have, price)| { nearest.entry(have.clone()).and_modify(|least| *least = price.min(*least)).or_insert(price); });
-            }
-        }
+    fn place(&mut self, world: &World, all: BTreeMap<Means, Vec<(Id, &Save)>>) {
         for (means, alike) in all {
-            let wins_first = self.wins_first(&means);
-            self.teams.get_mut(&means).expect("she has a team").wins_first = wins_first;
-            let stay = alike.into_values().flatten().filter(|(id, save)| !self.goes(world, *id, save, &means)).count();
-            self.lost += if wins_first { stay } else { 0 };
+            self.lost += alike.into_iter().filter(|(id, save)| !self.goes(world, *id, save, &means)).count();
         }
-    }
-
-    fn wins_first(&self, means: &Means) -> bool {
-        let is_behind = |(hers, from_her): (&Vec<u8>, &u64)| {
-            let mut all = self.teams.values().flat_map(|team| &team.nearest).flatten();
-            all.any(|(its, from_it)| from_it <= from_her && its != hers && its.iter().zip(hers).all(|(its, hers)| its >= hers))
-        };
-        let [_, win_first] = &self.teams[means].nearest;
-        win_first.is_empty() || !win_first.iter().all(is_behind)
     }
 
     /// By the cheaper of her ways. Whether she has one.
@@ -146,27 +121,37 @@ impl Toward {
 
     /// How many tries to go on to the end, and to win something first
     pub fn prices(&self, world: &World, means: &Means, save: &Save) -> [Option<u64>; 2] {
-        let Some(Team { ways: [on, first], wins_first, .. }) = self.teams.get(means) else { return [None; 2] };
+        let Some(Team { ways: [on, first], .. }) = self.teams.get(means) else { return [None; 2] };
         let price = |far, goes: bool| goes.then(|| self.search.price(far, world, save)).flatten();
-        [price(on, self.search.goes_on(world, means, save)), price(first, *wins_first)]
+        [price(on, self.search.goes_on(world, means, save)), price(first, true)]
+    }
+
+    /// Each by the halvings that it allows. One that lets nobody nearer in is none.
+    fn baskets(&self) -> Vec<u8> {
+        let mut nearest: BTreeMap<u8, u64> = BTreeMap::new();
+        for (halvings, tries) in self.teams.iter().filter_map(|(means, team)| Some((means.halvings, team.rooms.first_key_value()?.0.0))) {
+            nearest.entry(halvings).and_modify(|least| *least = tries.min(*least)).or_insert(tries);
+        }
+        let mut least = u64::MAX;
+        nearest.into_iter().filter(|(_, tries)| { let is_nearer = *tries < least; least = least.min(*tries); is_nearer }).map(|(halvings, _)| halvings).collect()
     }
 
     /// None: all are gone.
     pub fn pick(&mut self, archive: &Archive, dice: &mut Dice) -> Option<(Id, Aim)> {
-        let twice_as_near_twice_as_often = |prices: &[u64], dice: &mut Dice| {
-            let turns: Vec<u64> = cumulative(prices.iter().map(|price| ((1 << 40) / price.saturating_sub(self.common).max(1)).max(1)).collect()).collect();
-            dice.drawn(&turns)
-        };
         loop {
-            let (nearest, mut teams): (Vec<u64>, Vec<_>) = self.teams.values_mut().filter_map(|team| Some((team.rooms.first_key_value()?.0.0, &mut team.rooms))).unzip();
-            let least = *nearest.iter().min()?;
-            let rooms = &mut teams[twice_as_near_twice_as_often(&nearest, dice)];
-            let prices: Vec<u64> = rooms.keys().map(|(tries, ..)| *tries).collect();
-            let from = if dice.chance(0.5) { 0 } else { twice_as_near_twice_as_often(&prices, dice) };
-            let (&stand, spots) = rooms.iter_mut().nth(from)?;
-            if let Some(id) = any_of(spots, archive, dice) {
+            let baskets = self.baskets();
+            if baskets.is_empty() { return None; }
+            let halvings = baskets[dice.below(baskets.len() as u64) as usize];
+            let nearer = std::iter::repeat_with(|| dice.chance(0.5)).take_while(|passes| *passes).count();
+            let mut theirs: Vec<_> = self.teams.iter_mut().filter(|(means, _)| means.halvings <= halvings).map(|(_, team)| &mut team.rooms).collect();
+            let foremost: BTreeSet<Stand> = theirs.iter().flat_map(|rooms| rooms.keys().take(nearer + 1)).copied().collect();
+            let stand = *foremost.iter().take(nearer + 1).last()?;
+            theirs.retain(|rooms| rooms.contains_key(&stand));
+            let at = dice.below(theirs.len() as u64) as usize;
+            let rooms = &mut theirs[at];
+            if let Some(id) = any_of(rooms.get_mut(&stand)?, archive, dice) {
                 let (price, first, _) = stand;
-                return Some((id, Aim { end: self.end, first, price, beyond: price - least, fills_up: false }));
+                return Some((id, Aim { end: self.end, first, price, halvings: halvings.into(), fills_up: false }));
             }
             rooms.remove(&stand);
         }
@@ -230,7 +215,7 @@ mod tests {
     }
 
     fn means(team: u8) -> Means {
-        Means { holding: Holding::new([((0, 255), team)]), lacks: BTreeSet::new(), short: None }
+        Means { holding: Holding::new([((0, 255), team)]), lacks: BTreeSet::new(), short: None, halvings: team }
     }
 
     /// Of each saver her team, her room, and how far she has to go from there
@@ -259,30 +244,40 @@ mod tests {
     }
 
     #[test]
-    fn half_of_a_teams_turns_are_its_nearest_ones_and_who_is_twice_as_near_has_twice_as_many_of_the_others() {
-        for common in [0, 1_000_000] {
-            let saves = four();
-            let mut toward = toward(saves.iter().zip([100, 200, 200, 400]).map(|(save, tries)| (save, 0, save.0 as i64, tries + common)));
-            toward.common = common;
-            let parts = parts(&mut toward, &archive(&saves), 4000);
-            assert!((1..=4).zip([13.0, 2.0, 2.0, 1.0]).all(|(id, part)| is_near(parts[&id], part / 18.0)), "{parts:?}");
-        }
+    fn half_of_the_turns_are_the_nearest_ones_and_half_of_the_others_the_next_ones() {
+        let saves = four();
+        let parts = parts(&mut toward(saves.iter().map(|save| (save, 0, save.0 as i64, 100 * save.0))), &archive(&saves), 4000);
+        assert!((1..=4).zip([0.5, 0.25, 0.125, 0.125]).all(|(id, part)| is_near(parts[&id], part)), "{parts:?}");
+    }
+
+    /// The first holds as much as anybody, the second half as much, and so on.
+    #[test]
+    fn who_holds_half_as_much_has_a_basket_of_her_own_only_if_she_is_nearer() {
+        let saves = four();
+        let baskets = |tries: [u64; 4]| {
+            let mut toward = toward(saves.iter().zip(tries).map(|(save, tries)| (save, save.0 as u8 - 1, 0, tries)));
+            (toward.baskets(), parts(&mut toward, &archive(&saves), 4000))
+        };
+        let (each, parts) = baskets([400, 300, 200, 100]);
+        assert_eq!(each, [0, 1, 2, 3]);
+        assert!((1..=4).zip([0.47, 0.22, 0.19, 0.12]).all(|(id, part)| is_near(parts[&id], part)), "{parts:?}");
+        assert_eq!([baskets([100, 200, 300, 400]).0, baskets([200, 300, 200, 100]).0], [vec![0], vec![0, 3]]);
     }
 
     #[test]
-    fn a_team_in_many_rooms_takes_no_turns_from_who_goes_alone_as_near() {
+    fn however_many_poor_ones_are_in_front_the_full_ones_keep_their_part() {
         let saves: Vec<(u64, Save)> = (1..100).map(|cell| (cell as u64, save(cell, [0, 0]))).collect();
-        let mut toward = toward(saves.iter().map(|save| (save, u8::from(save.0 == 99), save.0 as i64, 100)));
+        let mut toward = toward(saves.iter().map(|save| (save, if save.0 == 99 { 0 } else { 5 }, save.0 as i64, save.0)));
         let part = parts(&mut toward, &archive(&saves), 4000)[&99];
         assert!(is_near(part, 0.5), "{part}");
     }
 
     #[test]
-    fn an_aim_tells_the_price_and_how_much_nearer_the_nearest_of_all_is() {
+    fn an_aim_tells_the_price_and_how_little_was_enough() {
         let saves = four();
-        let (archive, mut toward) = (archive(&saves), toward(saves.iter().map(|save| (save, save.0 as u8 / 3, save.0 as i64, 10 * save.0))));
+        let (archive, mut toward) = (archive(&saves), toward(saves.iter().map(|save| (save, 5 - save.0 as u8, save.0 as i64, 10 * save.0))));
         let mut dice = Dice::new(&[1]);
-        assert!((0..99).filter_map(|_| toward.pick(&archive, &mut dice)).all(|(id, aim)| (aim.price, aim.beyond) == (10 * id.0, 10 * id.0 - 10)));
+        assert!((0..99).filter_map(|_| toward.pick(&archive, &mut dice)).all(|(id, aim)| aim.price == 10 * id.0 && aim.halvings >= 5 - id.0));
     }
 
     #[test]
