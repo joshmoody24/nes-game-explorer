@@ -16539,6 +16539,7 @@ An idea of Josh's, learned actions, in its smallest form. Of each number of a ro
 | a list learned elsewhere (all nine) | 0.83 to 1.12 times | 1.02 to 1.25 times |
 
 - **Only tries at random write into it.** A list fed by its own tries fills up with one press and repeats itself: in the round before (jobs 9451, 9452) it reached 1.25 to 2.5 times, and a third to a half of its tries were exact repeats. Hands don't write into it either, as they don't into their own lesson.
-- **How the ways of pressing share the tries:** each that a start has gets as many, for nobody knows which comes further. So half of the tries in a fight, a third where hands play too. The typed half for hands went out. Tries that fill up don't draw from it.
+- **How the ways of pressing share the tries:** each that a start has gets as many, for nobody knows which comes further. So half of the tries in a fight, a third where hands play too. The typed half for hands went out. Tries that fill up don't draw from it, nor who holds the number at its end already.
+- **In the little game** (job 9979, two games of 18M and 30M frames, one look): of the tries from the rooms with a list 13% and 12% moved a number on when drawn from it, 5% and 6% at random.
 - **It is kept in the run's file, hands aren't:** 40 steps at these places take 600 to 2,200 tries, hands learn in two seconds of play.
 - **Weak:** the round drew all tries from the list, play draws half or a third. Nobody tried a list shorter than 40. A number that only flickers gets a list too and takes its share of the turns. Ridley wasn't in the round. That she wins by it isn't shown: a hit on Mother Brain still takes 45 to 80 missiles over all tries.

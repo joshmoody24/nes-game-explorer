@@ -960,21 +960,6 @@ fn one_thread_and_one_seed_play_the_same_also_after_a_restart_with_hands_learned
 }
 
 #[test]
-fn known_presses_get_as_many_tries_as_random_ones_where_there_are_any_and_none_that_fetches() {
-    let path = new_run("by-known");
-    go_on(&path, &game(), &limits(20_000_000, 4)).unwrap();
-    let mut rooms = HashMap::new();
-    let mut told = Vec::new();
-    for entry in diary::read(&path).unwrap() {
-        let (frames, Entry::Tried { start, aim, how, saves, .. }) = entry.unwrap() else { continue };
-        rooms.extend(saves.iter().map(|made| (made.id, made.place.room())));
-        told.push((frames, rooms.get(&start).copied().flatten(), how, aim.is_some_and(|aim| aim.fills_up)));
-    }
-    println!("{:?}", told.iter().fold(std::collections::BTreeMap::new(), |mut all, (frames, room, how, fills)| { *all.entry((frames / 2_000_000, *room, format!("{how:?}"), *fills)).or_insert(0) += 1; all }));
-    std::fs::remove_file(path).unwrap();
-}
-
-#[test]
 fn as_many_tries_go_by_hands_as_at_random_and_come_to_the_next_room_on_their_way_oftener() {
     let (path, _) = new_run_with_an_end("by-hands");
     go_on(&path, &game(), &Limits { chunk: u64::MAX, ..limits(6_000_000, 4) }).unwrap();
