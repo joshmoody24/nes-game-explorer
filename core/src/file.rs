@@ -227,7 +227,7 @@ mod tests {
         world.dreamt(vec![Dream { room: [1, 0], frames: 61, seed: 5, asked_at: 27, ends: vec![End { room: [7, 7], took: vec![thing], at: 3, through: vec![[1, 0]] }], tries: Some(7), ..Dream::default() }]);
         world.dreamt(vec![dream]);
         world.lent.see(&[thing], 28);
-        let costs = Costs { supplies: [(1, Taken { gone: -4, steps: 2, tries: [[6, 1], [5, 3]] })].into(), made_by: [7, 7, 5].into() };
+        let costs = Costs { supplies: [(1, Taken { gone: -4, steps: 2, tries: [[6, 1], [5, 3]] })].into(), made_by: [7, 7, 5].into(), came_past: [([0, 1], [3, 1])].into() };
         world.costs.insert(([0, 0], Entry { byte: 2, mask: 255, kind: Kind::Down }), costs);
         world.forget_the_dead();
         (began, world)

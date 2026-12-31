@@ -27,6 +27,9 @@ pub struct Costs {
     /// Of the latest tries that teach and made a step, the press each held longest until then
     #[serde(default)]
     pub made_by: VecDeque<u8>,
+    /// Of the tries that began here, by each room they came to: how many did, and how many of those before the number was at its end
+    #[serde(default)]
+    pub came_past: BTreeMap<Point, [u64; 2]>,
 }
 
 /// What they took of one supply.
@@ -54,7 +57,16 @@ impl Costs {
         self.made_by.len() == LATEST
     }
 
-    pub fn tried(&mut self, hoard: &Hoard, Tried { began, most, landed_by, .. }: &Tried, step: &Fought) {
+    /// Whether the number has to be at its end before she can go there. Until tries were counted, a room found later is taken to lie behind it.
+    pub fn bars(&self, room: Point) -> bool {
+        self.came_past.get(&room).is_none_or(|[all, too_early]| 2 * too_early <= *all) // the last step may go unseen
+    }
+
+    pub fn tried(&mut self, hoard: &Hoard, Tried { began, most, landed_by, came, .. }: &Tried, step: &Fought) {
+        for room in &came[1..] {
+            let [all, too_early] = self.came_past.entry(*room).or_default();
+            (*all, *too_early) = (*all + 1, *too_early + u64::from(step.steps() < step.to_go));
+        }
         for k in hoard.of(Kind::Proven) {
             let taken = self.supplies.entry(hoard.0[k].byte).or_default();
             let has_some = most[k] > 0;

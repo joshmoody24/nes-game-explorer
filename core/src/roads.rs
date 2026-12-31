@@ -190,6 +190,25 @@ pub struct Fight {
     pub end: u8,
     pub steps: u8,
     pub uses: Vec<Use>,
+    /// Barrier::open
+    pub open: BTreeSet<u32>,
+}
+
+/// A fight to be won on the way from its room into those found later
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Barrier {
+    pub step: LastStep,
+    /// Where its number wins
+    pub end: u8,
+    /// Rooms found later that it doesn't bar
+    pub open: BTreeSet<u32>,
+}
+
+impl Fight {
+    /// What was found before is reached without.
+    fn bars(&self, room: u32) -> bool {
+        room > self.room && !self.open.contains(&room)
+    }
 }
 
 /// The way on from where something was won
@@ -755,7 +774,7 @@ pub struct Ways {
     last: FxHashMap<Asked, Prices>,
     /// By the room and the supply: the most of each thing that anybody had who tried there with none of it
     most_without: FxHashMap<(u32, usize), Holding>,
-    before: Before,
+    barriers: Vec<Barrier>,
     /// By what is held
     steps: FxHashMap<Holding, Steps>,
 }
@@ -770,9 +789,6 @@ struct Steps {
     /// The tries of each last step asked for so far, by what it wins and how much is enough
     last: FxHashMap<Asked, u64>,
 }
-
-/// The fights that lead out of a room into one found later, each with where its number wins
-pub type Before = Vec<(LastStep, u8)>;
 
 /// By their rooms
 type Fights = BTreeMap<u32, Vec<Arc<Fight>>>;
@@ -801,12 +817,12 @@ impl Ways {
             let most = (!tried.is_empty()).then(|| roads.most_there(from));
             [(others, None), (tried, most)].into_iter().filter(|(to, _)| !to.is_empty()).map(priced).collect::<Vec<_>>()
         }).collect();
-        Ways { tried: who, passages, roads, rows, things, last: FxHashMap::default(), most_without: FxHashMap::default(), before: Vec::new(), steps: FxHashMap::default() }
+        Ways { tried: who, passages, roads, rows, things, last: FxHashMap::default(), most_without: FxHashMap::default(), barriers: Vec::new(), steps: FxHashMap::default() }
     }
 
-    /// With these to be fought on the way
-    pub fn past(self, before: Before) -> Self {
-        Ways { before, ..self }
+    /// With these on the way
+    pub fn past(self, barriers: Vec<Barrier>) -> Self {
+        Ways { barriers, ..self }
     }
 
     pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Far {
@@ -817,7 +833,18 @@ impl Ways {
         self.ask_last(last, &held);
         self.ask_fights(&held);
         let steps = &self.steps[&held];
-        tries_to(last, &held, steps, steps.to.get_or_init(|| self.between_rooms(&steps.her)))
+        let to = steps.to.get_or_init(|| self.between_rooms(&steps.her));
+        // What uses up something else is searched by itself: it may be the cheaper one behind a barrier and the dearer one before it, where the barrier has taken its part.
+        let mut apart: BTreeMap<_, Vec<&LastStep>> = BTreeMap::new();
+        last.iter().for_each(|last| apart.entry(Some(&last.uses).filter(|_| !self.barriers.is_empty())).or_default().push(last));
+        let much = |byte| least(held.much((byte, 255)));
+        let price = |step: &Step| step.price(step.last.lacks(&much), &Hers { much: &much, ..Hers::default() });
+        apart.values().map(|last| tries_to(last, steps, to, price)).reduce(|mut one, other| {
+            for (room, step) in other {
+                if one.get(&room).is_none_or(|its| (price(&step), &step) < (price(its), its)) { one.insert(room, step); }
+            }
+            one
+        }).unwrap_or_default()
     }
 
     /// The tries for a unit of this step while she holds this
@@ -852,11 +879,11 @@ impl Ways {
     fn ask_fights(&mut self, held: &Holding) {
         if self.steps.get(held).is_some_and(|steps| steps.fights.is_some()) { return }
         let mut all = Fights::new();
-        for (last, end) in self.before.clone() {
+        for Barrier { step: last, end, open } in self.barriers.clone() {
             let Some(To::Step(number)) = last.to else { unreachable!("a fight goes by steps") };
             // All that such a step costs, not only what it costs more: else who holds more might be dearer, for the passage was priced by itself
             let uses = last.uses.iter().map(|one| Use { without: self.without(&last, held, one.byte), ..one.clone() }).collect();
-            all.entry(last.room).or_default().push(Arc::new(Fight { room: last.room, number, end, steps: last.upto, uses }));
+            all.entry(last.room).or_default().push(Arc::new(Fight { room: last.room, number, end, steps: last.upto, uses, open }));
         }
         self.ask_last([], held);
         self.steps.get_mut(held).expect("just asked for").fights = Some(all);
@@ -884,10 +911,7 @@ impl Ways {
 }
 
 /// Dijkstra from the last steps back: for each room with a way, how many tries she is away from one of these last steps being done, and from what comes after it.
-fn tries_to(last: &LastSteps, held: &Holding, steps: &Steps, to: &FxHashMap<u32, Vec<(u32, u64)>>) -> Far {
-    let much = |byte| least(held.much((byte, 255)));
-    let hers = Hers { much: &much, ..Hers::default() };
-    let price = |step: &Step| step.price(step.last.lacks(&much), &hers);
+fn tries_to(last: &[&LastStep], steps: &Steps, to: &FxHashMap<u32, Vec<(u32, u64)>>, price: impl Fn(&Step) -> u64) -> Far {
     let fights = steps.fights.as_ref().expect("asked for");
     let mut far = Far::default();
     let mut next: BinaryHeap<Reverse<(u64, u32, Step)>> = last.iter().map(|last| last.there(steps.last[&last.asked()], fights)).map(|step| Reverse((price(&step), step.last.room, step))).collect();
@@ -900,8 +924,8 @@ fn tries_to(last: &LastSteps, held: &Holding, steps: &Steps, to: &FxHashMap<u32,
         let on = |to, tries| Step { to: Some(To::Room(to)), tries, rest: step.rest + tries_there, each, last: step.last.clone(), fights: step.fights.clone() };
         next.extend(to.get(&here).into_iter().flatten().filter(|(from, _)| !far.contains_key(from)).map(|&(from, tries)| {
             let on = on(here, tries);
-            // What was found before is reached without
-            let Some(before) = fights.get(&from).filter(|_| here > from) else { return Reverse((all + tries, from, on)) };
+            let before: Vec<_> = fights.get(&from).into_iter().flatten().filter(|fight| fight.bars(here)).collect();
+            if before.is_empty() { return Reverse((all + tries, from, on)) }
             let on = Step { fights: on.fights.iter().chain(before).cloned().collect(), ..on };
             Reverse((price(&on), from, on))
         }));
