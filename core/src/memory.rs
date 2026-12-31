@@ -23,7 +23,7 @@ impl Memory {
         Ok(Self::of(limits.fold(told("/proc/meminfo", "MemAvailable:")?, u64::min)))
     }
 
-    /// A quarter stays free: all saves played again at a start take more than playing on does.
+    /// A quarter stays free: all saves played again at a start can take more than playing on does.
     fn of(allowed: u64) -> Self {
         Memory { allowed, full_at: allowed / 4 * 3 }
     }

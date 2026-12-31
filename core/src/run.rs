@@ -327,7 +327,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
     }
     let whereabouts = stored.began.whereabouts;
     let pool = Pool::new(game, limits.threads, &stored.began.first)?;
-    // TODO (Dec 31, 2026): a file from a machine with more memory can be too big for this one, and nobody has to go before all are played again.
+    // TODO by Jan 14, 2027: a file from a machine with more memory can be too big for this one, and nobody has to go before all are played again.
     let (world, gone) = stored.played(&pool)?;
     tell(stdout(), &format!("{} live saves played again in {:.1} s, {} came out different and went", world.archive.len() + gone.len(), resumed.elapsed().as_secs_f64(), gone.len()));
     let at_first = world.frames;
