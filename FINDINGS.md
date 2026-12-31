@@ -16860,10 +16860,11 @@ Before the last boss lies a hall with five barriers. His 32 hits took some 45 mi
 | 19,853 | 107 to 118 missiles, 320 to 380 energy, two rooms before the hall's first | 4,684 tries |
 | 0 | 16 to 53 missiles, in the hall | 17,600 to 26,400 |
 
-- **What then came of it** (first look, one game, 210M frames more, jobs 10360, 10367): the fullest two rooms before the hall went from 96 missiles and 120 energy to 105 and 260; three rooms before from 99 and 190 to 107 and 340. The old program had brought nobody fuller there from 22 to 24 billion frames.
+- **What then came of it** (first look, one game, 640M frames more, jobs 10360 and 10430): the fullest two rooms before the hall went from 96 missiles and 120 energy to 113 and 280, or 109 and 300; three rooms before from 99 and 190 to 113 and 330. In the hall nobody is fuller yet. The old program had brought nobody fuller there from 22 to 24 billion frames.
 - **A condition that was not met:** those it sends should reach him and win when walked from the hall's door with what they would bring. 0 of 9 walks did, the best got 35 of the 72 steps (40 at the barriers, 32 at him), with 100 to 480 energy and 95 to 115 missiles, 50,400 tries each (job 10371). A walk goes on from the first that hits and burns 2 to 3 missiles a step. The lines of the 600 who had come furthest at him had used 42 missiles for the 40 steps and 8 for 6 hits (job 10350); the price reckons with 1.4 to 2.3 a step, from all steps made in play. It landed all the same: main sent nobody who could last, this sends the best there are.
 - **How full she is** is told in one way for who goes (walk.rs, which goes out next, still ranks to the unit): a basket halves by doublings whether a fight's use is known or not (review of 13:13, points 4 and 5). And what takes several steps is priced also by itself where it is made, so who lacks few does it there.
-- **Time to find who goes** (one thread, 21 billion frames, job 10393 and 10394): 29.0 and 23.8 s on main, 20.8 and 21.4 s here.
+- **Time to find who goes** (one thread, 21 billion frames, side by side, jobs 10425 and 10426): 25.5 and 28.9 s on main, 27.9 and 36.1 s here; at most 2.3 and 2.1 GB.
+- **A number walked past:** in the big stored game (job 10420, from the first 10 minutes in which they were counted) 350 tries came from the first barrier's room into the next, and 302 from there into the one behind. In only one of all was a number still short of its end. So the real barriers stay before her.
 - **Weak:**
   - The price leaves out what crossing rooms takes: from the red door to the hall it is tens of energy (job 10357).
   - The order of fights goes by the order in which rooms were found.
