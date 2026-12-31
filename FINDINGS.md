@@ -16497,7 +16497,7 @@ A third of all frames went to dreams whether or not there was anything to ask: i
   - 100M frames on from a file at 7.0 billion: dreams took 43M, before 31M (jobs 9958, 9959): a file from before gives no times, so each of its 437 rooms was asked in both rounds. No new room and no new goal in either.
   - **The saving in a long game is still only the table's,** reckoned and not played.
 - **Nothing caps the dreams' share.** Reckoned: with 60 rooms and 8,000 places a round may dream 3.5M frames between two rounds of play of 2M, if all rooms are due each time.
-- **Look here first if she is stuck and holds something new:** it counts as more to lend only once some dream took it. A room asked for the first time at 1,000M and last at 5,000M would wait until 9,000M. The same if she lost a thing, the room was asked meanwhile, and she has it again.
+- **Look here first if she is stuck and holds something new:** it counts as more to lend only once some dream took it. (Dec 31: from when it is held, but only for dead ends; all other rooms wait as told here.) A room asked for the first time at 1,000M and last at 5,000M would wait until 9,000M. The same if she lost a thing, the room was asked meanwhile, and she has it again.
 - **The wait between rounds counts play alone now:** after many dreams the next round of play would have had no try.
 - **The table is a floor:** the rule could only choose among askings that were made. It counts a thing as new to lend when a dream first took it.
 - **A file from before** says no time of its dreams: every room begins anew when the run goes on: asked at once, a round later, two later, .. Its diary is set aside, for a dream there has a field more (format 10).
@@ -16753,25 +16753,6 @@ The random tests hold without the exceptions they had, 30,000 worlds each; nobod
 
 **Weak:** nothing played. That last bit of a price is so small in C that no draw changed, so it stays. Elsewhere it can be as much as the units within a level cost.
 
-## No sign that rare-first dreams more (Dec 31, branch vain-dreams)
-
-Status: first look, three pairs of fresh games. Nothing in the program changed.
-
-**The worry:** one pair of fresh games (500M frames, dice 9821; 03587dc4 with rare-first, 5113ab84 the last main before it) dreamt 33% of its frames against 15%. Their files were deleted by the script that played them, so both programs played again, dice 9821 and 9823, and said of every asking why the room was due and what its frames went for. (With four threads the same dice give another game.)
-
-| dreamt of 500M frames | before | rare-first |
-|---|---|---|
-| the first pair, 9821 | 15% | 33% |
-| again, 9821 | 17% | 20% |
-| 9823 | 43% | 21% |
-| rooms at 500M, in that order | 105, 107, 158 | 109, 122, 107 |
-
-- **Most likely chance.** Twice as much in one pair, half as much in another. Games of one program differ by nearly three times, so three pairs would show only a very large difference.
-- **The suspect can't explain a doubling:** what a win that is no news costs isn't counted as in vain, so more is asked beside it. Such wins took 1.2% and 2.0% of the dream frames with rare-first, 0.6% and 1.3% before. Whether a room is asked again doesn't go by what they cost, but the number they name can make it due at once: all askings due for a number that may be luck, from whatever win, took 4.4% and 11.3%, before 1.8% and 5.8%.
-- **Part of what makes games differ is how often all rooms are asked anew.** Each time there is more to lend of what a dream once took, nearly every room is due at once: 60 to 150 askings, 4 to 14M frames. The four games had 3 to 8 such waves of 60 rooms or more; "more to lend" took a quarter to two fifths of their dream frames. Of the 107M frames between the two games of 9823 they are 46M, and rooms asked again because twice as much was played another 46M. The game that dreamt most also reached the most rooms; which caused which wasn't looked at.
-- **Do the waves pay?** Of 2,405 such askings 95 came to a new room, of 3,172 because twice as much was played 201. That one game had 77 and 157 of these; in the other three it was 1.2% and 2.0%. Not looked at: which thing set off each wave, and whether it was junk.
-- Counted by a copy of dreams.rs that prints, which draws no dice: ~/metroid-work/dreams-doubled/s (probe.py, table.py, again.py; jobs 10285 to 10288 to 250M frames, 10308 to 10311 on to 500M).
-
 ## Who gets something new goes back to her dead ends (Dec 31, branch new-thing-dreams)
 
 Status: counted on the diaries of four fresh games of 500M frames; the change itself not raced.
@@ -16793,3 +16774,22 @@ Status: counted on the diaries of four fresh games of 500M frames; the change it
 - **Next, if this holds:** "twice as much played" is the largest part of what is left, and tells per frame seven times as much at dead ends as elsewhere.
 - A fresh game has some 40 to 47 times at which something is new to lend, 25 of them in its first 60M frames. With up to 10 dead ends that is reckoned to cost some 20M frames a game, where the waves took 43M of 125M dreamt.
 - Scripts: ~/metroid-work/new-thing-dreams/s (dump.rs, orders.py, yield.py, events.py, ends.rs), on the files of jobs 10308 to 10311.
+
+## No sign that rare-first dreams more (Dec 31, branch vain-dreams)
+
+Status: first look, three pairs of fresh games. Nothing in the program changed.
+
+**The worry:** one pair of fresh games (500M frames, dice 9821; 03587dc4 with rare-first, 5113ab84 the last main before it) dreamt 33% of its frames against 15%. Their files were deleted by the script that played them, so both programs played again, dice 9821 and 9823, and said of every asking why the room was due and what its frames went for. (With four threads the same dice give another game.)
+
+| dreamt of 500M frames | before | rare-first |
+|---|---|---|
+| the first pair, 9821 | 15% | 33% |
+| again, 9821 | 17% | 20% |
+| 9823 | 43% | 21% |
+| rooms at 500M, in that order | 105, 107, 158 | 109, 122, 107 |
+
+- **Most likely chance.** Twice as much in one pair, half as much in another. Games of one program differ by nearly three times, so three pairs would show only a very large difference.
+- **The suspect can't explain a doubling:** what a win that is no news costs isn't counted as in vain, so more is asked beside it. Such wins took 1.2% and 2.0% of the dream frames with rare-first, 0.6% and 1.3% before. Whether a room is asked again doesn't go by what they cost, but the number they name can make it due at once: all askings due for a number that may be luck, from whatever win, took 4.4% and 11.3%, before 1.8% and 5.8%.
+- **Part of what makes games differ is how often all rooms are asked anew.** Each time there is more to lend of what a dream once took, nearly every room is due at once: 60 to 150 askings, 4 to 14M frames. The four games had 3 to 8 such waves of 60 rooms or more; "more to lend" took a quarter to two fifths of their dream frames. Of the 107M frames between the two games of 9823 they are 46M, and rooms asked again because twice as much was played another 46M. The game that dreamt most also reached the most rooms; which caused which wasn't looked at.
+- **Do the waves pay?** Of 2,405 such askings 95 came to a new room, of 3,172 because twice as much was played 201. That one game had 77 and 157 of these; in the other three it was 1.2% and 2.0%. Not looked at: which thing set off each wave, and whether it was junk.
+- Counted by a copy of dreams.rs that prints, which draws no dice: ~/metroid-work/dreams-doubled/s (probe.py, table.py, again.py; jobs 10285 to 10288 to 250M frames, 10308 to 10311 on to 500M).
