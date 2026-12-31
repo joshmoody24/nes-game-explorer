@@ -27,6 +27,8 @@ pub struct Asks {
     pub items: Vec<Thing>,
     /// What tells passages apart on the way there
     pub things: BTreeSet<Win>,
+    /// The amounts, by their bytes, that several of the dreams there took: what one took may be junk, of which somebody holds a lot
+    pub amounts: BTreeSet<usize>,
     /// How an item is won, where a number has to be moved on for it
     pub fights: Vec<Fight>,
     /// The most that anybody holds of each amount, by its byte: the hoard may be another by the time who goes is asked
@@ -72,7 +74,7 @@ pub struct Means {
     pub holding: Holding,
     /// The supply that gives out before she has won what she has to fight for, and how much of it would do
     pub short: Option<Thing>,
-    /// How often the most that anybody holds of each amount is to be halved, until she holds as much: of all that the way asks for or uses up
+    /// How often the most that anybody holds of each amount is to be halved, until she holds as much: of all that the end asks for or the way uses up
     pub halvings: u8,
 }
 
@@ -81,7 +83,7 @@ impl Means {
         let lacks: BTreeSet<Thing> = asks.items.iter().filter(|item| !item.is_in(value(hoard, held, item.byte))).copied().collect();
         let steps = |thing: &Thing| asks.fights_for((thing.byte, thing.bits)).map(|fight| (fight, fight.to_go(room, hoard, held)));
         let before_her: Vec<_> = lacks.iter().filter_map(|thing| steps(thing).min_by_key(|(fight, steps)| (fight.room != room, *steps))).collect();
-        let amounts = asks.things.iter().filter(|(_, bits)| *bits == 255).map(|(byte, _)| *byte).chain(asks.use_up());
+        let amounts = asks.amounts.iter().copied().chain(asks.use_up());
         let halvings = |byte| level(asks.most.get(&byte).copied().unwrap_or(0)).saturating_sub(level(value(hoard, held, byte)));
         Means { short: gives_out(&before_her, hoard, held, &asks.most), holding: holding(&asks.things, hoard, held), halvings: amounts.map(halvings).max().unwrap_or(0), lacks }
     }
@@ -122,6 +124,13 @@ impl Dreamt {
 
     fn items(&self) -> Vec<Thing> {
         self.takes().into_iter().filter(|thing| !thing.is_amount()).collect()
+    }
+
+    /// The amounts that several of them took, by their bytes
+    fn often(&self) -> BTreeSet<usize> {
+        let mut times: BTreeMap<usize, usize> = BTreeMap::new();
+        self.took.iter().flatten().filter(|thing| thing.is_amount()).for_each(|thing| *times.entry(thing.byte).or_default() += 1);
+        times.into_iter().filter(|(_, times)| *times >= NO_LUCK).map(|(byte, _)| byte).collect()
     }
 
     /// Of each amount, the least that any of them took of each level, for finer than that nobody knows whether more helps: which is worth fetching, the prices tell.
@@ -487,7 +496,7 @@ pub fn going(world: &World) -> Vec<Toward> {
         let items = dreamt.items().into_iter().filter(|item| !came_without(item)).collect::<Vec<_>>();
         // Which of the supplies matters for a step in a room, nobody knows: each may.
         let supplies = fuller.iter().flat_map(|fuller| fuller.most.keys().copied()).collect::<BTreeSet<_>>();
-        let asks = Asks { things: &tell_apart(world, &dreamt) | &supplies, fights: fights(world, &items).into_iter().chain(fight).collect(), most: most.clone(), items };
+        let asks = Asks { things: &tell_apart(world, &dreamt) | &supplies, amounts: dreamt.often(), fights: fights(world, &items).into_iter().chain(fight).collect(), most: most.clone(), items };
         let ways = all_ways.entry(asks.things.clone()).or_insert_with_key(|things| Arc::new(Mutex::new(Ways::new(&world.roads, things.clone(), &passages))));
         let amounts = dreamt.amounts();
         let used_up: Vec<Thing> = asks.use_up().map(|byte| Thing { byte, bits: 255, least: 1 }).collect();
@@ -1242,10 +1251,16 @@ mod tests {
     }
 
     #[test]
+    fn an_amount_that_one_dream_took_puts_nobody_into_another_basket() {
+        let amount = |byte| Thing { byte, bits: 255, least: 1 };
+        let dreamt = Dreamt { took: vec![vec![amount(2), amount(3)], vec![amount(2), HIS], vec![amount(2)]], ..Dreamt::default() };
+        assert_eq!(dreamt.often(), [2].into());
+    }
+
+    #[test]
     fn she_holds_as_much_as_half_the_most_if_she_does_so_of_each_amount() {
         let hoard = Hoard([2, 3].map(|byte| Entry { byte, mask: 255, kind: Kind::Proven }).to_vec());
-        let things: BTreeSet<Win> = [(2, 255), (3, 255)].into();
-        let asks = Asks { things, most: [(2, 40), (3, 200)].into(), ..Asks::default() };
+        let asks = Asks { amounts: [2, 3].into(), most: [(2, 40), (3, 200)].into(), ..Asks::default() };
         let halvings = |held: [u8; 2]| Means::of(&asks, &hoard, 0, &held).halvings;
         assert_eq!([[40, 200], [40, 100], [20, 200], [40, 50], [40, 0]].map(halvings), [0, 1, 1, 2, 8]);
     }
