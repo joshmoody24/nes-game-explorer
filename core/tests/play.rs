@@ -10,10 +10,22 @@ fn env(name: &str) -> PathBuf {
 
 /// None: it played. Else what it said was wrong.
 fn play(folder: &Path, run: &str, options: &str) -> Option<String> {
+    let done = command(folder, run, options).output().unwrap();
+    (!done.status.success()).then(|| String::from_utf8(done.stderr).unwrap())
+}
+
+fn command(folder: &Path, run: &str, options: &str) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_explorer"));
     command.current_dir(folder).env("EXPLORER_HOME", folder).args(["play", &env("TINY_ROM").into_os_string().into_string().unwrap(), run, "--frames", "1"]).args(options.split_whitespace());
-    let done = command.output().unwrap();
-    (!done.status.success()).then(|| String::from_utf8(done.stderr).unwrap())
+    command
+}
+
+#[test]
+fn a_run_plays_though_its_log_is_on_a_full_disk() {
+    let folder = tempfile::tempdir().unwrap();
+    let full = || std::fs::File::options().write(true).open("/dev/full").unwrap();
+    assert!(command(folder.path(), "run", "").stdout(full()).stderr(full()).status().unwrap().success());
+    assert!(Stored::read(&folder.path().join("run")).unwrap().world.frames > 0);
 }
 
 #[test]
