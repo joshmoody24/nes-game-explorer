@@ -295,7 +295,7 @@ fn a_room_behind_two_doors_she_cannot_open_takes_both_doors_open() {
     assert!(behind.iter().all(|took| OPEN.iter().all(|&byte| took.contains(&Thing { byte, bits: 1, least: 1 }))), "{behind:?}");
 }
 
-/// Both may be won by what one round of tries moved: only who went on from the one to the other stands behind both.
+/// A name whose hit came to nothing is asked about again by the hits of other tries.
 #[test]
 #[ignore = "tools/test daily"]
 fn a_room_behind_two_doors_whose_hits_have_names_is_come_to_in_one_asking() {
@@ -304,6 +304,7 @@ fn a_room_behind_two_doors_whose_hits_have_names_is_come_to_in_one_asking() {
     let behind = dreams.iter().filter(|dream| dream.ends.iter().any(|end| end.room == [1, 0])).count();
     let held = |hits: usize| dreams.iter().filter(|dream| dream.again.iter().any(|again| again.number.byte == hits && again.held > 0)).count();
     println!("{behind} of 36 behind both, the first door's hits held in {}, the second's in {}", held(796), held(780));
+    assert!(held(796) >= 22, "{} of 36, where 276 of 360 did when this was written and 212 when a round asked once about each number", held(796));
 }
 
 /// The way there is open from the start, but tries from where a door went find it too.

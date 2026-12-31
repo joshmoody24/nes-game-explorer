@@ -334,6 +334,7 @@ impl Moves {
         loop {
             let (Question { of, step, .. }, won) = self.ask(&mut lender.player, dice)?;
             if lender.is_news(&won.things) {
+                self.questions.values_mut().for_each(|its| drop(its.drain(..its.len().saturating_sub(1)))); // or states pile up, 100 MB a thread
                 return Some(lender.after(&of.line, &of.buttons[..=step], &won, room));
             }
         }
@@ -772,19 +773,25 @@ mod tests {
             assert!(moves.ask(&mut player, &mut dice).is_none());
             let is_asked = moves.asked.keys().copied().filter(|&way| Some(way) != asked);
             assert_eq!(is_asked.collect::<Vec<_>>(), [first]);
-            assert!(moves.questions.keys().eq([often, sometimes, once].iter().filter(|&&way| way != first)), "the others wait for tries from what this one won");
+            assert_eq!(moves.questions.values().map(Vec::len).sum::<usize>(), 4 + 2 + 1 - 1, "the others wait for tries from what this one won");
         }
     }
 
+    /// Of 16 copies only the last was just hurt: that runs off by itself.
     #[test]
-    fn questions_wait_till_all_tries_are_over_so_a_number_that_moves_in_each_is_asked_about_once() {
+    fn what_moves_in_the_last_try_alone_is_asked_about_too() {
+        const SAFE: Move = Move { byte: 776, rises: false };
         let (mut console, states, _) = up_from_the_first_room();
-        let [left, right] = [false, true].map(|rises| Move { byte: 771, rises });
-        let origins = vec![Origin { state: states[0].clone(), position: [0, 100], way_in: Vec::new() }];
+        let origins: Vec<Origin> = (1..=TRIES).map(|copy| {
+            let mut state = states[0].clone();
+            state[console.offset(SAFE.byte)] = if copy == TRIES { 200 } else { 0 };
+            Origin { state, position: [0, 100], way_in: Vec::new() }
+        }).collect();
         let nothing_can_be_won = vec![0; console.whole_memory(&states[0]).len()];
-        let learned = Learned { never_changed: &nothing_can_be_won, lasting: &[], things: &[], rooms: &FxHashSet::default() };
-        let dream = ask(&mut console, &TINY, learned, &Asked { room: [0, 0], origins, names: Leaves::from([(left, Vec::new()), (right, Vec::new())]), at: 0, seed: 0 });
-        assert_eq!(dream.again, [left, right].map(|number| Again { number, held: 0, failed: 1 }));
+        let rooms = FxHashSet::default();
+        let learned = || Learned { never_changed: &nothing_can_be_won, lasting: &[], things: &[], rooms: &rooms };
+        let asked: Vec<u32> = (0..8).map(|seed| ask(&mut console, &TINY, learned(), &Asked { room: [0, 0], origins: origins.clone(), names: Leaves::from([(SAFE, Vec::new())]), at: 0, seed }).again[0].failed).collect();
+        assert_eq!(asked, [1; 8]);
     }
 
     /// Kraid dead in one line and Ridley in another switched both off for everybody.
