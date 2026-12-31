@@ -211,6 +211,8 @@ fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
     let (kill, ammo) = (Thing { byte: DEAD, bits: 1, least: 1 }, Thing { byte: 775, bits: 255, least: 12 });
     let dreams = asked_there("TINY_ROM", 5, 1, |memory| memory[DOOR_OPEN] != 0, &[(775, 0)], &[ammo, kill], 4);
     let behind: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).collect();
+    let walks = |end: &End| end.through.first() == Some(&[1, 1]) && [&end.through[..], &[end.room]].concat().windows(2).all(|two| (0..2).map(|k| (two[0][k] - two[1][k]).abs()).sum::<i64>() == 1);
+    assert!(behind.iter().all(|end| walks(end)), "from room to room beside it: {behind:?}");
     let of = |byte: usize| behind.iter().filter(|end| end.took.iter().any(|took| took.byte == byte)).count();
     let shots: Vec<u8> = behind.iter().flat_map(|end| &end.took).filter(|took| took.byte == ammo.byte).map(|took| took.least).collect();
     println!("{behind:?}");
@@ -777,7 +779,7 @@ fn new_run_with_an_end(name: &str) -> (PathBuf, World) {
     go_on(&path, &game(), &limits(1_000_000, 4)).unwrap();
     let (began, mut world) = read(&path, &game()).unwrap();
     let room = world.archive.saves().find_map(|(_, save)| save.place.room()).unwrap();
-    let dream = Dream { room, tries: Some(0), ends: vec![End { room: [1 << 40, 0], took: Vec::new(), at: 0 }], frames: 0, seed: 0, ..Dream::default() };
+    let dream = Dream { room, tries: Some(0), ends: vec![End { room: [1 << 40, 0], took: Vec::new(), at: 0, through: Vec::new() }], frames: 0, seed: 0, ..Dream::default() };
     let dreams = vec![dream; 9];
     world.dreamt(dreams.clone());
     let mut diary = Diary::open(&path, world.frames).unwrap();

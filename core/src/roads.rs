@@ -65,6 +65,12 @@ impl Holding {
         Holding::new(self.told().chain([(thing, much)]))
     }
 
+    /// Of each amount no more than that, if it says how much
+    fn at_most(&self, most: &Holding) -> Self {
+        let much = self.told().map(|(thing, much)| if thing.1 == 255 { most.says(thing).map_or(much, |most| much.min(most)) } else { much });
+        Holding { things: self.things.clone(), much: much.collect() }
+    }
+
     pub fn is_within(&self, other: &Holding) -> bool {
         self.has().all(|(thing, much)| other.much(thing) >= much)
     }
@@ -152,8 +158,8 @@ pub struct LastStep {
     pub wins: Option<Win>,
     /// How much of what is won there is enough, or how many steps; an item is one
     pub upto: u8,
-    /// What it cost there, if any came
-    pub in_dreams: Option<u64>,
+    /// None: none came
+    pub in_dreams: Option<InDreams>,
     /// How many tries are to come after it
     pub then: u64,
 }
@@ -178,8 +184,17 @@ impl LastStep {
     }
 }
 
-/// From room to room where dreams came through, each with what it cost them
-pub type Passages = BTreeMap<(u32, u32), u64>;
+/// What a passage cost in dreams
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct InDreams {
+    pub tries: u64,
+    /// In play somebody tried there with all that some dream took of what is asked for. Then more than the most that anybody had there tells nothing new: the way there uses it up, so whoever sets out with more
+    /// arrives with no more than they had.
+    pub was_tried: bool,
+}
+
+/// From room to room where dreams came through
+pub type Passages = BTreeMap<(u32, u32), InDreams>;
 
 /// How the cheapest way from a room begins, whoever stands there and wherever
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -337,6 +352,23 @@ impl Roads {
         Ways::new(&self.as_if_asked_for(things.clone()), things, &Passages::new()).find(last, held).iter().map(|(&room, step)| (room, step.price(1))).collect()
     }
 
+    /// Whether anybody ever came from there to the other
+    pub fn is_walked(&self, from: u32, to: u32) -> bool {
+        self.rooms.get(&from).is_some_and(|exits| exits.came.contains_key(&To::Room(to)))
+    }
+
+    /// Whether anybody who tried anything there had all this, of what tries are noted by
+    pub fn was_tried_with(&self, room: u32, all: &Holding) -> bool {
+        let noted = all.only(&self.things);
+        self.rooms.get(&room).is_some_and(|exits| exits.tries.0.keys().any(|&its| noted.is_within(&self.holdings[its])))
+    }
+
+    /// The most of each thing that anybody had who tried anything there
+    pub fn most_there(&self, room: u32) -> Holding {
+        let tried = self.rooms.get(&room).into_iter().flat_map(|exits| exits.tries.0.keys()).flat_map(|&its| self.holdings[its].told());
+        tried.fold(BTreeMap::new(), |mut most, (thing, much)| { most.entry(thing).and_modify(|most: &mut u8| *most = much.max(*most)).or_insert(much); most }).into()
+    }
+
     pub fn times_won(&self, thing: To) -> u64 {
         self.rooms.values().filter_map(|exits| exits.came.get(&thing)).flat_map(|counts| counts.0.values()).sum()
     }
@@ -371,7 +403,9 @@ struct Laid {
     /// Of each, its tries, and what they tell of which passage
     tries: Vec<u64>,
     came: Vec<Vec<(usize, Told)>>,
-    in_dreams: Vec<Option<u64>>,
+    in_dreams: Vec<Option<InDreams>>,
+    /// She counts as having no more than this. None: with what she has
+    most: Option<Holding>,
     /// What each passage cost in dreams, or everybody if none tell
     at_first: Vec<u64>,
 }
@@ -380,7 +414,7 @@ struct Laid {
 type Told = [u64; 3];
 
 impl Laid {
-    fn of(rows: &Rows, exits: &Exits, passages: &[(Option<To>, Option<u64>)]) -> Self {
+    fn of(rows: &Rows, exits: &Exits, most: Option<Holding>, passages: &[(Option<To>, Option<InDreams>)]) -> Self {
         let holdings: Vec<usize> = exits.tries.0.keys().copied().collect();
         let told = |to: Option<To>, its: usize| {
             let of = |counts: Option<&Counts>| counts.and_then(|counts| counts.0.get(&its)).copied().unwrap_or(0);
@@ -397,6 +431,7 @@ impl Laid {
             came: holdings.iter().map(|its| passages.iter().map(|(to, _)| told(*to, *its)).enumerate().filter(|(_, told)| *told != [0; 3]).collect()).collect(),
             in_dreams: passages.iter().map(|(_, in_dreams)| *in_dreams).collect(),
             at_first: Vec::new(),
+            most,
             holdings,
         };
         Laid { at_first: laid.at_first(|_| true), ..laid }
@@ -407,7 +442,7 @@ impl Laid {
         let (tries, told) = self.sums(&bits(self.holdings.iter().map(|&its| tells(its))));
         self.in_dreams.iter().zip(told).map(|(in_dreams, [came, left_out, went_back])| {
             // Where only those came through who had come from there, no less than all others tried in vain
-            in_dreams.unwrap_or_else(|| if came > 0 || went_back == 0 { (tries - left_out).div_ceil(came.max(1)).max(1) } else { tries.div_ceil(went_back).max(tries - left_out) })
+            in_dreams.map_or_else(|| if came > 0 || went_back == 0 { (tries - left_out).div_ceil(came.max(1)).max(1) } else { tries.div_ceil(went_back).max(tries - left_out) }, |dreams| dreams.tries)
         }).collect()
     }
 
@@ -415,11 +450,13 @@ impl Laid {
     /// Isotonic regression, by its min-max formula: the rate at which she gets through can only rise with what she holds. So, among tries of between so much and so much, hers in the midst: the most any
     /// lower end shows, each by the upper end that shows the least. Before any try one passage counts, at what it cost at first: vain tries of those who hold
     /// less of something say nothing about her.
-    fn prices(&self, her: &Her) -> Vec<u64> {
+    fn prices(&self, rows: &Rows, her: &Her) -> Vec<u64> {
         let which = |is_in: &dyn Fn(usize) -> bool| bits(self.holdings.iter().map(|&its| is_in(its)));
+        let more_there = self.most.as_ref().map(|most| rows.more(&her.held.at_most(most)));
+        let is_more = |its: usize| more_there.as_ref().map_or(her.is_more[its], |more| rows.is_more(more, its));
         let at_first = if let Some(tells) = &her.tells { &self.at_first(|its| tells[its]) } else { &self.at_first };
-        let (less, more) = (which(&|its| her.is_less[its] && !her.is_more[its]), which(&|its| her.is_more[its] && !her.is_less[its]));
-        let same = self.sums(&which(&|its| her.is_less[its] && her.is_more[its]));
+        let (less, more) = (which(&|its| her.is_less[its] && !is_more(its)), which(&|its| is_more(its) && !her.is_less[its]));
+        let same = self.sums(&which(&|its| her.is_less[its] && is_more(its)));
         // Whoever compares and holds no less than the one end and no more than the other: some who hold less than she and some who hold more.
         let parts = |those: &[u64], within: &[Vec<u64>]| {
             let part = |end: usize| self.sums(&those.iter().zip(&within[end]).map(|(those, within)| those & within).collect::<Vec<_>>());
@@ -485,15 +522,24 @@ impl Rows {
 
     /// Which are no more and which no less than this. Of what isn't said, only that it is no less than none.
     fn compare(&self, held: &Holding) -> Her {
-        let hers = up_to(&self.bits, held);
-        let next = |(thing, much): (Win, u8)| self.bits.range((thing, much)..=(thing, u8::MAX)).next().map(|(_, bit)| *bit);
-        let more: Option<Vec<usize>> = held.has().map(next).collect(); // None: nobody holds as much
-        let more = more.map(|bits| row(&self.bits, bits));
+        let (hers, more) = (up_to(&self.bits, held), self.more(held));
         Her {
+            held: held.clone(),
             is_less: self.rows.iter().zip(&self.is_known).map(|(its, is_known)| *is_known && is_within(its, &hers)).collect(),
-            is_more: self.rows.iter().map(|its| more.as_ref().is_some_and(|more| is_within(more, its))).collect(),
+            is_more: (0..self.rows.len()).map(|its| self.is_more(&more, its)).collect(),
             tells: None,
         }
+    }
+
+    /// The bits of all who hold no less than this; None: nobody holds as much
+    fn more(&self, held: &Holding) -> Option<Vec<u64>> {
+        let next = |(thing, much): (Win, u8)| self.bits.range((thing, much)..=(thing, u8::MAX)).next().map(|(_, bit)| *bit);
+        let bits: Option<Vec<usize>> = held.has().map(next).collect();
+        bits.map(|bits| row(&self.bits, bits))
+    }
+
+    fn is_more(&self, more: &Option<Vec<u64>>, its: usize) -> bool {
+        more.as_ref().is_some_and(|more| is_within(more, &self.rows[its]))
     }
 }
 
@@ -515,6 +561,7 @@ fn is_within(one: &[u64], other: &[u64]) -> bool {
 
 /// Which holdings are no more and no less than hers, by their numbers.
 struct Her {
+    held: Holding,
     is_less: Vec<bool>,
     is_more: Vec<bool>,
     /// Whose tries tell what it costs at first; None: everybody's
@@ -527,8 +574,8 @@ pub struct Ways {
     things: BTreeSet<Win>,
     roads: Roads,
     rows: Rows,
-    /// The rooms that each leads to, in play or in dreams, and its passages there
-    rooms: BTreeMap<u32, (Vec<u32>, Laid)>,
+    /// From a room to others, in play or in dreams, and the passages there: of a room those apart where she counts as having no more than anybody had there
+    passages: Vec<(u32, Vec<u32>, Laid)>,
     last: FxHashMap<Asked, Laid>,
     /// By what is held
     steps: FxHashMap<Holding, Steps>,
@@ -545,20 +592,29 @@ struct Steps {
 }
 
 /// A last step, and what it cost in dreams
-type Asked = (u32, Option<To>, Option<u64>);
+type Asked = (u32, Option<To>, Option<InDreams>);
+
+fn was_tried(in_dreams: &Option<InDreams>) -> bool {
+    in_dreams.is_some_and(|dreams| dreams.was_tried)
+}
 
 impl Ways {
     /// Told apart by what is held of these things alone.
     pub fn new(roads: &Roads, things: BTreeSet<Win>, dreamt: &Passages) -> Self {
         let roads = roads.only(&things);
         let rows = Rows::of(&roads.holdings, &things);
-        let rooms = roads.rooms.iter().map(|(&room, exits)| {
+        let passages = roads.rooms.iter().flat_map(|(&from, exits)| {
             let played = exits.came.keys().filter_map(|to| if let To::Room(to) = to { Some((*to, None)) } else { None });
-            let to: BTreeMap<u32, Option<u64>> = played.chain(dreamt.range((room, 0)..=(room, u32::MAX)).map(|(&(_, to), &price)| (to, Some(price)))).collect();
-            let laid = Laid::of(&rows, exits, &to.iter().map(|(&room, &in_dreams)| (Some(To::Room(room)), in_dreams)).collect::<Vec<_>>());
-            (room, (to.into_keys().collect(), laid))
+            let to: BTreeMap<u32, Option<InDreams>> = played.chain(dreamt.range((from, 0)..=(from, u32::MAX)).map(|(&(_, to), &price)| (to, Some(price)))).collect();
+            let (tried, others): (Vec<_>, Vec<_>) = to.into_iter().partition(|(_, in_dreams)| was_tried(in_dreams));
+            let laid = |(to, most): (Vec<(u32, Option<InDreams>)>, _)| {
+                let laid = Laid::of(&rows, exits, most, &to.iter().map(|&(room, in_dreams)| (Some(To::Room(room)), in_dreams)).collect::<Vec<_>>());
+                (from, to.into_iter().map(|(room, _)| room).collect(), laid)
+            };
+            let most = (!tried.is_empty()).then(|| roads.most_there(from));
+            [(others, None), (tried, most)].into_iter().filter(|(to, _)| !to.is_empty()).map(laid).collect::<Vec<_>>()
         }).collect();
-        Ways { rooms, roads, rows, things, last: FxHashMap::default(), steps: FxHashMap::default(), far: FxHashMap::default() }
+        Ways { passages, roads, rows, things, last: FxHashMap::default(), steps: FxHashMap::default(), far: FxHashMap::default() }
     }
 
     pub fn find(&mut self, last: &LastSteps, held: &Holding) -> Arc<Far> {
@@ -570,7 +626,10 @@ impl Ways {
             return far.clone();
         }
         for step in last {
-            self.last.entry(step.asked()).or_insert_with(|| Laid::of(&self.rows, self.roads.rooms.get(&step.room).unwrap_or(&Arc::default()), &[(step.to, step.in_dreams)]));
+            self.last.entry(step.asked()).or_insert_with(|| {
+                let most = was_tried(&step.in_dreams).then(|| self.roads.most_there(step.room));
+                Laid::of(&self.rows, self.roads.rooms.get(&step.room).unwrap_or(&Arc::default()), most, &[(step.to, step.in_dreams)])
+            });
         }
         let mut steps = self.steps.remove(&key.1).unwrap_or_else(|| self.steps(&key.1));
         self.ask_last(last, &key.1, &mut steps);
@@ -583,8 +642,8 @@ impl Ways {
     fn steps(&self, held: &Holding) -> Steps {
         let her = self.rows.compare(held);
         let mut steps: FxHashMap<u32, Vec<(u32, u64)>> = FxHashMap::default();
-        for (&from, (to, laid)) in &self.rooms {
-            to.iter().zip(laid.prices(&her)).for_each(|(&to, price)| steps.entry(to).or_default().push((from, price)));
+        for (from, to, laid) in &self.passages {
+            to.iter().zip(laid.prices(&self.rows, &her)).for_each(|(&to, price)| steps.entry(to).or_default().push((*from, price)));
         }
         Steps { her, to: steps, last: FxHashMap::default() }
     }
@@ -592,14 +651,14 @@ impl Ways {
     fn ask_last(&self, last: &LastSteps, held: &Holding, steps: &mut Steps) {
         let to_win = |her: &Her, thing: Win, upto| {
             let tells: Vec<bool> = self.roads.holdings.iter().map(|its| tells(&self.things, its, held, thing, upto)).collect();
-            Her { is_less: her.is_less.clone(), is_more: her.is_more.iter().zip(&tells).map(|(is_more, tells)| *is_more && *tells).collect(), tells: Some(tells) }
+            Her { held: her.held.clone(), is_less: her.is_less.clone(), is_more: her.is_more.iter().zip(&tells).map(|(is_more, tells)| *is_more && *tells).collect(), tells: Some(tells) }
         };
         let mut winning: BTreeMap<(Win, u8), Her> = BTreeMap::new();
         for step in last {
             let asked = (step.asked(), step.wins, step.upto);
             if !steps.last.contains_key(&asked) {
                 let her = step.wins.map_or(&steps.her, |thing| winning.entry((thing, step.upto)).or_insert_with(|| to_win(&steps.her, thing, step.upto)));
-                steps.last.insert(asked, self.last[&asked.0].prices(her)[0]);
+                steps.last.insert(asked, self.last[&asked.0].prices(&self.rows, her)[0]);
             }
         }
     }
@@ -753,10 +812,31 @@ mod tests {
         let sword = Holding::new([((1, 1), 1)]);
         let things = BTreeSet::from([MISSILES, (1, 1)]);
         let roads = roads.as_if_asked_for(things.clone());
-        let far = |held: &Holding, dreamt: &[((u32, u32), u64)]| Ways::new(&roads, things.clone(), &dreamt.iter().copied().collect()).find(&steps(&[(2, None)]), held).get(&0).map(|step| step.price(1));
+        let far = |held: &Holding, dreamt: &[((u32, u32), u64)]| Ways::new(&roads, things.clone(), &dreamt.iter().map(|&(rooms, tries)| (rooms, InDreams { tries, was_tried: false })).collect()).find(&steps(&[(2, None)]), held).get(&0).map(|step| step.price(1));
         assert_eq!([far(&sword, &[]), far(&sword, &[((0, 1), 3)]), far(&sword, &[((0, 1), 300)])], [Some(130 + 1 + 1), Some(3 + 1 + 1), Some(300 + 1 + 1)]);
         assert_eq!(far(&with(9), &[((0, 1), 300)]), Some(215 + 1 + 1), "with the vain tries of those who held as much, and one who held less and came");
         assert_eq!([far(&sword, &[((0, 2), 5)]), far(&with(9), &[((0, 2), 5)])], [Some(5 + 1), Some(35 + 1)], "nobody played that passage yet");
+    }
+
+    #[test]
+    fn who_has_more_than_anybody_had_there_counts_as_the_fullest_who_was_once_they_tried_with_enough() {
+        let other = ((1, 1), 1);
+        let holding = |missiles, sword| Holding::new([(MISSILES, missiles), ((1, 1), sword)]);
+        let mut roads = Roads::default();
+        [(3, 0, 100), (7, 0, 50), (1, 1, 30)].into_iter().for_each(|(missiles, sword, times)| (0..times).for_each(|_| goes(&mut roads, 0, &holding(missiles, sword), [])));
+        goes(&mut roads, 1, &holding(9, 0), [To::Room(2)]); // or nobody has 9
+        let price = |was_tried, held: &Holding| {
+            let last = LastStep { in_dreams: Some(InDreams { tries: 20, was_tried }), ..LastStep::to(0, None) };
+            Ways::new(&roads, held.things(), &Passages::new()).find(&[last].into(), held)[&0].price(1)
+        };
+        assert_eq!([3, 7, 8, 9, 200].map(|missiles| price(true, &holding(missiles, 0))), [170, 70, 70, 70, 70]);
+        assert_eq!([3, 7, 8, 9, 200].map(|missiles| price(false, &holding(missiles, 0))), [170, 70, 20, 20, 20], "that nobody had enough tells nothing of who has it");
+        assert_eq!(price(true, &Holding::new([other, (MISSILES, 9)])), 20, "nor who had enough, but not the sword");
+        let passage = |was_tried| {
+            let dreamt = Passages::from([((0, 1), InDreams { tries: 20, was_tried })]);
+            Ways::new(&roads, holding(9, 0).things(), &dreamt).find(&steps(&[(1, Some(To::Room(2)))]), &holding(9, 0))[&0].price(1)
+        };
+        assert_eq!([passage(true), passage(false)], [71, 21], "on the way as at its end");
     }
 
     #[test]
@@ -848,7 +928,7 @@ mod tests {
     #[test]
     fn the_last_step_begins_at_what_it_cost_in_dreams_and_her_own_vain_tries_make_it_dearer() {
         let mut all = roads(&[(0, 1, &[], 5000)]);
-        let price = |roads: &Roads, missiles, dreamt| roads.tries_to(&LastSteps::from([LastStep { in_dreams: dreamt, ..LastStep::to(0, None) }]), &with(missiles))[&0];
+        let price = |roads: &Roads, missiles, dreamt: Option<u64>| roads.tries_to(&LastSteps::from([LastStep { in_dreams: dreamt.map(|tries| InDreams { tries, was_tried: false }), ..LastStep::to(0, None) }]), &with(missiles))[&0];
         assert_eq!([price(&all, 5, None), price(&all, 5, Some(70)), price(&all, 5, Some(9000))], [5000, 70, 9000]);
         assert_eq!([price(&all, 1, None), price(&all, 1, Some(70))], [10_000, 5070]);
         (0..30).for_each(|_| goes(&mut all, 0, &with(5), []));
