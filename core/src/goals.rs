@@ -703,20 +703,27 @@ impl Search {
     }
 }
 
+/// Which of those that share the turns toward a goal sent her (choice.rs)
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Sent {
+    /// Whoever stands in a last room before the end. Nothing was reckoned
+    NextDoor,
+    /// She fills up for the fights on the way (walk.rs), and nothing was reckoned
+    FillsUp,
+    /// price: how many tries her way was reckoned to cost. halvings: how little was enough in the basket that sent her, by how often the most that anybody holds was halved
+    /// for it (turns.rs)
+    Nearest { price: u64, halvings: u64 },
+}
+
 /// What a try toward a goal went for.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Aim {
     pub end: Point,
     /// The room that comes next on her way; None: she has something to do where she stands
     pub next: Option<Point>,
     /// What she was sent to win first. None: straight to the end
     pub first: Option<Win>,
-    /// How many tries her way was reckoned to cost
-    pub price: u64,
-    /// How little was enough in the basket that sent her: how often the most that anybody holds was halved for it (turns.rs)
-    pub halvings: u64,
-    /// She fills up for the fights on the way (walk.rs), and nothing was reckoned
-    pub fills_up: bool,
+    pub sent: Sent,
 }
 
 /// What dreams showed goes on being known once somebody has come there another way. Between two rooms on a dream's way where nobody passed in play, it cost what the last step did.
@@ -1135,7 +1142,7 @@ mod tests {
             for (id, save) in newcomers {
                 world.archive.offer(id, save.clone());
                 going_before.iter_mut().for_each(|toward| join(toward, &world, id));
-                let stands = |going: &[Toward]| going.iter().map(|toward| toward.stand_of(&world, id)).collect::<Vec<_>>();
+                let stands = |going: &[Toward]| going.iter().map(|toward| (toward.stand_of(&world, id), toward.times_next_door(id))).collect::<Vec<_>>();
                 prop_assert_eq!(stands(&going_before), stands(&who_goes(&world.for_who_goes())));
             }
         }
@@ -1257,8 +1264,8 @@ mod tests {
             let aims: Vec<(Id, Aim)> = (0..4000).filter_map(|_| { let (id, aim) = choice.pick(world, &mut dice); Some((id, aim?)) }).collect();
             assert!(aims.iter().all(|(_, aim)| aim.end == BEHIND));
             assert_eq!(choice.turns[1], aims.len() as u64);
-            let from: BTreeSet<u64> = aims.iter().filter(|(_, aim)| aim.fills_up).map(|(id, _)| id.0).collect();
-            (aims.iter().filter(|(_, aim)| aim.fills_up).count() as f64 / aims.len() as f64, from)
+            let filling: Vec<u64> = aims.iter().filter(|(_, aim)| aim.sent == Sent::FillsUp).map(|(id, _)| id.0).collect();
+            (filling.len() as f64 / aims.len() as f64, filling.into_iter().collect::<BTreeSet<u64>>())
         };
         world.roads.came(0, &nothing(), To::Won(2, 255));
         assert_eq!(turns(&world), (0.0, BTreeSet::new()), "nobody was seen to use anything up");
@@ -1266,6 +1273,10 @@ mod tests {
         let (part, from) = turns(&world);
         assert!((0.47..0.53).contains(&part), "{part}");
         assert_eq!(from, BTreeSet::from([1]), "the fullest where it was ever won");
+        let mut beside = world.for_who_goes();
+        beside.archive.all_mut().for_each(|(id, save)| if id == Id(2) { save.place = Place::Scroll { room: STATUES, cell: [2, 0], pushed: None } });
+        let (part, _) = turns(&beside);
+        assert!((0.22..0.28).contains(&part), "half of what somebody next door leaves: {part}");
         world.rooms.insert(BEHIND, world.rooms.len() as u32);
         assert_eq!(turns(&world), (0.0, BTreeSet::new()), "to an end that somebody stood in only the fuller go");
     }
@@ -1534,6 +1545,43 @@ mod tests {
         assert_eq!(told_now.needs.iter().map(|need| need.ways[0].moves).collect::<Vec<_>>(), [Some(number)]);
         world.dreams.clear();
         assert_eq!(told(&world).iter().map(|told| (told.goal, told.foremost.as_ref().unwrap().id)).collect::<Vec<_>>(), [(number, Id(1))]);
+    }
+
+    /// The second time a fight on the way uses something up, and another saver is where that is won: no road leads from her to the door.
+    #[test]
+    fn who_stands_next_door_has_turns_though_nobody_knows_a_way_and_for_that_nobody_fills_up() {
+        let mut his = world_of(&[([0; 3], STATUES)]);
+        his.dreams.clear();
+        dream(&mut his, &[HIS], 3);
+        let door = [51, 0];
+        let mut fight = world_with_a_fight(&[([0; 3], door, 0, 0), ([0, 0, 40], HER_ROOM, 0, 0)]);
+        fight.rooms.insert(door, 4);
+        fight.tally.see(&[0, 0, 0, 4, 0, 0, 0, 0, 0, 0]); // or no dream could be lent it
+        fight.dreams = vec![came(door, BEHIND, &[Thing { byte: 3, bits: 4, least: 4 }]); 3];
+        fight.roads.came(3, &nothing(), To::Won(2, 255));
+        (0..9).for_each(|_| fought(&mut fight, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
+        assert!(who_goes(&fight)[0].search.asks.use_up().next().is_some());
+        for world in [his, fight] {
+            let (mut choice, mut dice) = (Choice::new(1), Dice::new(&[1]));
+            choice.new_round(&world);
+            assert_eq!(choice.progress.iter().map(|goal| (goal.going, goal.next_door)).collect::<Vec<_>>(), [(0, 1)]);
+            let sent: Vec<Sent> = (0..99).filter_map(|_| choice.pick(&world, &mut dice).1).map(|aim| aim.sent).collect();
+            assert!(sent.len() > 10 && sent.iter().all(|sent| *sent == Sent::NextDoor), "{sent:?}");
+        }
+    }
+
+    /// Whoever that is, and the room that she is to go to. Once somebody came to the end, only who is fuller goes there.
+    #[test]
+    fn next_door_to_a_room_is_where_dreams_came_from_and_to_a_number_the_room_it_is_in() {
+        let next_door = |world: &World| {
+            let (mut toward, mut dice) = (who_goes(world).remove(0), Dice::new(&[1]));
+            std::iter::repeat_with(|| toward.any_next_door(world, &mut dice)).take(99).flatten().map(|(id, aim)| (id.0, aim.next)).collect::<BTreeSet<_>>()
+        };
+        let mut world = world_with_a_fight(&[([0; 3], START, 0, 0), ([0, 0, 9], STATUES, 0, 0), ([0; 3], STATUES, 0, 8), ([0; 3], HER_ROOM, 0, 0)]);
+        assert_eq!(next_door(&world), [(2, Some(BEHIND)), (3, Some(BEHIND))].into());
+        world.dreams.clear();
+        assert_eq!(next_door(&world), [(2, None), (3, None)].into());
+        assert_eq!(next_door(&world_reached(&[[1, 0, 8]], &[([1, 0, 16], START), ([1, 0, 8], STATUES), ([0, 0, 16], STATUES)])), [(3, Some(BEHIND))].into());
     }
 
     #[test]

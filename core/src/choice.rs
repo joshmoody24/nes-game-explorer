@@ -9,7 +9,7 @@ use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
-use crate::goals::{rooms_wanted, Aim};
+use crate::goals::{rooms_wanted, Aim, Sent};
 use crate::lines::Id;
 use crate::progress::{progress, Progress};
 use crate::turns::{who_goes, Toward};
@@ -20,7 +20,10 @@ const NEWS: u64 = 50; // the saves are weighed anew once one in so many is new o
 
 const TOWARD_GOALS: f64 = 0.5; // of the tries while there are goals (Josh, Dec 25)
 
-/// Of the turns toward a new end whose fights use something up: nobody knows whether more of it or going on is worth more. Only for the time being: it goes, and walk.rs with it, once filling up is a goal like any other (Josh, Dec 31).
+/// Of the turns toward an end. Prices are a guess, and who gets through may be anybody who stands beside it: nobody knows which is better, so both have as many.
+const NEXT_DOOR: f64 = 0.5;
+
+/// Of the other turns toward a new end whose fights use something up: nobody knows whether more of it or going on is worth more. Only for the time being: it goes, and walk.rs with it, once filling up is a goal like any other (Josh, Dec 31).
 /// TODO by Jan 7, 2027: it is one now. Both go if the hungry game (tools/hungry) and a late start fill up without them.
 const FILL_UP: f64 = 0.5;
 
@@ -165,13 +168,7 @@ impl Choice {
         let is_for_a_goal = !toward.is_empty() && dice.chance(TOWARD_GOALS);
         while is_for_a_goal && !toward.is_empty() {
             let turn = dice.below(toward.len() as u64) as usize;
-            let end = toward[turn].end;
-            let fills_up = toward[turn].fills_up(world) && dice.chance(FILL_UP);
-            if let Some(id) = fills_up.then(|| self.walk.starts(world, &supplies)).flatten() {
-                self.turns[1] += 1;
-                return (id, Some(Aim { end, fills_up: true, ..Aim::default() }));
-            }
-            if let Some((id, aim)) = toward[turn].pick(world, dice) {
+            if let Some((id, aim)) = who_is_sent(toward[turn], &mut self.walk, world, &supplies, dice) {
                 self.turns[1] += 1;
                 return (id, Some(aim));
             }
@@ -214,6 +211,18 @@ impl Choice {
         self.rooms = rooms.into_values().map(|those| Drawn::of(those.into_iter())).collect();
         (self.weighed_at, self.gone) = (Some((world.made, world.rooms.len())), 0);
     }
+}
+
+/// Next door comes before filling up: it is there for when the reckoning is wrong, and that she needs more is reckoned too. While nobody stands there, all is as without it.
+fn who_is_sent(toward: &mut Toward, walk: &mut Walk, world: &World, supplies: &BTreeSet<usize>, dice: &mut Dice) -> Option<(Id, Aim)> {
+    if let Some(sent) = dice.chance(NEXT_DOOR).then(|| toward.any_next_door(world, dice)).flatten() {
+        return Some(sent);
+    }
+    let fills_up = toward.fills_up(world) && dice.chance(FILL_UP);
+    if let Some(id) = fills_up.then(|| walk.starts(world, supplies)).flatten() {
+        return Some((id, Aim { end: toward.end, next: None, first: None, sent: Sent::FillsUp }));
+    }
+    toward.pick(world, dice)
 }
 
 /// Running sums of 1, 1/2, 1/3 ...
@@ -307,7 +316,7 @@ mod tests {
         let (world, mut dice) = (world(true), Dice::new(&[1]));
         let mut choice = choice(&world);
         let aims: Vec<Aim> = (0..99).filter_map(|_| choice.pick(&world, &mut dice).1).collect();
-        assert!(aims.iter().all(|aim| *aim == Aim { end: [2, 0], next: Some([1, 0]), first: None, price: 2, ..Aim::default() }), "one try to come through, one to win");
+        assert!(aims.iter().all(|aim| *aim == Aim { end: [2, 0], next: Some([1, 0]), first: None, sent: Sent::Nearest { price: 2, halvings: 0 } }), "one try to come through, one to win");
     }
 
     /// Of who holds so much and stands next door.
@@ -320,6 +329,11 @@ mod tests {
         world.archive.offer(Id(id), save);
         choice.found(Id(id));
         choice.pick(world, &mut Dice::new(&[1]));
+    }
+
+    /// Whom they send in so many turns, each with hers
+    fn by_the_prices(choice: &mut Choice, world: &World, dice: &mut Dice) -> BTreeMap<Id, u64> {
+        (0..999).filter_map(|_| { let (id, aim) = choice.pick(world, dice); if let Sent::Nearest { price, .. } = aim?.sent { Some((id, price)) } else { None } }).collect()
     }
 
     const ITEM: Thing = Thing { byte: 0, bits: 1, least: 1 };
@@ -338,14 +352,26 @@ mod tests {
         let mut choice = choice(&world);
         // One comes next door with all, and one try after another shoots.
         [(13, 9), (14, 4), (15, 3)].into_iter().for_each(|(id, supply)| { let save = next_door(&world, id, [1, 1, supply]); found(&mut world, &mut choice, id, save) });
-        let aims = |choice: &mut Choice| {
-            let mut dice = Dice::new(&[1]);
-            (0..999).filter_map(|_| { let (id, aim) = choice.pick(&world, &mut dice); Some((id.0, Aim { halvings: 0, ..aim? })) }).collect::<BTreeMap<_, _>>()
-        };
-        let after = aims(&mut choice);
-        assert_eq!([13, 14, 15].map(|id| after.get(&id)), [Some(&Aim { end: [2, 0], next: Some([2, 0]), first: None, price: 1, ..Aim::default() }), None, None]);
+        let mut dice = Dice::new(&[1]);
+        let after = by_the_prices(&mut choice, &world, &mut dice);
+        assert_eq!([13, 14, 15].map(|id| after.get(&Id(id))), [Some(&1), None, None]);
         choice.new_round(&world);
-        assert_eq!(aims(&mut choice), after, "found anew it is the same");
+        assert_eq!(by_the_prices(&mut choice, &world, &mut dice), after, "found anew it is the same");
+    }
+
+    /// As before a door that no dream says shots are for: she stands beside it with shots and little strength, as many who failed there did, and who is strong and has none
+    /// is still a room away.
+    #[test]
+    fn who_stands_beside_the_door_with_what_it_takes_has_half_the_turns_though_she_is_priced_dearer() {
+        let mut world = world_of_a_door();
+        (0..99).for_each(|_| world.roads.tried(1, &holds(1, 1)));
+        let shoots = next_door(&world, 3, [1, 9, 1]);
+        world.archive.offer(Id(3), shoots);
+        let (mut choice, mut dice) = (choice(&world), Dice::new(&[1]));
+        assert_eq!(nearest(&choice), [2]);
+        let sent: Vec<u64> = (0..4000).filter_map(|_| { let (id, aim) = choice.pick(&world, &mut dice); aim.map(|_| id.0) }).collect();
+        let part = sent.iter().filter(|id| **id == 3).count() as f64 / sent.len() as f64;
+        assert!((0.47..0.53).contains(&part), "{part}");
     }
 
     /// Ten of the supply can be won, and then it is fifty tries to the end.
@@ -402,7 +428,7 @@ mod tests {
         choice.pick(&world, &mut Dice::new(&[1]));
         assert_eq!(nearest(&choice), [3, 4], "next door it is worth a try without what it takes, and 5 wasn't kept");
         let mut dice = Dice::new(&[1]);
-        assert!((0..99).filter_map(|_| { let (id, aim) = choice.pick(&world, &mut dice); Some((id, aim?.price)) }).all(|(id, price)| price == if id == Id(1) || id == Id(2) { 2 } else { 1 }));
+        assert_eq!(by_the_prices(&mut choice, &world, &mut dice), [(1, 2), (2, 2), (3, 1), (4, 1)].map(|(id, price)| (Id(id), price)).into());
         found(&mut world, &mut choice, 6, Save { visit: Visit { held: [1, 2, 9].into(), length: 1 }, ..near });
         assert!(world.archive.find(Id(3)).is_none());
         (0..99).for_each(|_| { choice.pick(&world, &mut dice); });

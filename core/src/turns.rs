@@ -1,6 +1,7 @@
 //! Who goes toward an end, and who of them has the next turn. How much of each amount is enough for the way, nobody knows. So one basket is for who holds as much as anybody
 //! does, or as much as a fight there was seen to use up, one for who holds half of it, one for a quarter, and so on, and all have as many turns. In each the foremost go: half
 //! of its turns are the nearest ones', half of the others the next ones'. That turns were in vain is seen when who goes is found anew (choice.rs), by the prices.
+//! Who stands next door has turns whatever the prices say.
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,7 +15,7 @@ use crate::choice::{cumulative, rarely_tried};
 use crate::counts::{fullness, least, level, Hoard};
 use crate::dice::Dice;
 use crate::dreams::Win;
-use crate::goals::{holding, searches, supplies, Aim, Asks, Goal, Search};
+use crate::goals::{holding, searches, supplies, Aim, Asks, Goal, Search, Sent};
 use crate::lines::Id;
 use crate::place::{Place, Point};
 use crate::roads::{Far, Holding, To};
@@ -93,11 +94,13 @@ impl Fuller {
 pub struct Toward {
     pub end: Point,
     pub search: Arc<Search>,
-    /// Of a room that somebody stood in already, who still goes there. For a number of that room goes whoever the prices send
+    /// Of a room that somebody stood in already, who still goes there
     fuller: Option<Fuller>,
     /// How many more know no way
     pub lost: usize,
     teams: BTreeMap<Means, Team>,
+    /// All in the last rooms before the end, or in its own if a number of it is wished for: whatever they hold, and also who knows no way. Who waits is added when her ways are found
+    next_door: Spots,
     /// Those of teams whose ways aren't found yet
     waiting: BTreeMap<Means, Vec<Id>>,
     finding: Option<JoinHandle<Vec<(Ways, Means)>>>,
@@ -183,6 +186,9 @@ impl Toward {
     }
 
     fn place(&mut self, world: &World, all: BTreeMap<Means, Vec<(Id, &Save)>>) {
+        for (id, save) in all.values().flatten().filter(|(_, save)| world.room_of(&save.place).is_some_and(|room| self.search.is_last(room))) {
+            self.next_door.entry(save.place.plain()).or_default().push(*id);
+        }
         for (means, alike) in all {
             self.lost += alike.into_iter().filter(|(id, save)| !self.goes(world, *id, save, &means)).count();
         }
@@ -217,9 +223,9 @@ impl Toward {
         all
     }
 
-    /// Not for an end that somebody stood in: who goes there is the fuller already, and who goes for a number of it fetches by the prices.
+    /// Not for an end that somebody stood in: who goes there is the fuller already, and who goes for a number of it fetches by the prices. Nor while nobody knows a way.
     pub fn fills_up(&self, world: &World) -> bool {
-        !world.rooms.contains_key(&self.end) && self.search.asks.use_up().next().is_some()
+        self.is_priced() && !world.rooms.contains_key(&self.end) && self.search.asks.use_up().next().is_some()
     }
 
     /// Each by the halvings that it allows. One that lets nobody nearer in is none.
@@ -232,7 +238,14 @@ impl Toward {
         nearest.into_iter().filter(|(_, tries)| { let is_nearer = *tries < least; least = least.min(*tries); is_nearer }).map(|(halvings, _)| halvings).collect()
     }
 
-    /// None: all are gone.
+    /// None: nobody stands there.
+    pub fn any_next_door(&mut self, world: &World, dice: &mut Dice) -> Option<(Id, Aim)> {
+        let id = any_of(&mut self.next_door, &world.archive, dice)?;
+        let next = matches!(self.goal(), Goal::Stand(_)).then_some(self.end);
+        Some((id, Aim { end: self.end, next, first: None, sent: Sent::NextDoor }))
+    }
+
+    /// By the prices. None: nobody goes by them.
     pub fn pick(&mut self, world: &World, dice: &mut Dice) -> Option<(Id, Aim)> {
         loop {
             let baskets = self.baskets();
@@ -249,14 +262,19 @@ impl Toward {
                 let (price, way, room) = stand;
                 let first = world.rooms.get(&room).and_then(|room| ways[way].get(room)?.last.wins);
                 let next = next_room(world, &ways[way], room, self.end);
-                return Some((id, Aim { end: self.end, next, first, price, halvings: halvings.into(), fills_up: false }));
+                return Some((id, Aim { end: self.end, next, first, sent: Sent::Nearest { price, halvings: halvings.into() } }));
             }
             rooms.remove(&stand);
         }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.teams.values().all(|team| team.rooms.is_empty())
+        self.next_door.is_empty() && !self.is_priced()
+    }
+
+    /// Whether somebody knows a way.
+    fn is_priced(&self) -> bool {
+        self.teams.values().any(|team| !team.rooms.is_empty())
     }
 
     /// What is wished for at the end: to stand there, or a number of that room at its own end
@@ -266,6 +284,10 @@ impl Toward {
 
     pub fn going(&self) -> usize {
         self.teams.values().flat_map(|team| team.rooms.values()).flat_map(|spots| spots.values()).map(Vec::len).sum()
+    }
+
+    pub fn how_many_next_door(&self) -> usize {
+        self.next_door.values().map(Vec::len).sum()
     }
 
     /// The nearest of all, and the nearest of those who hold the most of what any way takes of supplies, all together
@@ -305,6 +327,10 @@ impl Toward {
         let (means, (tries, way, room), _) = self.stands().find(|(.., its)| *its == id)?;
         let first = self.teams[means].ways[way].get(&world.rooms[&room]).and_then(|step| step.last.wins);
         Some((means.clone(), (tries, first, room)))
+    }
+
+    pub fn times_next_door(&self, id: Id) -> usize {
+        self.next_door.values().flatten().filter(|its| **its == id).count()
     }
 
     /// To an end that asks nothing
@@ -405,7 +431,7 @@ mod tests {
         let saves = four();
         let (world, mut toward) = (world(&saves), toward(saves.iter().map(|save| (save, 5 - save.0 as u8, save.0 as i64, 10 * save.0))));
         let mut dice = Dice::new(&[1]);
-        assert!((0..99).filter_map(|_| toward.pick(&world, &mut dice)).all(|(id, aim)| aim.price == 10 * id.0 && aim.halvings >= 5 - id.0));
+        assert!((0..99).filter_map(|_| toward.pick(&world, &mut dice)).all(|(id, aim)| matches!(aim.sent, Sent::Nearest { price, halvings } if price == 10 * id.0 && halvings >= 5 - id.0)));
     }
 
     #[test]
