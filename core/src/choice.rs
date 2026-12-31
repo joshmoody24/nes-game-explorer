@@ -1,4 +1,4 @@
-//! Which of the places' foremost saves is played next: rarely tried ones, with a rare look, on young ground. Every other free turn first draws a room, newer ones more often.
+//! Which of the places' foremost saves is played next: rarely tried ones, with a rare look, on young ground. Every other free turn first draws a room, those with the youngest ground more often.
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,7 +23,7 @@ const TOWARD_GOALS: f64 = 0.5; // of the tries while there are goals: with run::
 /// Of the turns toward a new end whose fights use something up: nobody knows whether more of it or going on is worth more. Only for the time being: it goes, and walk.rs with it, once filling up is a goal like any other (Josh, Dec 31).
 const FILL_UP: f64 = 0.5;
 
-const BY_ROOM: f64 = 0.5; // of the free turns: if all went by room, old rooms that need many tries would get too few; if none did, the newest would
+const BY_ROOM: f64 = 0.5; // of the free turns: if all went by room, old rooms that need many tries would get too few; if none did, those with little young ground would
 
 /// By end, how many knew no way
 type Lost = BTreeMap<Point, usize>;
@@ -59,7 +59,7 @@ pub struct Choice {
     threads: usize,
     /// The foremost of each place. The others there wait until a goal asks for them
     crowd: Drawn,
-    /// The same saves by room, the newest room first
+    /// The same saves by room, the room with the youngest ground first
     rooms: Vec<Drawn>,
     /// The run's saves made and its rooms when they were weighed, and how often one that is gone was drawn since; None: they are to be weighed
     weighed_at: Option<(u64, usize)>,
@@ -204,10 +204,13 @@ impl Choice {
 
     fn weigh(&mut self, world: &World) {
         let weight = weights(&world.archive);
+        let weighed = |(id, save): &(Id, &Save)| ((*id, save.tries), weight(save));
         let mut rooms: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        world.archive.foremost().for_each(|(id, save)| rooms.entry(Reverse(world.room_of(&save.place))).or_default().push(((id, save.tries), weight(save))));
-        self.crowd = Drawn::of(rooms.values().flatten().copied());
-        self.rooms = rooms.into_values().map(|those| Drawn::of(those.into_iter())).collect();
+        world.archive.foremost().for_each(|(id, save)| rooms.entry(save.place.room()).or_default().push((id, save)));
+        let mut rooms: Vec<_> = rooms.into_values().collect();
+        rooms.sort_by_key(|those| Reverse(those.iter().map(|(_, save)| save.ground).max()));
+        self.crowd = Drawn::of(rooms.iter().flatten().map(weighed));
+        self.rooms = rooms.iter().map(|those| Drawn::of(those.iter().map(weighed))).collect();
         (self.weighed_at, self.gone) = (Some((world.made, world.rooms.len())), 0);
     }
 }
@@ -644,9 +647,9 @@ mod tests {
         }
     }
 
-    /// Three rooms found one after the other, the oldest with two hundred savers, the newest with one who was tried a lot.
+    /// Three rooms found one after the other, the oldest with two hundred savers, the newest with one who was tried a lot. Then somebody finds a new place in the oldest.
     #[test]
-    fn half_of_the_free_turns_go_by_room_the_newest_most_and_the_oldest_never_nothing() {
+    fn half_of_the_free_turns_go_by_room_the_one_with_the_youngest_ground_most_and_the_oldest_never_nothing() {
         let (mut world, mut dice) = (many(), Dice::new(&[1]));
         let one = world.archive.find(Id(1)).unwrap().clone();
         world.rooms = (0..3).map(|room| ([room.into(), 0], room)).collect();
@@ -661,6 +664,12 @@ mod tests {
         assert!((shares[0] - 6.0 / 22.0).abs() < 0.02 && (shares[1] - 3.0 / 22.0).abs() < 0.02, "{shares:?}: half of 6/11 and of 3/11, the rest is the oldest's");
         let [youngest, oldest] = [201, 3].map(|id| picked.iter().filter(|picked| **picked == Id(id)).count());
         assert!(youngest > 5 * oldest, "{youngest} {oldest}: the ground counts inside a room too");
+
+        let at = |x| Place::Scroll { room: [0, 0], cell: [x, 0], pushed: None };
+        world.archive.offer(Id(400), Save { place: at(999), look: Some(400), ..one.clone() });
+        choice.new_round(&world);
+        let share = (0..20_000).filter(|_| choice.pick(&world, &mut dice).0 == Id(302)).count() as f64 / 20_000.0;
+        assert!((share - 3.0 / 22.0).abs() < 0.02, "{share}: half of 3/11, now that the oldest room brought something last");
 
         world.rooms.insert([3, 0], 3);
         world.archive.offer(Id(303), Save { place: Place::Scroll { room: [3, 0], cell: [0, 0], pushed: None }, look: Some(303), ..one });

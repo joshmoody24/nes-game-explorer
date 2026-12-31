@@ -16360,3 +16360,11 @@ Found by reading; Metroid shows none of them. Each has a test on a made-up progr
 - **A new run plays 1,000 random steps both ways** and refuses a game that drifts; some 0.07 s for Metroid. A pass is no proof. MMC5 cartridges are refused by their number.
 - **A still bar at the bottom** hid the scroll. Now the longest stretch of lines with one scroll counts. **Weak:** a still part at the top that is larger than what scrolls hides it now, and didn't before. Better would be to follow the part whose scroll changes over play.
 - **Same play as before?** Metroid from switching on, two dice, 15M frames, one thread: the same file (job 9428). The tiny game: the same file up to the leak's mend, another one with the check and the interrupt in (jobs 9446 to 9448). Why wasn't looked into; it leaves that interrupt on.
+
+## 2026-12-31: Dry rooms: the newest room kept its turns for ever
+
+**What was wrong** (counted in the diary of one natural game, billions 3.4 to 7). Every other free turn drew a room by 1, 1/2, 1/3 .. in the order they were found, newest first. Late in a game no new rooms come, so the same few kept most of those turns. In the last billion 51% of the free tries began in rooms from which 1,000 tries in a row had brought no new place (rooms with a fight left out). The second newest had 103,406 of them for nothing.
+
+**Now** the order is by each room's youngest ground: the last new place in it, or the first save there with an item nobody had brought there. That is known already, as it weighs the saves inside a room, and every save's is in the file. So a room falls behind while others bring something, and comes to the front again when it does. No room is given up: of 365 that were ever dry 299 brought a new place later.
+
+**Reckoned on the same diary, not played:** per 100,000 of those turns 440 new places if the room that was quiet for the shortest time goes first, 65 newest first, 85 in a shuffled order. For saves on the way to something later it was no better than the shuffle (27, 5 and 37). The order reckoned went by where the try began, the one now in play by where the new place is.
