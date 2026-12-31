@@ -14,10 +14,9 @@ use crate::counts::{fullness, least, level, Hoard};
 use crate::dice::Dice;
 use crate::dreams::{Pushed, Win};
 use crate::fights::gives_out;
-use crate::goals::{holding, searches, supplies, Aim, Asks, Search};
+use crate::goals::{holding, searches, supplies, Aim, Asks, Goal, Search};
 use crate::lines::Id;
 use crate::place::{Place, Point};
-use crate::lend::Thing;
 use crate::roads::{Far, Holding};
 use crate::world::World;
 
@@ -36,11 +35,11 @@ pub fn who_goes(world: &World) -> Vec<Toward> {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Means {
     /// The items she hasn't, of those that every dream took: of an amount too little only makes it less likely
-    pub lacks: BTreeSet<Thing>,
+    pub lacks: BTreeSet<Goal>,
     /// Of what tells passages apart
     pub holding: Holding,
     /// The supply that gives out before she has won what she has to fight for, and how much of it would do
-    pub short: Option<Thing>,
+    pub short: Option<Goal>,
     /// How often the most that anybody holds of each amount is to be halved, until she holds as much: of all that the end asks for or the way uses up
     pub halvings: u8,
 }
@@ -49,10 +48,10 @@ impl Means {
     pub fn of(asks: &Asks, hoard: &Hoard, save: &Save) -> Self {
         let held = &save.visit.held;
         // The step that takes it is behind her.
-        let is_done_with = |item: &Thing| save.gave.iter().any(|(thing, there)| *thing == (item.byte, item.bits) && asks.from.contains(there));
-        let lacks: BTreeSet<Thing> = asks.items.iter().filter(|item| !item.is_in(hoard.of_byte(held, item.byte)) && !is_done_with(item)).copied().collect();
-        let steps = |thing: &Thing| asks.fights_for((thing.byte, thing.bits)).map(|fight| (fight, fight.to_go(hoard, save)));
-        let before_her: Vec<_> = lacks.iter().filter_map(|thing| steps(thing).min_by_key(|(fight, steps)| (!fight.is_there(save), *steps))).collect();
+        let is_done_with = |item: &Goal| save.gave.iter().any(|(thing, there)| Some(*thing) == item.wins() && asks.from.contains(there));
+        let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| item.lacks(hoard, save) > 0 && !is_done_with(item)).copied().collect();
+        let steps = |item| asks.ways_to(item).iter().map(|way| (way, way.to_go(hoard, save)));
+        let before_her: Vec<_> = lacks.iter().filter_map(|item| steps(item).min_by_key(|(way, steps)| (!way.is_fought_where(save), *steps))).collect();
         let amounts = asks.amounts.iter().copied().chain(asks.use_up());
         let halvings = |byte| level(asks.most.get(&byte).copied().unwrap_or(0)).saturating_sub(level(hoard.of_byte(held, byte)));
         Means { short: gives_out(&before_her, hoard, held, &asks.most), holding: holding(&asks.things, hoard, held), halvings: amounts.map(halvings).max().unwrap_or(0), lacks }
@@ -199,7 +198,7 @@ impl Toward {
         let mut by_held = FxHashMap::<_, Vec<_>>::default(); // saves are many, what they hold is mostly the same
         for (id, save) in savers {
             if let Some(room) = world.room_of(&save.place).filter(|room| self.search.is_last(*room) || self.fuller.as_ref().is_none_or(|fuller| fuller.room != *room)) {
-                let fights_there = asks.fights.iter().any(|fight| fight.is_there(save));
+                let fights_there = asks.ways().any(|way| way.is_fought_where(save));
                 by_held.entry((&save.visit.held, &save.gave, fights_there.then_some(room))).or_default().push((id, save));
             }
         }
@@ -218,7 +217,7 @@ impl Toward {
     /// Without an item it is worth a try from where the last step is, but for one that is fought for, wherever: whoever tries that, fights.
     fn goes_on(&self, world: &World, means: &Means, save: &Save) -> bool {
         let is_there = || world.room_of(&save.place).is_some_and(|room| self.search.is_last(room));
-        means.lacks.is_empty() || is_there() && !world.pushed.iter().flat_map(Pushed::wins).any(|won| means.lacks.contains(&won))
+        means.lacks.is_empty() || is_there() && !world.pushed.iter().flat_map(Pushed::wins).any(|won| means.lacks.contains(&won.into()))
     }
 
     /// Not for an end that somebody stood in: who goes there is the fuller already.

@@ -91,9 +91,12 @@ impl Hoard {
         self.0.iter().enumerate().filter(move |(_, entry)| entry.kind == kind).map(|(k, _)| k)
     }
 
-    /// Of the entry that is the same, whatever its place in the list: that changes with each list.
+    /// Whatever its place in the list, for that changes with each list. A bit may be told of by an entry of more bits.
     pub fn much(&self, held: &[u8], entry: &Entry) -> u8 {
-        self.0.iter().position(|its| its == entry).map_or(0, |k| held[k])
+        if entry.kind == Kind::Down {
+            return self.0.iter().position(|its| its == entry).map_or(0, |k| held[k]);
+        }
+        self.of_byte(held, entry.byte) & entry.mask
     }
 
     /// Of a byte, as far as its entries tell: those that read it from its other end tell only how far on a number is.
