@@ -77,9 +77,10 @@ impl Save {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Spot {
     first: Id,
-    /// The foremost, then the oldest first
+    /// The foremost, then the oldest first, each with her visit: every find is asked about all of them while others wait, and to look each up among millions of
+    /// saves takes three times as long
     #[serde(skip)] // follows from where the saves stand (Archive::give_places)
-    live: Vec<Id>,
+    live: Vec<(Id, Visit)>,
 }
 
 /// Many hold the very same, so a file has each different list once, and beside every save which it is.
@@ -159,6 +160,7 @@ impl Archive {
         self.saves.range((Excluded(id), Unbounded)).map(|(&id, save)| (id, &**save))
     }
 
+    /// Not for their places or visits: spots has both too (rehoard changes them together).
     pub fn all_mut(&mut self) -> impl Iterator<Item = (Id, &mut Save)> {
         self.saves.iter_mut().map(|(&id, save)| (id, Arc::make_mut(save)))
     }
@@ -166,19 +168,19 @@ impl Archive {
     /// To an archive read from a file.
     pub fn give_places(&mut self) {
         for (&id, save) in &self.saves {
-            self.spots.get_mut(&save.place).expect("a save's place is known").live.push(id);
+            self.spots.get_mut(&save.place).expect("a save's place is known").live.push((id, save.visit.clone()));
         }
         let places: Vec<Place> = self.spots.keys().copied().collect();
         places.iter().for_each(|place| self.arrange(place));
     }
 
-    fn at(&self, place: &Place) -> impl Iterator<Item = (Id, &Save)> {
-        self.spots.get(place).into_iter().flat_map(|spot| &spot.live).map(|id| (*id, &*self.saves[id]))
+    fn at(&self, place: &Place) -> &[(Id, Visit)] {
+        self.spots.get(place).map_or(&[], |spot| &spot.live)
     }
 
     /// Of each place one, oldest first: a map read from a file has another order, and the dice fall on whoever comes at their number.
     pub fn foremost(&self) -> impl Iterator<Item = (Id, &Save)> {
-        let mut ids: Vec<Id> = self.spots.values().filter_map(|spot| spot.live.first().copied()).collect();
+        let mut ids: Vec<Id> = self.spots.values().filter_map(|spot| Some(spot.live.first()?.0)).collect();
         ids.sort_unstable();
         ids.into_iter().map(|id| (id, &*self.saves[&id]))
     }
@@ -186,8 +188,8 @@ impl Archive {
     /// After who stands there changed.
     fn arrange(&mut self, place: &Place) {
         let spot = self.spots.get_mut(place).expect("a save's place is known");
-        spot.live.sort_unstable();
-        let visits: Vec<&Visit> = spot.live.iter().map(|id| &self.saves[id].visit).collect();
+        spot.live.sort_unstable_by_key(|(id, _)| *id);
+        let visits: Vec<&Visit> = spot.live.iter().map(|(_, visit)| visit).collect();
         if let Some(foremost) = foremost(&visits, &self.hoard) {
             spot.live[..=foremost].rotate_right(1);
         }
@@ -197,7 +199,7 @@ impl Archive {
     pub fn foremost_in(&self, room: Point) -> impl Iterator<Item = (Point, &Save)> {
         let [columns, rows] = [0, 1].map(|k| room[k] * SCREEN[k] / CELL..(room[k] + 1) * SCREEN[k] / CELL);
         let cells = columns.flat_map(move |x| rows.clone().map(move |y| [x, y]));
-        cells.filter_map(move |cell| Some((cell, self.find(*self.spots.get(&Place::Scroll { room, cell, pushed: None })?.live.first()?)?)))
+        cells.filter_map(move |cell| Some((cell, self.find(self.at(&Place::Scroll { room, cell, pushed: None }).first()?.0)?)))
     }
 
     pub fn places(&self) -> usize {
@@ -211,7 +213,7 @@ impl Archive {
 
     /// Whether offer would keep such a save.
     pub fn wants(&self, place: &Place, visit: &Visit) -> bool {
-        !self.at(place).any(|(_, other)| other.visit.replaces(visit, &self.hoard))
+        !self.at(place).iter().any(|(_, other)| other.replaces(visit, &self.hoard))
     }
 
     /// Keeps a save unless one at its place makes it unnecessary. save's tries and ground are the archive's to say.
@@ -220,8 +222,8 @@ impl Archive {
             return false;
         }
         // With new items old ground is worth trying anew.
-        let has_her_items = |other: &Save| self.hoard.covers(&other.visit.held, &save.visit.held, &[Kind::Item]);
-        save.tries = self.at(&save.place).filter(|(_, other)| has_her_items(other)).map(|(_, other)| other.tries).max().unwrap_or(0);
+        let has_her_items = |other: &Visit| self.hoard.covers(&other.held, &save.visit.held, &[Kind::Item]);
+        save.tries = self.at(&save.place).iter().filter(|(_, other)| has_her_items(other)).map(|(id, _)| self.saves[id].tries).max().unwrap_or(0);
         let first = self.spots.get(&save.place).map_or(id, |spot| spot.first);
         save.ground = first.max(self.first_with(&save, id));
         let place = self.admit(id, Arc::new(save));
@@ -245,9 +247,9 @@ impl Archive {
     fn admit(&mut self, id: Id, save: Arc<Save>) -> Place {
         let place = save.place;
         let spot = self.spots.entry(place).or_insert_with(|| Spot { first: id, live: Vec::new() });
-        let gone: Vec<Id> = spot.live.extract_if(.., |other| save.visit.replaces(&self.saves[other].visit, &self.hoard)).collect();
-        spot.live.push(id);
-        gone.iter().for_each(|other| { self.saves.remove(other); });
+        let gone: Vec<(Id, Visit)> = spot.live.extract_if(.., |(_, other)| save.visit.replaces(other, &self.hoard)).collect();
+        spot.live.push((id, save.visit.clone()));
+        gone.iter().for_each(|(other, _)| { self.saves.remove(other); });
         self.saves.insert(id, save);
         place
     }
@@ -256,7 +258,7 @@ impl Archive {
     fn remove(&mut self, gone: impl IntoIterator<Item = Id>) -> FxHashSet<Place> {
         let left: FxHashSet<Place> = gone.into_iter().filter_map(|id| self.saves.remove(&id)).map(|save| save.place).collect();
         for place in &left {
-            self.spots.get_mut(place).expect("a save's place is known").live.retain(|id| self.saves.contains_key(id));
+            self.spots.get_mut(place).expect("a save's place is known").live.retain(|(id, _)| self.saves.contains_key(id));
             self.arrange(place);
         }
         left
@@ -272,9 +274,9 @@ impl Archive {
     /// A try from start ended.
     /// room: the start's, which may be gone by now.
     pub fn tried(&mut self, start: Id, room: Option<Point>, frames: u64) {
-        let there = self.saves.get(&start).map(|save| self.spots[&save.place].live.clone()).unwrap_or_default();
-        for id in there {
-            Arc::make_mut(self.saves.get_mut(&id).expect("a live save")).tries += 1;
+        let place = self.saves.get(&start).map(|save| save.place);
+        for (id, _) in place.iter().flat_map(|place| &self.spots[place].live) {
+            Arc::make_mut(self.saves.get_mut(id).expect("a live save")).tries += 1;
         }
         if let Some(room) = room {
             *self.played.entry(room).or_default() += frames;
@@ -290,7 +292,7 @@ impl Archive {
         }
         let uncovered = self.uncovered();
         let in_turn = |spot: &Spot| {
-            let mut there: Vec<Id> = spot.live.iter().take(1).chain(spot.live.iter().skip(1).rev()).copied().collect();
+            let mut there: Vec<Id> = spot.live.iter().take(1).chain(spot.live.iter().skip(1).rev()).map(|(id, _)| *id).collect();
             there.sort_by_key(|id| !uncovered.contains(id));
             there.into_iter().enumerate()
         };
@@ -298,13 +300,13 @@ impl Archive {
         ranked.sort_unstable();
         let held = |id: Id| &*self.saves[&id].visit.held;
         let sure: Vec<usize> = SURE.iter().flat_map(|&kind| self.hoard.of(kind)).collect();
-        let sum = |id: Id| sure.iter().map(|&k| u64::from(held(id)[k])).sum::<u64>();
-        let mut fullest: Vec<(u64, Id)> = uncovered.iter().map(|&id| (sum(id), id)).collect();
-        fullest.sort_unstable_by_key(|&one| Reverse(one));
+        let sum = |held: &[u8]| sure.iter().map(|&k| u64::from(held[k])).sum::<u64>();
+        let mut fullest: Vec<(u64, Id, &[u8])> = uncovered.iter().map(|&id| (sum(held(id)), id, held(id))).collect();
+        fullest.sort_unstable_by_key(|&(sum, id, _)| Reverse((sum, id)));
         // Whoever covers her holds as much in all: the fullest first, for she is one of tens of thousands
         let is_covered = |id: Id, gone: &FxHashSet<Id>| {
-            let its = sum(id);
-            fullest.iter().take_while(|(sum, _)| *sum >= its).any(|&(_, other)| other != id && !gone.contains(&other) && self.hoard.covers(held(other), held(id), SURE))
+            let (hers, its) = (held(id), sum(held(id)));
+            fullest.iter().take_while(|(sum, ..)| *sum >= its).any(|&(_, other, more)| other != id && self.hoard.covers(more, hers, SURE) && !gone.contains(&other))
         };
         let excess = self.saves.len() - self.budget;
         let (mut gone, mut sole) = (FxHashSet::default(), Vec::new());
@@ -322,7 +324,8 @@ impl Archive {
     /// Those whom nobody in their room covers.
     fn uncovered(&self) -> FxHashSet<Id> {
         let mut rooms: FxHashMap<Option<Point>, Vec<(Id, &[u8])>> = FxHashMap::default();
-        for (id, save) in self.saves() {
+        let mut seen: FxHashSet<(Option<Point>, &[u8])> = FxHashSet::default(); // most hold what an older one there holds, and to compare them all takes seconds
+        for (id, save) in self.saves().filter(|(_, save)| seen.insert((save.place.room(), &save.visit.held))) {
             let there = rooms.entry(save.place.room()).or_default();
             let held = &*save.visit.held;
             if !there.iter().any(|(_, other)| self.hoard.covers(other, held, SURE)) {
