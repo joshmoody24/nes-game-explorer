@@ -16767,7 +16767,7 @@ The random tests hold without the exceptions they had, 30,000 worlds each; nobod
 
 ## Who gets something new goes back to her dead ends (Dec 31, branch new-thing-dreams)
 
-Status: counted on the diaries of four fresh games of 500M frames; the change itself not raced.
+Status: counted on the diaries of four fresh games of 500M frames; then one look at two pairs of fresh games, no harm seen, no gain shown.
 
 **Two faults.** Too late: a thing counted as new to lend only once some dream had taken it, and hardly any room was due, so none did: bombs held at 318M played frames were first dreamt with at 368M, in another game not within 70M. Too much at once: from then on, and at each level more of energy or missiles, all rooms were asked again.
 
@@ -16787,6 +16787,31 @@ Status: counted on the diaries of four fresh games of 500M frames; the change it
 - A fresh game has at least 40 to 47 times at which something is new to lend (of each amount only the last rise is kept), at least 25 of them in its first 60M frames. With up to 10 dead ends that is reckoned to cost some 20M frames a game or more, where the waves took 43M of 125M dreamt.
 - **Also mended:** what a round's own dreams made lendable counted as new at the very moment the rooms of that round had been asked, so these waited until twice as much was played. What is new is noted once a round now, before its dreams. No test: found by reading, the reviewer made it happen by hand.
 - Scripts: ~/metroid-work/new-thing-dreams/s (dump.rs, orders.py, yield.py, events.py, ends.rs), on the files of jobs 10308 to 10311.
+
+**One look after landing** (jobs 10381 to 10384, fresh, 500M frames, main before it 93e892cc and with it 9ec54bb5; marks written before):
+
+| dice | | dreamt | askings | rooms | bombs first held, played | first dream that took them, played | waves of 40 rooms or more |
+|---|---|---|---|---|---|---|---|
+| 9824 | before | 131M | 1,850 | 155 | 306M | 327M | 9, 49M frames |
+| 9824 | with | 85M | 1,295 | 106 | never | | none |
+| 9825 | before | 121M | 1,861 | 164 | 314M | 314M | 8, 37M frames |
+| 9825 | with | 150M | 2,050 | 233 | 126M | 126M | 7, 19M frames |
+
+- **The rule does what it says:** in 9825 the list right after bombs were held had 11 rooms, where the program before it asked 108 at that point, and from two of them a dream came to another room with bombs at once.
+- **Fewer dreams: the mark is met, barely.** Both games 236M against 252M, 6% less; reckoned were 15 to 20%. The whole fall is the game that stood still at 106 rooms and never held bombs (46M less); the other dreamt 30M more. Two pairs can't say why.
+- **Too late: not shown to be mended.** One game with it held bombs and dreamt with them in the same round, but so did one before it. The other never held them, which nobody can blame on dreams of bombs.
+- **Harm: none seen,** 339 rooms against 319. The game with 106 rooms had stood still since 300M; two of the four games counted above ended at 107 the same way, by the programs before.
+- **The waves left in 9825** are mostly rooms that had waited till twice as much was played. Rooms asked in all its waves by reason, rebuilt from the diary and not told by the program:
+
+| why asked | before (8 waves) | with (7 waves) |
+|---|---|---|
+| twice as much played | 123 | 235 |
+| never asked | 21 | 45 |
+| may be luck | 3 | 0 |
+| more to lend, dead end | 10 | 42 |
+| none of these: before, the wave over all rooms | 460 | 36 |
+
+  The last 36 weren't settled: the front, or rooms the program counts as dead ends and this count doesn't.
 
 ## No sign that rare-first dreams more (Dec 31, branch vain-dreams)
 
