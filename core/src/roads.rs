@@ -838,14 +838,23 @@ mod tests {
         let holdings: Vec<Holding> = (0..60).map(|k| Holding::new((0..40).map(|byte| ((byte, 255), k / 10 + u8::from(dice.chance(0.02)))))).collect();
         let rows = Rows::of(&holdings, &BTreeSet::new());
         assert!(rows.rows[0].len() > 1);
-        let within = |held: &Holding| bits(holdings.iter().map(|its| held.is_within(its)));
-        assert_eq!(rows.above(&(0..holdings.len()).collect::<Vec<_>>()), holdings.iter().map(within).collect::<Vec<_>>());
         let others = (0..60).map(|k| Holding::new((0..40).map(|byte| ((byte + usize::from(k / 30), 255), 2 * (k / 10) + u8::from(dice.chance(0.02))))));
         for held in others.chain(holdings.iter().cloned()) {
             let her = rows.compare(&held);
             assert_eq!(her.is_less, holdings.iter().map(|its| its.is_within(&held)).collect::<Vec<_>>(), "{held:?}");
             assert_eq!(her.is_more, holdings.iter().map(|its| held.is_within(its)).collect::<Vec<_>>(), "{held:?}");
         }
+    }
+
+    #[test]
+    fn who_tried_in_a_room_is_above_whom_she_covers_and_who_does_not_say_is_below_nobody() {
+        let mut dice = Dice::new(&[8]);
+        let holdings: Vec<Holding> = (0..200).map(|k| Holding::new((usize::from(k % 9 == 0)..4).map(|byte| ((byte, 255), dice.below(3) as u8)))).collect();
+        let exits = Exits { tries: Counts((0..200).filter(|its| its % 2 == 0).map(|its| (its, 1)).collect()), ..Exits::default() };
+        let Tried { holdings: those, above, below, .. } = Tried::of(&Rows::of(&holdings, &[(0, 255)].into()), &exits);
+        let is_within = |one: usize, other: usize| one == other || one % 9 > 0 && holdings[one].is_within(&holdings[other]);
+        assert_eq!(above, those.iter().map(|&one| bits(those.iter().map(|&its| is_within(one, its)))).collect::<Vec<_>>());
+        assert_eq!(below, those.iter().map(|&one| bits(those.iter().map(|&its| is_within(its, one)))).collect::<Vec<_>>());
     }
 
     #[test]
