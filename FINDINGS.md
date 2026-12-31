@@ -16407,3 +16407,15 @@ One natural game (9702), its stored files at 3.4, 6 and 10 billion frames; read,
 - **On the files:** the four go at 10B and [12,-12] becomes the goal; at 6B one of two false ones goes. Every room that was sure and later stood in stays sure. At 3.4B nothing changes.
 - **Played (one look, 100M frames on from 10B, job 9702):** 105,193 of 105,194 goal turns went to [12,-12], 1 to an old goal; free play had 41M frames, goals 28M. No new room. This was an earlier form, which left out each dream nobody can follow, so one odd dream among three ended a goal; on the three files both forms name the same goals. The form that landed wasn't played.
 - **Not mended:** before that, 452M frames went to "win 97&4 first". There the dreams were sure of byte 79, which seems only to say where she is: moved on in play 120,930 times, it never won that bit. The test for bytes that say where she is asks about supplies only, so it never saw this one.
+
+## Who goes for want of room, and where a filling walk begins (Dec 31)
+
+Timed on stored games on the unit, one thread; in play everybody waits meanwhile. Speed only: no change of play was measured.
+
+- **Making room** (3c3bdb02; jobs 9589, 9590): who alone holds something goes last now. 1.51M saves, 88,792 go: 29 to 30 s, before that 9 s. 2.83M saves, 166,725 go: 14.5 s, before that 17 to 21 s. The first is reckoned at some 5% of the time of a game that is always full. A run has room for 3M saves instead of 1M, and its minute line says how many went.
+- **A walk's start, before:** 0.13 to 0.2 s at 1.4M to 1.5M saves, for all of them were read each time (jobs 9713, 9768).
+- **How often:** in the diary of game 9702 up to 10B frames, 1,662 walks began, all between 5.46B and 5.94B, 1,086 of them after 5.8B. Reckoned, not timed in play: over a third of the time from 5.8B to 5.94B, 1 to 2% of the whole game.
+- **Now** (4c41e78f): the first start of a round still reads them all, each later one takes about 0.1 ms. The same 20 starts in a row in both files.
+- **What didn't help:** remembering who stands where something was won, and looking at each of them again: 0.12 to 0.15 s, for nearly all saves stand in such rooms. They have to be kept in order.
+- **Can differ:** if somebody who alone held the most goes within a round, that most counts till the round ends. In made-up worlds 6 of 70,271 starts differed with room for 16 saves, none with room for 40 or 200.
+- **Not checked:** the deliberate breaks of walk.rs. Of the 16 in making room 8 were caught, the other half was never judged.
