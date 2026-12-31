@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, Hoard, Memories, Tally};
 use crate::dreams::{ever_won, once_sure, pushed, Dream, Move, Origin, Pushed};
+use crate::dice::Dice;
 use crate::fights::{fought, AllCosts, Fought};
 use crate::goals;
 use crate::lend::End;
@@ -139,6 +140,12 @@ impl World {
     /// Its number.
     pub fn room_of(&self, place: &Place) -> Option<u32> {
         self.rooms.get(&place.room()?).copied()
+    }
+
+    /// Of somebody who came into a room from this one, how, and the cell where she stands now
+    pub fn way_into(&self, room: Point, from: Point, dice: &mut Dice) -> Option<(&Entrance, Point)> {
+        let ways: Vec<(&Entrance, Point)> = self.archive.foremost_in(room).filter(|(_, save)| save.before == Some(from)).filter_map(|(cell, save)| Some((save.came_in.as_ref()?, cell))).collect();
+        (!ways.is_empty()).then(|| ways[dice.below(ways.len() as u64) as usize])
     }
 
     /// The save the run begins from.
@@ -280,6 +287,22 @@ mod tests {
 
     fn cell(at: u64) -> Place {
         Place::Scroll { room: [0, 0], cell: [at as i64, 0], pushed: None }
+    }
+
+    #[test]
+    fn the_way_into_a_room_is_that_of_somebody_who_came_from_hers() {
+        let mut world = World::new(vec![0; 4], &[], 1000);
+        let steps_there = Some((Move::down(3), 3));
+        for (id, x, before, pushed) in [(1, 16, [0, 0], None), (2, 17, [0, 0], None), (3, 18, [2, 0], None), (4, 19, [0, 0], steps_there)] {
+            find(&mut world, id, Id(0), Place::Scroll { room: [1, 0], cell: [x, 3], pushed }, vec![0; 4]);
+            let last = world.archive.newest();
+            let save = world.archive.all_mut().find(|(its, _)| *its == last).unwrap().1;
+            (save.before, save.came_in) = (Some(before), Some(Entrance { by: last, position: [x, 0], state: Packed::default() }));
+        }
+        let mut dice = Dice::new(&[1]);
+        let mut ways = |room, from| (0..99).filter_map(|_| world.way_into(room, from, &mut dice)).map(|(entrance, cell)| (entrance.position, cell)).collect::<BTreeSet<_>>();
+        assert_eq!(ways([1, 0], [0, 0]), BTreeSet::from([([16, 0], [16, 3]), ([17, 0], [17, 3])]));
+        assert!(ways([1, 0], [1, 1]).is_empty() && ways([0, -1], [0, 0]).is_empty());
     }
 
     #[test]

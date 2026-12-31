@@ -91,9 +91,10 @@ impl Hands {
     }
 }
 
-/// Hands at work in one try: they go to one random point near her after the other.
+/// Hands at work in one try: along the way she was given, if any, and then to one random point near her after the other.
 pub struct Roaming<'a> {
     hands: &'a Hands,
+    way: Iter<'a, Point>,
     to: Point,
     /// Steps
     lasts: usize,
@@ -101,8 +102,8 @@ pub struct Roaming<'a> {
 }
 
 impl<'a> Roaming<'a> {
-    pub fn new(hands: &'a Hands) -> Self {
-        Roaming { hands, to: [0, 0], lasts: 0, phrase: [].iter() }
+    pub fn new(hands: &'a Hands, way: &'a [Point]) -> Self {
+        Roaming { hands, way: way.iter(), to: [0, 0], lasts: 0, phrase: [].iter() }
     }
 
     /// before: the try's moves until now
@@ -113,8 +114,10 @@ impl<'a> Roaming<'a> {
         }
         let cell = |point: Point| point.map(|px| px.div_euclid(CELL));
         if self.lasts == 0 || cell(here) == cell(self.to) {
-            self.to = [0, 1].map(|k| here[k] - SCREEN[k] + dice.below(2 * SCREEN[k] as u64 + 1) as i64);
-            self.lasts = WISH_LASTS;
+            (self.to, self.lasts) = match self.way.next() {
+                Some(&to) => (to, usize::MAX),
+                None => ([0, 1].map(|k| here[k] - SCREEN[k] + dice.below(2 * SCREEN[k] as u64 + 1) as i64), WISH_LASTS),
+            };
         }
         self.phrase = self.hands.toward([0, 1].map(|k| self.to[k] - here[k]), before, dice).iter();
         self.phrase.next().expect("a phrase has a step").press
@@ -125,51 +128,69 @@ impl<'a> Roaming<'a> {
 mod tests {
     use super::*;
 
-    /// A world where presses 0, 1 and 2 push her left, not at all or right, and she slides on. Where she is after these presses, and her moves
-    fn slides(mut at: i64, presses: &mut dyn FnMut(i64, &[Moved]) -> u8, steps: usize) -> (i64, Vec<u8>, Vec<Moved>) {
-        let (mut speed, mut pressed, mut moves) = (0, Vec::new(), Vec::new());
+    /// A world where presses 1 and 2 push her left and right, and she slides on, and 3 and 4 move her up and down as long as they last. What was pressed, and her moves
+    fn plays(presses: &mut dyn FnMut(Point, &[Moved]) -> u8, steps: usize) -> (Vec<u8>, Vec<Moved>) {
+        let (mut at, mut speed, mut pressed, mut moves) = ([0, 0], 0, Vec::new(), Vec::new());
         for _ in 0..steps {
             let press = presses(at, &moves);
-            speed = (speed + i64::from(press) - 1).clamp(-6, 6);
-            moves.push(moved(Some([at, 0]), Some([at + speed, 0])));
+            speed = (speed + [0, -1, 1, 0, 0][usize::from(press)]).clamp(-6, 6);
+            let to = [at[0] + speed, at[1] + [0, 0, 0, -5, 5][usize::from(press)]];
+            moves.push(moved(Some(at), Some(to)));
             pressed.push(press);
-            at += speed;
+            at = to;
         }
-        (at, pressed, moves)
+        (pressed, moves)
+    }
+
+    /// Of these tries over and over
+    fn learned(mut tries: impl FnMut() -> (Vec<u8>, Vec<Moved>)) -> Option<Hands> {
+        let mut lesson = Lesson::default();
+        let whole = std::iter::repeat_with(|| { let (presses, moves) = tries(); lesson.add(&presses, &moves) }).flatten().next().unwrap();
+        assert!((65_536..66_000).contains(&whole.0.len()));
+        Hands::of(whole)
     }
 
     #[test]
-    fn she_comes_to_where_she_wishes_to_be() {
-        let (mut dice, mut lesson) = (Dice::new(&[1]), Lesson::default());
-        let mut held = 0;
-        let whole = std::iter::repeat_with(|| {
-            let (_, presses, moves) = slides(0, &mut |_, _| { if dice.chance(0.2) { held = dice.below(3) as u8 } held }, 50);
-            lesson.add(&presses, &moves)
-        }).flatten().next().unwrap();
-        let hands = Hands::of(whole).unwrap();
-        for to in [-150, -20, 33, 150] {
-            let (mut phrase, mut came) = ([].iter(), false);
-            slides(0, &mut |at, moves| {
-                came |= (at - to).abs() <= 8;
-                if phrase.len() == 0 {
-                    phrase = hands.toward([to - at, 0], moves, &mut dice).iter();
+    fn she_goes_the_way_she_was_given_and_then_elsewhere() {
+        let (mut dice, mut held) = (Dice::new(&[1]), 0);
+        let hands = learned(|| plays(&mut |_, _| { if dice.chance(0.2) { held = dice.below(5) as u8 } held }, 50)).unwrap();
+        for way in [[[-150, 0], [0, 90]], [[33, -60], [150, 60]], [[150, 0], [-20, -90]]] {
+            let is_there = |at: Point, to: Point| (0..2).all(|k| (at[k] - to[k]).abs() <= CELL);
+            let (mut roaming, mut ahead, mut left) = (Roaming::new(&hands, &way), &way[..], false);
+            plays(&mut |at, moves| {
+                match ahead {
+                    [to, rest @ ..] if is_there(at, *to) => ahead = rest,
+                    [] => left |= !is_there(at, way[1]),
+                    _ => assert!(moves.len() < 150, "after {} steps she has {ahead:?} still to go", moves.len()),
                 }
-                phrase.next().unwrap().press
-            }, 45);
-            assert!(came, "to {to}");
+                roaming.press(at, moves, &mut dice)
+            }, 500);
+            assert!(ahead.is_empty() && left);
         }
+    }
+
+    #[test]
+    fn she_does_what_helped_when_she_moved_as_now_and_of_two_ways_the_shorter() {
+        let (stands, slides) = ([Some([0, 0]); 2], [Some([-3, 0]); 2]);
+        let tries = [(stands, 1, 5, 2), (stands, 2, 1, 10), (slides, 1, -5, 2), (slides, 3, 5, 2)];
+        let mut each = tries.iter().cycle();
+        let hands = learned(|| {
+            let (before, press, px, steps) = each.next().unwrap();
+            // The first of a try's moves counts for nothing
+            ([vec![0; 3], vec![*press; *steps]].concat(), [&[None][..], before, &vec![Some([*px, 0]); *steps]].concat())
+        }).unwrap();
+        let pressed = |before: [Moved; 2]| hands.toward([10, 0], &before, &mut Dice::new(&[1])).iter().map(|step| step.press).collect::<Vec<_>>();
+        assert_eq!([stands, slides].map(pressed), [[1, 1], [3, 3]]);
     }
 
     #[test]
     fn a_phrase_ends_where_its_try_ended_or_nobody_knew_where_she_was() {
-        let mut lesson = Lesson::default();
-        let whole = (0..).find_map(|n| {
+        let mut tries = 0u8;
+        let hands = learned(|| {
+            tries = (tries + 1) % 15;
             // One button in each half of a try, and the picture jumps between them
-            let presses: Vec<u8> = (0..12).map(|step| (n * 2 % 30) as u8 + u8::from(step >= 6)).collect();
-            let moves: Vec<Moved> = (0..12).map(|step| if step == 6 { None } else { Some([1, 0]) }).collect();
-            lesson.add(&presses, &moves)
-        });
-        let hands = Hands::of(whole.unwrap()).unwrap();
+            ((0..12).map(|step| tries * 2 + u8::from(step >= 6)).collect(), (0..12).map(|step| if step == 6 { None } else { Some([1, 0]) }).collect())
+        }).unwrap();
         for seed in 0..200 {
             let phrase = hands.toward([500, 0], &[Some([1, 0]); 2], &mut Dice::new(&[seed]));
             assert!((1..=4).contains(&phrase.len()) && phrase.iter().all(|step| step.press == phrase[0].press));
@@ -178,10 +199,7 @@ mod tests {
 
     #[test]
     fn whoever_was_never_seen_to_move_has_no_hands() {
-        for moves in [[None; 50], [Some([0, 0]); 50]] {
-            let mut lesson = Lesson::default();
-            assert!(Hands::of(std::iter::repeat_with(|| lesson.add(&[1; 50], &moves)).flatten().next().unwrap()).is_none());
-        }
+        assert!([None, Some([0, 0])].iter().all(|moved| learned(|| (vec![1; 50], vec![*moved; 50])).is_none()));
         assert_eq!([moved(Some([0, 0]), Some([LONGEST_SLIDE, -LONGEST_SLIDE])), moved(Some([0, 0]), Some([0, LONGEST_SLIDE + 1])), moved(None, Some([0, 0]))], [Some([32, -32]), None, None]);
     }
 }

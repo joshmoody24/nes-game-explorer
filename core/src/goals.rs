@@ -394,6 +394,8 @@ impl Search {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Aim {
     pub end: Point,
+    /// The room that comes next on her way; None: she has something to do where she stands
+    pub next: Option<Point>,
     /// What she was sent to win first. None: straight to the end
     pub first: Option<Win>,
     /// How many tries her way was reckoned to cost
@@ -1206,12 +1208,13 @@ mod tests {
     }
 
     #[test]
-    fn her_aim_tells_what_she_was_sent_to_win_first() {
-        let first = |memory: [u8; 3]| {
+    fn her_aim_tells_what_she_was_sent_to_win_first_and_the_room_that_comes_next_unless_she_wins_it_here() {
+        let aim = |memory: [u8; 3]| {
             let world = world_of(&[(memory, START)]);
-            who_goes(&world)[0].pick(&world.archive, &mut Dice::new(&[1])).unwrap().1.first
+            let aim = who_goes(&world)[0].pick(&world, &mut Dice::new(&[1])).unwrap().1;
+            (aim.first, aim.next)
         };
-        assert_eq!([[1, 0, 0], [0, 2, 0], [1, 2, 0]].map(first), [Some((1, 2)), Some((0, 1)), None]);
+        assert_eq!([[1, 0, 0], [0, 2, 0], [1, 2, 0]].map(aim), [(Some((1, 2)), None), (Some((0, 1)), None), (None, None)]);
     }
 
     #[test]

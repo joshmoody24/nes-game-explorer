@@ -12,7 +12,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
    cap every place gives up saves in turn: first whom another in the room covers, the foremost too; then the oldest, then the foremost;
    last of all whom nobody in any room covers.
 4. Of each place one save is the foremost, and the next to play is drawn from those. All the others wait there until a goal sends them.
-5. A **try** presses random buttons from it, or, half of those for no goal, lets her **hands** go to one random point near her after the other, and offers what it finds. Her hands know only what random presses lately did to how she moves.
+5. A **try** presses random buttons from it, or, half of all, lets her **hands** choose them, and offers what it finds. For a goal they go to the next room on her way as somebody went there before, else to one random point near her after the other. Her hands know only what random presses lately did to how she moves.
 6. An item is what rose for good, by a step of play or by moving a number on to its end: a pickup, a door opened, or junk. That, and what counts as a supply or as worth moving on, is learned from play.
 7. What the run knows is written into one file, and reading it again gives the same run. A state isn't in it: it follows from the buttons.
    A save that they no longer lead to goes, and the run plays on without it; if most go, it is another game or program, and the file is refused.

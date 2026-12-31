@@ -16,7 +16,7 @@ use crate::lines::{Id, Leg, Lines};
 use crate::place::{Place, Point};
 
 /// Raised when an Entry changes. Some diaries of format 7 are from branches of Dec 30: `halvings` is another number there (FINDINGS, "Few groups, the nearest first").
-const FORMAT: u64 = 8;
+const FORMAT: u64 = 9;
 const LEVEL: i32 = 9; // of zstd
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -244,7 +244,7 @@ mod tests {
         let dream = Dream { room: [-1, 2], ends, found, again: vec![Again { number: numbers[0], held: 5, failed: 6 }], tries: Some(16), frames: 9, seed: -5 };
         let there = Place::Scroll { room: [1, 2], cell: [3, 4], pushed: Some((numbers[1], 5)) };
         let saves = [(1, there), (3, Place::Beaten)].map(|(id, place)| Made { id: Id(id), place, steps: 1 }).to_vec();
-        let aim = Some(Aim { end: [7, 8], first: Some((300, 2)), price: 400, halvings: 5, fills_up: true });
+        let aim = Some(Aim { end: [7, 8], next: Some([6, 8]), first: Some((300, 2)), price: 400, halvings: 5, fills_up: true });
         [Entry::Dreamt(vec![dream]), Entry::Tried { start: Id(9), aim, by_hands: true, frames: 7, came: vec![[1, 2]], presses: vec![255], saves }]
     }
 
