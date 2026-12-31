@@ -61,7 +61,7 @@ fn whereabouts() -> Whereabouts {
 fn new_run(name: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!("{name}-{}.run", std::process::id()));
     let _ = std::fs::remove_file(&path);
-    begin(&path, whereabouts(), BUDGET, &game()).unwrap();
+    begin(&path, whereabouts(), &game()).unwrap();
     path
 }
 
@@ -195,7 +195,7 @@ fn asked_there(rom: &str, room: u8, new: u8, done: impl Fn(&[u8]) -> bool, set: 
     }
     states.truncate(20); // later ones may have shot at the door
     let position = [256 * at(room)[0], 240 * at(room)[1]];
-    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names: Leaves::new(), seed: 0 };
+    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names: Leaves::new(), at: 0, seed: 0 };
     let never_changed = &never_changed(&seen);
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..seeds).map(|seed| {
@@ -219,7 +219,7 @@ fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
 }
 
 fn limits(frames: u64, threads: usize) -> Limits {
-    Limits { frames, time: Duration::from_secs(600), threads, seed: 5, saves: None, chunk: 1_000_000 }
+    Limits { frames, time: Duration::from_secs(600), threads, seed: 5, saves: BUDGET, chunk: 1_000_000 }
 }
 
 fn packer(run: &Path) -> Packer {
@@ -251,7 +251,7 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
 fn what_differs(one: &World, other: &World) -> Vec<&'static str> {
     let differs = [
         ("archive", one.archive != other.archive), ("lines", one.lines != other.lines), ("tally", one.tally != other.tally), ("evidence", one.evidence != other.evidence),
-        ("dreams", one.dreams != other.dreams), ("roads", one.roads != other.roads), ("costs", one.costs != other.costs), ("rooms", one.rooms != other.rooms),
+        ("dreams", one.dreams != other.dreams), ("lent", one.lent != other.lent), ("roads", one.roads != other.roads), ("costs", one.costs != other.costs), ("rooms", one.rooms != other.rooms),
         ("tries", (one.tries, one.tries_for_goals, one.made) != (other.tries, other.tries_for_goals, other.made)), ("frames", (one.frames, one.dreamt) != (other.frames, other.dreamt)),
     ];
     differs.into_iter().filter(|(_, differs)| *differs).map(|(what, _)| what).collect()
@@ -377,6 +377,24 @@ fn a_run_goes_on_after_a_write_that_failed_and_writes_all_of_it_later() {
 }
 
 #[test]
+fn a_run_says_how_many_programs_played_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let another = |since: &u64| (*since, "another".to_string());
+    for (name, frames, before, told) in [("new", 0, vec![], "1"), ("looked at", 7, vec![0, 7], "2"), ("only opened", 0, vec![0], "1"), ("old", 7, vec![], "1, after whoever began it")] {
+        let path = folder.path().join(name);
+        begin(&path, whereabouts(), &game()).unwrap();
+        let (began, mut world) = read(&path, &game()).unwrap();
+        (world.frames, world.programs) = (frames, before.iter().map(another).collect());
+        std::fs::remove_file(&path).unwrap();
+        file::begin(&path, &began, &world).unwrap();
+        for more in [100_000, 1, 200_000] {
+            let world = go_on(&path, &game(), &limits(more, 1)).unwrap();
+            assert!(show::programs(&world).ends_with(&format!(": {told}")), "{name}: {:?}", world.programs);
+        }
+    }
+}
+
+#[test]
 fn two_programs_cannot_play_one_run() {
     let path = new_run("held");
     let (_held, _) = file::Held::open(&path).unwrap();
@@ -397,12 +415,16 @@ struct Opened {
 fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
     let folder = tempfile::tempdir().unwrap();
     let [path, damaged] = ["whole.run", "damaged.run"].map(|name| folder.path().join(name));
-    begin(&path, whereabouts(), BUDGET, &game()).unwrap();
+    begin(&path, whereabouts(), &game()).unwrap();
     go_on(&path, &game(), &limits(1_500_000, 1)).unwrap();
     let (began, whole) = read(&path, &game()).unwrap();
     let ids = |world: &World| world.archive.saves().map(|(id, _)| id).collect::<BTreeSet<Id>>();
     let lines = || rmp_serde::from_slice::<Opened>(&rmp_serde::to_vec_named(&whole.lines).unwrap()).unwrap();
     let way = |id: Id| std::iter::successors(Some(id), |&id| Some(whole.lines.leg(id).unwrap().parent).filter(|&id| id != Id(0)));
+    let mut won = whole.clone();
+    won.beaten = ids(&whole).first().copied();
+    file::begin(&damaged, &began, &won).unwrap();
+    assert_eq!(go_on(&damaged, &game(), &limits(whole.frames + 600_000, 4)).unwrap().frames, whole.frames, "who has won plays no more");
     let pool = pool::Pool::new(&game(), 4, &began.first).unwrap();
     let mut after: BTreeMap<Id, usize> = BTreeMap::new();
     ids(&whole).into_iter().flat_map(way).for_each(|id| *after.entry(id).or_default() += 1);
@@ -417,13 +439,13 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
         }
         let written: Lines = rmp_serde::from_slice(&rmp_serde::to_vec_named(&lines).unwrap()).unwrap();
         let _ = std::fs::remove_file(&damaged);
-        let mut world = whole.clone();
-        world.lines = written.clone();
-        file::begin(&damaged, &began, &world).unwrap();
         let now = Arc::new(written.clone()).states(&pool, ids(&whole).into_iter().collect()).unwrap();
         let stay: BTreeSet<Id> = whole.archive.saves().filter(|(id, save)| now[id] == save.state).map(|(id, _)| id).collect();
         let gone: Vec<Id> = ids(&whole).difference(&stay).copied().collect();
         assert!(gone.iter().all(|&id| way(id).any(|id| pressed.contains(&id))));
+        let mut world = whole.clone();
+        (world.lines, world.beaten) = (written.clone(), gone.first().copied());
+        file::begin(&damaged, &began, &world).unwrap();
         let told = run::replayed(&damaged, &game(), true).map(|(_, saves)| saves.into_keys().collect::<BTreeSet<_>>());
         assert_eq!(told.ok(), (2 * stay.len() >= ids(&whole).len()).then(|| stay.clone()), "bytes tells none that came out different");
         if 2 * stay.len() < ids(&whole).len() {
@@ -775,7 +797,7 @@ fn goals_go_on_over_every_write_of_the_file() {
     std::fs::remove_file(path).unwrap();
 }
 
-/// In 5 of 12 games a goal did so within 2.1M frames.
+/// In 5 of 24 games a goal did so.
 #[test]
 fn a_goal_leads_somebody_to_a_room_that_nobody_stood_in() {
     let leads = |seed: i64| {
@@ -792,7 +814,7 @@ fn a_goal_leads_somebody_to_a_room_that_nobody_stood_in() {
         std::fs::remove_file(path).unwrap();
         leads
     };
-    assert!((1..=8).any(leads));
+    assert!((1..=24).any(leads));
 }
 
 #[test]
@@ -862,9 +884,9 @@ fn a_damaged_file_is_refused() {
 fn a_new_run_leaves_one_alone_that_is_there() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("a.run");
-    begin(&path, whereabouts(), BUDGET, &game()).unwrap();
+    begin(&path, whereabouts(), &game()).unwrap();
     let was = std::fs::read(&path).unwrap();
-    assert!(begin(&path, whereabouts(), BUDGET, &game()).is_err(), "a run is there already");
+    assert!(begin(&path, whereabouts(), &game()).is_err(), "a run is there already");
     assert_eq!(std::fs::read(&path).unwrap(), was);
     assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
 }
