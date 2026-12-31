@@ -1,4 +1,4 @@
-//! wishes <run> [most wishes]: how many wishes there are until the search may stop, for each goal of a stored run. Nothing is played.
+//! wishes <run> [most wishes] [digits of a price that count]: how many wishes there are until the search may stop, for each goal of a stored run. Nothing is played.
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
@@ -16,6 +16,7 @@ fn memory() -> String {
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let limit: usize = args.get(1).map_or(1_000_000, |most| most.parse().unwrap());
+    let digits: u32 = args.get(2).map_or(u64::BITS, |digits| digits.parse().unwrap());
     let world = Stored::read(std::path::Path::new(&args[0]))?.world;
     println!("{} at {}M frames, {} tries, {} savers, {} rooms; {}", args[0], world.frames / 1_000_000, world.tries, world.archive.len(), world.rooms.len(), memory());
     let began = Instant::now();
@@ -39,7 +40,7 @@ fn main() -> anyhow::Result<()> {
         let mut stops: BTreeMap<&str, String> = BTreeMap::new();
         let began = Instant::now();
         let mut in_looking = 0.0; // who meets a wish is asked beside the search
-        let mut wishes = Wishes::new(one.first.iter().cloned(), &one.into, &one.most);
+        let mut wishes = Wishes::about(digits, one.first.iter().cloned(), &one.into, &one.most);
         while let Some((tries, room, need)) = wishes.next() {
             let secs = began.elapsed().as_secs_f64() - in_looking;
             if let Some(first) = first_met {

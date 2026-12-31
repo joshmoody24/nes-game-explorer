@@ -74,19 +74,39 @@ pub fn is_enough(held: &[u32], need: &[u32]) -> bool {
 /// So many tries before the goal, in this room, with at least so much
 pub type Wish = (u64, u32, Much);
 
+/// Its price as far as it counts, and how much it asks for of the most that anybody held, all together
+type Waiting = (u64, u64, Wish);
+
 /// All wishes worth having, the cheapest first: whoever asks for them stops when she has seen enough.
 pub struct Wishes<'a> {
     /// The steps that lead into each room, or are taken in it
     into: &'a FxHashMap<u32, Vec<Step>>,
     /// The most that anybody ever held of each thing: for more nobody can wish
     most: &'a [u32],
-    queue: BinaryHeap<Reverse<Wish>>,
+    /// How many binary digits of a price count
+    digits: u32,
+    queue: BinaryHeap<Reverse<Waiting>>,
     told: FxHashMap<u32, Vec<Much>>,
 }
 
 impl<'a> Wishes<'a> {
+    /// Each at its price to the try
     pub fn new(goal: impl IntoIterator<Item = Wish>, into: &'a FxHashMap<u32, Vec<Step>>, most: &'a [u32]) -> Self {
-        Wishes { into, most, queue: goal.into_iter().map(Reverse).collect(), told: FxHashMap::default() }
+        Wishes::about(u64::BITS, goal, into, most)
+    }
+
+    /// Prices are guesses. Of those that are alike in so many digits the wish that asks least comes first, and those that ask more for as good as the same price are none.
+    pub fn about(digits: u32, goal: impl IntoIterator<Item = Wish>, into: &'a FxHashMap<u32, Vec<Step>>, most: &'a [u32]) -> Self {
+        let mut wishes = Wishes { into, most, digits, queue: BinaryHeap::new(), told: FxHashMap::default() };
+        goal.into_iter().for_each(|wish| wishes.wait(wish));
+        wishes
+    }
+
+    fn wait(&mut self, wish: Wish) {
+        if !is_enough(self.most, &wish.2) { return }
+        let unsure = (u64::BITS - wish.0.leading_zeros()).saturating_sub(self.digits);
+        let asks = wish.2.iter().zip(self.most).map(|(need, most)| (u64::from(*need) << 16) / u64::from((*most).max(1))).sum();
+        self.queue.push(Reverse((wish.0 >> unsure << unsure, asks, wish)));
     }
 
     pub fn waiting(&self) -> usize {
@@ -99,13 +119,13 @@ impl Iterator for Wishes<'_> {
 
     fn next(&mut self) -> Option<Wish> {
         loop {
-            let Reverse((tries, room, need)) = self.queue.pop()?;
+            let Reverse((price, _, (tries, room, need))) = self.queue.pop()?;
             let cheaper = self.told.entry(room).or_default();
-            if !is_enough(self.most, &need) || cheaper.iter().any(|asked| is_enough(&need, asked)) { continue }
+            if cheaper.iter().any(|asked| is_enough(&need, asked)) { continue }
             cheaper.push(need.clone());
-            let before = self.into.get(&room).into_iter().flatten().filter_map(|step| Some(Reverse((tries + step.tries, step.from, step.needs(&need)?))));
-            self.queue.extend(before);
-            return Some((tries, room, need));
+            let into = self.into;
+            into.get(&room).into_iter().flatten().filter_map(|step| Some((tries + step.tries, step.from, step.needs(&need)?))).for_each(|before| self.wait(before));
+            return Some((price, room, need));
         }
     }
 }
@@ -162,7 +182,11 @@ mod tests {
         }
 
         fn wishes(&self) -> Vec<Wish> {
-            Wishes::new([(0, GOAL, [0; 3].into())], &self.into, &self.most).collect()
+            self.about(u64::BITS)
+        }
+
+        fn about(&self, digits: u32) -> Vec<Wish> {
+            Wishes::about(digits, [(0, GOAL, [0; 3].into())], &self.into, &self.most).collect()
         }
 
         /// The steps she can take, and where each leaves her: none that takes more than she has.
@@ -367,5 +391,26 @@ mod tests {
             }
         }
         assert!(with_a_way > 100_000, "{with_a_way}");
+    }
+
+    /// Whoever has a way has one still, and who holds more is never dearer.
+    #[test]
+    fn by_fewer_digits_there_are_fewer_wishes_and_a_price_is_a_little_off() {
+        let mut dice = Dice::new(&[2]);
+        let (mut exact, mut coarse, mut furthest) = (0, 0, 1.0_f64);
+        for _ in 0..3_000 {
+            let world = any_world(&mut dice);
+            let [all, about] = [world.wishes(), world.about(3)];
+            (exact, coarse) = (exact + all.len(), coarse + about.len());
+            assert!(about.is_sorted_by_key(|wish| wish.0));
+            for room in STORE..=GOAL {
+                for held in (0..7 * 5 * 4).map(|k| [k / 20, k / 4 % 5, k % 4]) {
+                    let [true_one, hers] = [&all, &about].map(|wishes| price(wishes, (room, held)));
+                    assert_eq!(true_one.is_some(), hers.is_some());
+                    if let Some((true_one, hers)) = true_one.zip(hers).filter(|(one, _)| *one > 0) { furthest = furthest.max(hers as f64 / true_one as f64).max(true_one as f64 / hers as f64) }
+                }
+            }
+        }
+        assert!(coarse < exact && furthest < 1.5, "{exact} {coarse} {furthest}");
     }
 }
