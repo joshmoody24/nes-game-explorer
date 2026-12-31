@@ -628,6 +628,12 @@ mod tests {
     }
 
     #[test]
+    fn a_file_has_counts_in_order_whichever_came_first() {
+        let [one, other] = [Counts((0..99).map(|its| (its, 1)).collect()), Counts((0..99).rev().map(|its| (its, 1)).collect())];
+        assert_eq!(rmp_serde::to_vec(&one).unwrap(), rmp_serde::to_vec(&other).unwrap());
+    }
+
+    #[test]
     fn a_holding_is_the_map_it_was_made_of_and_equal_lists_of_things_are_one() {
         let mut dice = Dice::new(&[3]);
         let maps: Vec<BTreeMap<Win, u8>> = (0..60).map(|_| (0..4).map(|byte| ((byte, 255), dice.below(4) as u8)).filter(|(_, much)| *much < 3).collect()).collect();

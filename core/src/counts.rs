@@ -297,6 +297,16 @@ mod tests {
     use crate::dreams::Mark;
 
     #[test]
+    fn a_file_has_the_rooms_in_order_whichever_came_first() {
+        let written = |rooms: &mut dyn Iterator<Item = i64>| {
+            let mut tally = Tally::new(vec![0], &[]);
+            rooms.for_each(|room| tally.count(&[0], &[1], Some([room, 0])));
+            rmp_serde::to_vec_named(&tally).unwrap()
+        };
+        assert_eq!(written(&mut (0..99)), written(&mut (0..99).rev()));
+    }
+
+    #[test]
     fn a_number_and_a_supply_of_the_same_byte_are_each_told_by_their_own_line() {
         let entry = |kind| Entry { byte: 7, mask: 255, kind };
         let told = |old: &[Kind], new| Hoard(old.iter().map(|&kind| entry(kind)).collect()).told_by(&entry(new));
