@@ -16417,7 +16417,7 @@ A game of 10 billion frames and 2.2M saves, played on for 50M frames with a cloc
 - **Reckoned:** the 928K leave out a round of 19 s in which a new list was learned; with it that play made 685K. Main met no such round in its plays: there it would have been some 42 s.
 - **Making room for new saves** (65d2c6d2) had the same fault: before one goes who may hold something alone, up to 150,000 others are asked, and each was looked up. Everybody waits meanwhile. On stored games, unit, one thread, the first time and the one after it (job 9937): 1.38M saves 12.7 and 27.1 s, now 4.4 and 6.2; 2.2M saves 28.9 and 43.7 s, now 6.3 and 8.0. Who is left is the same each time. Not timed in play.
 - **Not all of it is less waiting:** of 95 thread-seconds saved, waits give 49, and 27 are in playing the console, which wasn't changed. Emptier memory or other cores may be why; two plays can't say. Without them tries go 1.2x as fast, not 1.3x.
-- **Same play:** one thread, both tiny games from switching on and gone on with, and 20M frames of a young game of Metroid (9,767 saves, 45,333 tries): the same play (jobs 9955, 9956, of the program that landed). No game of millions of saves was compared that way.
+- **Same play:** one thread, both tiny games from switching on and gone on with, and 20M frames of a young game of Metroid (13,410 saves, 20,378 tries): the same play (jobs 9955, 9956, of the program that landed). No game of millions of saves was compared that way.
 - **Costs:** 24 bytes a saver, and copying the world for who goes takes 0.12 s in place of 0.07, once a round.
 - **Still open:** most of those 11 s goes, as reckoned, into asking for every item of every saver who first brought it to her room, though only new items can change the answer. And saying who plays at a place holds the lock 0.1 ms for each save kept.
 
@@ -16543,7 +16543,7 @@ At 15 billion frames of the natural game three dreams had come to the last goal,
 
 ## Who goes is found in a third of the time where many things tell savers apart (Dec 31, branch ways-quicker)
 
-Since each way has what its own dreams took, finding who goes took over 6 times as long in a late game of Mother Brain (one-9801, 78,000 saves). The clock said why: to price a way, all who tried in its room are compared with each other, which holds no less than which. That was done anew for each passage and each last step; with 56 things to tell savers apart instead of 6 there are many more holdings to compare.
+Since each way has what its own dreams took, finding who goes took over 6 times as long in a late game of Mother Brain (one-9801, 78,000 saves). The clock said why: to price a way, all who tried in its room are compared with each other, which holds no less than which. That was done once for each room and anew for each last step; with 56 things to tell savers apart instead of 6 there are many more holdings to compare.
 
 - **Now** they are compared once a room, and by whole columns of bits instead of pair by pair. The rule and the answers are the same.
 - **Times** (job 9988: one thread on a quiet core, by turns; each goal's teams, ways and stands equal by a digest):

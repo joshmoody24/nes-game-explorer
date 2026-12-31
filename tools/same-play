@@ -35,7 +35,9 @@ plays() { # side, rom, frames
 
 knows() { # side: its run's file without the list of programs
   "$work/$1/tools/dev" zstd -dcq <(tail -c +5 "$work/$1.run") > "$work/$1.knows"
-  LC_ALL=C perl -0777 -pi -e 's/\xa8programs[\x90-\x9f]\K(\x92[^\xd9]{1,9}\xd9\x81[0-9a-f ]{129})+//s && substr($_, $-[0] - 1, 1, "\x90") or die "no program is said to have played it\n"' "$work/$1.knows"
+  LC_ALL=C perl -0777 -pi -e '
+    my $number = qr/[\x00-\x7f]|\xcc.|\xcd.{2}|\xce.{4}|\xcf.{8}/s;
+    s/\xa8programs(?:[\x91-\x9f]|\xdc..)(?:\x92$number\xd9\x81[0-9a-f ]{129})+//s or die "no program is said to have played it\n"' "$work/$1.knows"
 }
 
 differs=0

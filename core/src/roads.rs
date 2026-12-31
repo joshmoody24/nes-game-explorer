@@ -396,6 +396,7 @@ impl Roads {
 /// Who tried in a room. To compare them all with each other takes most of the time that finding ways does, so it is done once for all passages out of it.
 #[derive(Default)]
 struct Tried {
+    exits: Arc<Exits>,
     /// What they held, by its numbers
     holdings: Vec<usize>,
     /// Of each, the tries
@@ -406,10 +407,10 @@ struct Tried {
 }
 
 impl Tried {
-    fn of(rows: &Rows, exits: &Exits) -> Self {
+    fn of(rows: &Rows, exits: &Arc<Exits>) -> Self {
         let (holdings, tries): (Vec<usize>, _) = exits.tries.0.iter().unzip();
         let above = rows.above(&holdings);
-        Tried { below: turned(&above, holdings.len()), above, holdings, tries }
+        Tried { exits: exits.clone(), below: turned(&above, holdings.len()), above, holdings, tries }
     }
 }
 
@@ -429,7 +430,8 @@ struct Laid {
 type Told = [u64; 3];
 
 impl Laid {
-    fn of(tried: Arc<Tried>, exits: &Exits, most: Option<Holding>, passages: &[(Option<To>, Option<InDreams>)]) -> Self {
+    fn of(tried: Arc<Tried>, most: Option<Holding>, passages: &[(Option<To>, Option<InDreams>)]) -> Self {
+        let exits = &tried.exits;
         let told = |to: Option<To>, its: usize| {
             let of = |counts: Option<&Counts>| counts.and_then(|counts| counts.0.get(&its)).copied().unwrap_or(0);
             let returned = if let Some(To::Room(room)) = to { exits.returned.get(&room) } else { None };
@@ -636,7 +638,7 @@ impl Ways {
             let to: BTreeMap<u32, Option<InDreams>> = played.chain(dreamt.range((from, 0)..=(from, u32::MAX)).map(|(&(_, to), &price)| (to, Some(price)))).collect();
             let (tried, others): (Vec<_>, Vec<_>) = to.into_iter().partition(|(_, in_dreams)| was_tried(in_dreams));
             let laid = |(to, most): (Vec<(u32, Option<InDreams>)>, _)| {
-                let laid = Laid::of(who[&from].clone(), exits, most, &to.iter().map(|&(room, in_dreams)| (Some(To::Room(room)), in_dreams)).collect::<Vec<_>>());
+                let laid = Laid::of(who[&from].clone(), most, &to.iter().map(|&(room, in_dreams)| (Some(To::Room(room)), in_dreams)).collect::<Vec<_>>());
                 (from, to.into_iter().map(|(room, _)| room).collect(), laid)
             };
             let most = (!tried.is_empty()).then(|| roads.most_there(from));
@@ -657,7 +659,7 @@ impl Ways {
             self.last.entry(step.asked()).or_insert_with(|| {
                 let most = was_tried(&step.in_dreams).then(|| self.roads.most_there(step.room));
                 let tried = self.tried.get(&step.room).cloned().unwrap_or_default();
-                Laid::of(tried, self.roads.rooms.get(&step.room).unwrap_or(&Arc::default()), most, &[(step.to, step.in_dreams)])
+                Laid::of(tried, most, &[(step.to, step.in_dreams)])
             });
         }
         let mut steps = self.steps.remove(&key.1).unwrap_or_else(|| self.steps(&key.1));
@@ -931,7 +933,7 @@ mod tests {
         let mut dice = Dice::new(&[8]);
         let holdings: Vec<Holding> = (0..200).map(|k| Holding::new((usize::from(k % 9 == 0)..4).map(|byte| ((byte, 255), dice.below(3) as u8)))).collect();
         let exits = Exits { tries: Counts((0..200).filter(|its| its % 2 == 0).map(|its| (its, 1)).collect()), ..Exits::default() };
-        let Tried { holdings: those, above, below, .. } = Tried::of(&Rows::of(&holdings, &[(0, 255)].into()), &exits);
+        let Tried { holdings: those, above, below, .. } = Tried::of(&Rows::of(&holdings, &[(0, 255)].into()), &exits.into());
         let is_within = |one: usize, other: usize| one == other || one % 9 > 0 && holdings[one].is_within(&holdings[other]);
         assert_eq!(above, those.iter().map(|&one| bits(those.iter().map(|&its| is_within(one, its)))).collect::<Vec<_>>());
         assert_eq!(below, those.iter().map(|&one| bits(those.iter().map(|&its| is_within(its, one)))).collect::<Vec<_>>());
