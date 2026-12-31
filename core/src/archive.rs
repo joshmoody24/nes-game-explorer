@@ -11,10 +11,11 @@ use serde::{de::Error, Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::counts::{Held, Hoard, Kind, SURE};
 use crate::dreams::{outdated, Pushed, Win};
+use crate::game::CELL;
 use crate::keep::{foremost, shared, Visit};
 use crate::lines::Id;
 use crate::packed::{in_order, Packed};
-use crate::place::{Place, Point};
+use crate::place::{Place, Point, SCREEN};
 use crate::play::Find;
 
 const SLACK: usize = 16; // the archive may pass its budget by a 16th, so that many new saves pay for a sort of all
@@ -189,6 +190,13 @@ impl Archive {
         if let Some(foremost) = foremost(&visits, &self.hoard) {
             spot.live[..=foremost].rotate_right(1);
         }
+    }
+
+    /// The foremost in each cell of a room, but for who moved a number on there
+    pub fn foremost_in(&self, room: Point) -> impl Iterator<Item = (Point, &Save)> {
+        let [columns, rows] = [0, 1].map(|k| room[k] * SCREEN[k] / CELL..(room[k] + 1) * SCREEN[k] / CELL);
+        let cells = columns.flat_map(move |x| rows.clone().map(move |y| [x, y]));
+        cells.filter_map(move |cell| Some((cell, self.find(*self.spots.get(&Place::Scroll { room, cell, pushed: None })?.live.first()?)?)))
     }
 
     pub fn places(&self) -> usize {
