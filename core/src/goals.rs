@@ -1604,7 +1604,7 @@ mod tests {
         let own = Entry { kind: Kind::Proven, ..number };
         world.archive.rehoard(Hoard([&world.archive.hoard.0[..], &[own]].concat()), vec![[0; 7].into()]);
         world.roads.things.insert((4, 255));
-        let taking = |bytes: &[usize]| Costs { supplies: bytes.iter().map(|&byte| (byte, Taken { gone: 9, steps: 9, ..Taken::default() })).collect() };
+        let taking = |bytes: &[usize]| Costs { supplies: bytes.iter().map(|&byte| (byte, Taken { gone: 9, steps: 9, ..Taken::default() })).collect(), ..Costs::default() };
         world.costs = [((STATUES, number), taking(&[4])), ((HER_ROOM, number), taking(&[2, 4]))].into();
         let used_up = |only_in| fight(&world, Goal::Hold { what: number, least: 9, only_in: Some(only_in) }, None).unwrap().uses_up().collect::<Vec<_>>();
         assert_eq!([STATUES, HER_ROOM].map(used_up), [vec![], vec![2]]);
@@ -1926,7 +1926,7 @@ mod tests {
     fn world_where_hits_use_something_up(saves: &[([u8; 3], Point)]) -> World {
         let mut world = world_with_hits(saves);
         let taken = Taken { gone: 180, steps: 9, ..Taken::default() };
-        world.costs.insert((BEHIND, HITS), Costs { supplies: BTreeMap::from([(2, taken)]) });
+        world.costs.insert((BEHIND, HITS), Costs { supplies: BTreeMap::from([(2, taken)]), ..Costs::default() });
         let [poor, full] = [1, 8].map(|much| nothing().with((2, 255), much));
         let there = crate::roads::Stand { room: 4, before: None };
         (0..9).for_each(|_| world.roads.ended(there, &full, &[To::Watched(HITS), To::Step(HITS)]));

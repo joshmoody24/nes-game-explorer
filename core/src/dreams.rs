@@ -267,6 +267,7 @@ impl Watched {
     }
 
     /// Of each byte the steps that moved it up, and those that moved it down. Not while another room comes in: that moves everything.
+    // TODO by Jan 15, 2027: it does while the view still slides out of this one (play.rs, Landed), so what the next room holds can pass for a number of this
     fn moved(&self, console: &Console) -> BTreeMap<Move, Vec<usize>> {
         let mut moved: BTreeMap<Move, Vec<usize>> = BTreeMap::new();
         for (step, pair) in self.moments.windows(2).enumerate().filter(|(_, pair)| pair.iter().all(|moment| moment.here)) {

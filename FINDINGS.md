@@ -16514,6 +16514,43 @@ Before, a goal took what *every* dream had taken that came there, from whatever 
 - **One look at play** (jobs 9901, 9902; on from both bosses' deaths in seed 9702, both-22-1000M, one dice, 8 threads, 5 minutes; at fc3aa8c8, before true-supplies, saves-by-memory and dreams-once came in, so the program that landed wasn't looked at): 135,312 living savers beat both, 130,725 with main; 447 rooms in both, 131,364 places against 131,480. No harm seen in rooms or kills, and no gain. In the last 250 s it played 116M frames and 86,738 tries toward goals, main 153M and 141,740: a quarter and 39% fewer, one pair on a shared machine, not explained.
 - **Who goes takes longer to find** (jobs 9811, 9869; before the last mend, which adds at most a search per fight she runs short in): 52 s against 35 s in that game, 8 to 10 s against 2 s in a late one of Mother Brain (one-9801), for 56 things tell savers apart there where 6 did. The second is over the mark set before, twice as long. A thread of its own finds it, so with several threads nobody waits, but the prices in play are older. Leaving out what somebody came without helps nothing: 47 of the 56 stay. *Mended the same day: "Who goes is found in a third to a half of the time where many things tell savers apart".*
 
+## Who walks out has hit nobody (Dec 31, branch walked-out)
+
+What a try did to a number of its room (a boss's health, a door's hits) was read as soon as that byte was further on than before. As she leaves, the game loads the next room's monster while the view still scrolls and our count of where she is still says the old room. If that monster has less health, walking out looked like a wound. Found in the little game, where 400 tries from before the last boss seemed to wound him 123 times and nearly all had walked out through the floor. What such a "wound" cost went into the prices of fights and of the ways that need them. It is as old as those counts.
+
+- **Now** a number counts as moved on only if it's still that far at a later step, while the view stands and she's in that room.
+- **How often it struck in Metroid** (job 10086; two stored games, up to 300 savers of each room with such numbers, four random tries each, the same tries read by both programs):
+
+| | counted before | went on into another room | not | stay |
+|---|---|---|---|---|
+| natural game, 15 billion frames, 37 numbers | 5,863 | 355 | 125 | 5,383 |
+| one-9804, before Mother Brain | 1,142 | 93 | 322 | 727 |
+
+- **Those that didn't go on, looked at step by step** (jobs 10090, 10091; up to six of each number, 47 tries): 23 were leaving when the try ended or lost count of where she was, 21 had a number that jumped up and fell back, two were true hits on the try's last step, one a door's last hit that opened it at once. So true hits get lost, but few: these three beside 5,383 that stay. In one-9804 byte 1145 alone makes 304 of the 322, falling back each time looked at; Mother Brain's own health (byte 153) loses none of 19.
+- **Unevenly spread:** half of the hits at [19,-7] (205 of 418) and a third at [6,14] (117 of 331), nothing or a few in a hundred at most red doors. Of the tries that went on into another room up to 12 a number were looked at (job 10104, natural game, 98 tries): the 37 with byte 79 took a door; all 42 at red doors began when the number was already past where it wins (in 29 it ran on by itself), and such tries cost nobody anything. The other 13 look like true hits made as the view began to slide; lost, but free there.
+- **Byte 79 isn't a fight at all:** in five rooms it goes up by one just as she passes a door. It tells where she is. The rule here takes away 355 of its 1,841 hits in both games, at [19,-7] half of them; the rest are likely walks inside a room. Its costs in the file of the natural game, 118,026 steps at [19,-7], are of no use. Open.
+- **What is already in a file stays,** and nothing makes it fade: those sums only grow, so it's thinned out by later play. At most doors it's too little to count anew.
+- **Weak:** a game that draws the next room for longer than a step with the view standing would still fool it, and a hit is lost if the view never stands before she's gone. Dreams read numbers with the same fault, which may be how byte 79 got named; not shown, not mended. Nor are places: she can still be kept in the old room under the next monster's number.
+
+## Presses that hit before (Dec 31, branch learned-press)
+
+An idea of Josh's, learned actions, in its smallest form. Of each number of a room that is worth moving on, the program keeps the press behind each of the latest 40 steps: the one held longest until then. Tries that begin in that room draw from those 40 in turn with random presses and, where they are of use, her hands.
+
+- **From stored saves, all presses drawn from such a list, against random ones** (jobs 9539, 9540; 600 saves a place, 14,400 tries each way; the bar was written before). Tries with a hit, repeats left out, and hits for each missile spent, over all tries:
+
+| place | tries with a hit | hits a missile |
+|---|---|---|
+| Mother Brain, three games | 2.07, 2.59, 2.22 times | 1.62, 1.74, 1.38 times |
+| red doors, four | 1.96, 2.47, 1.78, 2.19 times | 1.80, 1.75, 1.42, 1.45 times |
+| Kraid, two | 1.08, 1.00 times | 1.15, 0.92 times |
+| a list learned elsewhere (all nine) | 0.83 to 1.12 times | 1.02 to 1.25 times |
+
+- **Only tries at random write into it.** A list fed by its own tries fills up with one press and repeats itself: in the round before (jobs 9451, 9452) it reached 1.25 to 2.5 times, and a third to a half of its tries were exact repeats. Hands don't write into it either, as they don't into their own lesson.
+- **How the ways of pressing share the tries:** each that a start has gets as many, for nobody knows which comes further. So half of the tries in a fight, a third where hands play too. The typed half for hands went out. Tries that fill up don't draw from it, nor who holds the number at its end already.
+- **In the little game** (its whole test with ten times the tries, on the laptop; one list, one place, one dice): from before him, 202 of 4,000 tries by the list wounded him, 50 of 4,000 at random. In a stored save, not in a game begun at power on. An earlier count there (job 9979) mostly counted tries that walked out of his room, see "Who walks out has hit nobody" above; it is void.
+- **It is kept in the run's file, hands aren't:** 40 steps at these places take 600 to 2,200 tries, hands learn in two seconds of play.
+- **Weak:** the round drew all tries from the list, play draws half or a third. Nobody tried a list shorter than 40. Byte 79, that only tells where she is, gets a list too and takes its share of the turns. Ridley wasn't in the round. That she wins by it isn't shown: a hit on Mother Brain still takes 45 to 80 missiles over all tries.
+
 ## Audit (Dec 31, 06:52)
 Read only, six hours and some twenty landings after the last one. Turns, savers and rooms from the logs, one command for both sides.
 
