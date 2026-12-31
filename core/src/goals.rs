@@ -12,7 +12,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
-use crate::counts::{least, level, Entry, Held, Hoard, Kind};
+use crate::counts::{least, level, most_of, Entry, Held, Hoard, Kind};
 use crate::dreams::{Dream, Pushed, Win, A_TRY, NO_LUCK};
 use crate::fights::{fight, fights, line, to_its_end, won_next_door};
 use crate::lend::{self, Thing};
@@ -617,12 +617,20 @@ impl Search {
     }
 
     /// From each room the cheapest way to make one of each of these. And whatever takes several steps by itself where it is made: dear for who has all of them before her, it may
-    /// be cheap for her.
+    /// be cheap for her. To fetch something, only if it is for who holds the most of her level: hundreds of teams keep their ways.
     fn ways_to_make(&self, ways: &mut Ways, last: &[LastSteps], holding: &Holding) -> Vec<Far> {
+        let mut found: Vec<Far> = last.iter().map(|last| ways.find(last, holding)).collect();
+        let much = |byte| most_of(holding.much((byte, 255)));
+        let price = |step: &Step| step.price(step.last.lacks(&much), &Hers { much: &much, ..Hers::default() });
         let mut here: BTreeMap<u32, Vec<Step>> = BTreeMap::new();
-        last.iter().flatten().filter(|step| step.upto > 1).for_each(|step| here.entry(step.room).or_default().push(ways.there(step, holding)));
+        for last in last.iter().flatten().filter(|last| last.upto > 1) {
+            let step = ways.there(last, holding);
+            let is_cheaper = || found.iter().filter_map(|far| far.get(&last.room)).all(|other| price(&step) < price(other));
+            if self.asks.fight_by(last).is_some() || is_cheaper() { here.entry(last.room).or_default().push(step) }
+        }
         let nth = |k: usize| here.iter().filter_map(|(&room, steps)| Some((room, steps.get(k)?.clone()))).collect();
-        last.iter().map(|last| ways.find(last, holding)).chain((0..here.values().map(Vec::len).max().unwrap_or(0)).map(nth)).collect()
+        found.extend((0..here.values().map(Vec::len).max().unwrap_or(0)).map(nth));
+        found
     }
 
     /// What she holds once she has won this too. Of an amount that nobody has as the most that anybody does: that nobody failed with more says nothing for it.
@@ -1496,12 +1504,12 @@ mod tests {
         (0..500).for_each(|k| { roads.tried(2, &holds(31)); roads.came(2, &holds(31), refill); if k % 5 == 0 { roads.came(2, &holds(31), To::Room(0)) } });
         let mut ways = Ways::new(&roads, [(2, 255)].into(), &Passages::new());
         let fetched: LastSteps = [0, 2].map(|room| LastStep { upto: 40, ..LastStep::to(room, Some(refill)) }).into();
-        let all = Search::default().ways_to_make(&mut ways, &[fetched], &holds(31));
+        let all = Search::default().ways_to_make(&mut ways, &[fetched], &holds(32));
         let where_to = |has: u8| {
             let price = |step: &Step| step.price(step.last.lacks(&|_| has), &Hers { much: &|_| has, ..Hers::default() });
             all.iter().filter_map(|far| far.get(&0)).min_by_key(|step| price(step)).unwrap().last.room
         };
-        assert_eq!([39, 31, 16].map(where_to), [0, 2, 2]);
+        assert_eq!([39, 38, 36, 32].map(where_to), [0, 0, 2, 2]);
     }
 
     /// A dying save can hold any amount for a moment, and no more than what lasts counts as held.
