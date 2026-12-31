@@ -16811,3 +16811,13 @@ Byte 79 is one up in each room further down. Dreams see something follow when it
   - A game whose picture never scrolls or turns a screen says nothing.
   - Tries count as if each were by itself. Seven in a row from one save could take a fight out in a game that hardly crossed a screen before.
 - Scripts: ~/metroid-work/place-not-fight/s (told.rs counts it in any file).
+
+## Code review (Dec 31, 13:13; main 4e4359cb, what changed since d8fdaf69)
+Read above all for what goes wrong where landings meet: some twenty changes of play in twelve hours. Each claim has a test that fails; none was counted in a stored game. Being mended, each by its own commit:
+
+- **Whoever gave a thing on the way proves that nobody needs it** (blocking). She raises a statue, which clears "his boss is dead", and walks on into the room behind: her try says "came there without it". From then on nobody is sent to beat him first.
+- **A number that was ruled out as a fight** (a clock, the picture's row) is still asked about first in every dream there, and its places stay until the next dream.
+- **How full she is, is told four ways,** by levels in one line and exactly in the next: who has 39 of 40 falls out of the first group or not by whether one step's cost is known. Goes with the whole way's use.
+- **From the review of 01:13, still open:** tanks and room for missiles are never lent in dreams; an item that fell once leaves the list, as in a game over that empties the bag.
+
+Its half page on the design: one search over states (room, what she holds) would do what ten functions in `goals.rs` do by hand, and filling up would be a step like any other. The size is the question. It goes into the research on who gets the next try, beside two fresh answers without prices.
