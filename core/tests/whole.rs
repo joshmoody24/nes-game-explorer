@@ -693,10 +693,13 @@ fn half_the_tries_hold_one_button_and_the_others_change_theirs() {
 }
 
 fn before_him(console: &mut Console) -> Vec<u8> {
-    almost_home().into_iter().find_map(|(buttons, frames)| {
+    almost_home().into_iter().find(|&(buttons, frames)| {
         console.hold(buttons, frames);
-        Some(console.now().unwrap()).filter(|state| console.byte(state, ROOM) == 1 && console.byte(state, HEALTH) == 5)
-    }).unwrap()
+        let state = console.now().unwrap();
+        console.byte(&state, ROOM) == 1 && console.byte(&state, HEALTH) == 5
+    }).unwrap();
+    console.hold(0, 72); // the room scrolls in: till it stands, nobody can count where she is
+    console.now().unwrap()
 }
 
 /// In Metroid a false one, named 12M frames before Kraid's, hid his from everybody.

@@ -235,7 +235,8 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     let mut is_held = vec![false; before.len()];
     hoard.0.iter().for_each(|entry| is_held[entry.byte] = true);
     let numbers: Vec<usize> = start.place.room().into_iter().flat_map(|room| fights::numbers(&learned.pushed, hoard, room)).map(|(k, ..)| k).collect();
-    let (mut landed, mut landed_after) = (BTreeMap::<usize, Held>::new(), BTreeMap::new());
+    // How far on each number was, and after how many steps
+    let (mut landed, mut perhaps) = (BTreeMap::<usize, (Held, usize)>::new(), BTreeMap::<usize, (Held, usize)>::new());
     let mut refills = Refills { trusted: began.clone(), probe_frames: 0 };
     let mut presses = of_a_try(dice, &start.by);
     let steps = presses.len();
@@ -269,6 +270,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
         // step > 1: needless, but without it START can come a step earlier; it may go with the next change of play
         idle_steps = if step > 1 && changed_now == changed { idle_steps + 1 } else { 0 };
         (memory, changed) = (now, changed_now);
+        let view = camera.position;
         camera.step(console, &state);
         if changed.iter().any(|&byte| is_held[byte]) {
             held = hoard.held(&memory);
@@ -284,15 +286,20 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
                 came.push(room);
             }
         }
+        // As she leaves, the game holds the next room's monster already while the view still tells of this one: so whoever moved a number on has to be there once the view stands.
+        if camera.sure() && place.room() != start.place.room() {
+            perhaps.clear();
+        } else if camera.sure() && camera.position == view {
+            landed.extend(std::mem::take(&mut perhaps).into_iter().filter(|(k, (then, _))| held[*k] >= then[*k]));
+        }
         if camera.sure() && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, &state, &held, hoard)? {
             judged = Some((place, held.clone()));
             if place.room().is_some() {
                 hoard.0.iter().zip(&held).zip(&mut most).for_each(|((entry, now), most)| *most = if entry.is_amount() { *now.max(most) } else { *most | now });
             }
             for &k in numbers.iter().filter(|_| place.room() == start.place.room()) {
-                if held[k] > landed.get(&k).unwrap_or(&began)[k] {
-                    landed.insert(k, held.clone());
-                    landed_after.insert(k, step + 1);
+                if held[k] > perhaps.get(&k).or(landed.get(&k)).map_or(&began, |(then, _)| then)[k] {
+                    perhaps.insert(k, (held.clone(), step + 1));
                 }
             }
             let visit = Visit { held: held[..].into(), length };
@@ -311,7 +318,8 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     } else {
         (still_plays && camera.sure() && at.room().is_some()).then_some((at, end))
     };
-    let landed_by = landed_after.into_iter().filter(|_| start.by.teaches()).filter_map(|(k, steps)| Some((hoard.0[k], held_longest(&presses[..steps])?))).collect();
+    let landed_by = landed.iter().filter(|_| start.by.teaches()).filter_map(|(&k, &(_, steps))| Some((hoard.0[k], held_longest(&presses[..steps])?))).collect();
+    let landed = landed.into_iter().map(|(k, (held, _))| (k, held)).collect();
     let memories = still_plays.then(|| Memories { before, after: memory, room: at.room().filter(|_| camera.sure()) });
     let frames = steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames;
     let tried = Tried { start: Id::default(), held: Held::new(), for_a_goal: false, before: start.before, frames, came, most, began, landed, landed_by, memories };
