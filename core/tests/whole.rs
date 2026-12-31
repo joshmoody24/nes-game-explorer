@@ -18,6 +18,7 @@ use explorer_core::diary::{self, Diary, Entry};
 use explorer_core::dice::Dice;
 use explorer_core::dreams::{ask, names, Asked, Pushed, Dream, Learned, Leaves, Mark, Move, Origin};
 use explorer_core::file::{self, Stored};
+use explorer_core::fights;
 use explorer_core::game::{buttons as buttons_of, enter, PRESSES};
 use explorer_core::goals::Aim;
 use explorer_core::hands::{Hands, Lesson};
