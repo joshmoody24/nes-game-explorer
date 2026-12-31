@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Do two commits play the same? Each plays the same game with one thread and one seed, and their run files and diaries have to be equal, byte for byte. If they
-# aren't: the first try or dream that differs. Beside it the speed of both, which play at the same time. Ends with 0: same, 1: different, 2: it can't say.
+# aren't: the first try or dream that differs. Which programs played it is left out, for that a run's file tells too (World::programs).
+# Beside it the speed of both, which play at the same time. Ends with 0: same, 1: different, 2: it can't say.
 # Usage: tools/same-play <old> <new>
 #            tiny's hungry game, whose goal stays a room nobody stood in, and tiny's own, whose goal comes to be the number of the last room reached;
 #            each from its beginning, and on from the file that <old> then has
@@ -32,6 +33,11 @@ plays() { # side, rom, frames
   explorer "$1" diary "$work/$1.run" > "$work/$1.told"
 }
 
+knows() { # side: its run's file without the list of programs
+  "$work/$1/tools/dev" zstd -dcq <(tail -c +5 "$work/$1.run") > "$work/$1.knows"
+  LC_ALL=C perl -0777 -pi -e 's/\xa8programs[\x90-\x9f]\K(\x92[^\xd9]{1,9}\xd9\x81[0-9a-f ]{129})+//s && substr($_, $-[0] - 1, 1, "\x90") or die "no program is said to have played it\n"' "$work/$1.knows"
+}
+
 differs=0
 compare() { # what it goes on from, rom, frames; both runs are where they begin, without a diary: so it tells of this leg alone
   plays old "$2" "$3" & local old=$!
@@ -43,7 +49,9 @@ compare() { # what it goes on from, rom, frames; both runs are where they begin,
     grep -q '"Tried"' "$work/$side.told" || { echo "$1: $side played nothing, so this tells nothing" >&2; exit 2; }
   done
   local said=SAME file
-  for file in run run.diary; do
+  knows old
+  knows new
+  for file in knows run.diary; do
     cmp -s "$work/old.$file" "$work/new.$file" || { said=DIFFERENT; differs=1; echo "$1: another .$file"; }
   done
   echo "$1: $said"
