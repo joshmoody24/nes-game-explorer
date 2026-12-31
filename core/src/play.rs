@@ -193,7 +193,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     let mut is_held = vec![false; before.len()];
     hoard.0.iter().for_each(|entry| is_held[entry.byte] = true);
     let numbers: Vec<usize> = start.place.room().into_iter().flat_map(|room| fights::numbers(&learned.pushed, hoard, room)).map(|(k, ..)| k).collect();
-    let mut landed: BTreeMap<usize, Held> = BTreeMap::new();
+    let (mut landed, mut perhaps) = (BTreeMap::<usize, Held>::new(), BTreeMap::<usize, Held>::new());
     let mut refills = Refills { trusted: began.clone(), probe_frames: 0 };
     let mut presses = of_a_try(dice);
     let steps = presses.len();
@@ -227,6 +227,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
         // step > 1: needless, but without it START can come a step earlier; it may go with the next change of play
         idle_steps = if step > 1 && changed_now == changed { idle_steps + 1 } else { 0 };
         (memory, changed) = (now, changed_now);
+        let view = camera.position;
         camera.step(console, &state);
         if changed.iter().any(|&byte| is_held[byte]) {
             held = hoard.held(&memory);
@@ -242,14 +243,20 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
                 came.push(room);
             }
         }
+        // As she leaves, the game holds the next room's monster already while the view still tells of this one: who moved a number on is still there once the view stands.
+        if camera.sure() && place.room() != start.place.room() {
+            perhaps.clear();
+        } else if camera.sure() && camera.position == view {
+            landed.extend(std::mem::take(&mut perhaps).into_iter().filter(|(k, then)| held[*k] >= then[*k]));
+        }
         if camera.sure() && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, &state, &held, hoard)? {
             judged = Some((place, held.clone()));
             if place.room().is_some() {
                 hoard.0.iter().zip(&held).zip(&mut most).for_each(|((entry, now), most)| *most = if entry.is_amount() { *now.max(most) } else { *most | now });
             }
             for &k in numbers.iter().filter(|_| place.room() == start.place.room()) {
-                if held[k] > landed.get(&k).unwrap_or(&began)[k] {
-                    landed.insert(k, held.clone());
+                if held[k] > perhaps.get(&k).or(landed.get(&k)).unwrap_or(&began)[k] {
+                    perhaps.insert(k, held.clone());
                 }
             }
             let visit = Visit { held: held[..].into(), length };
