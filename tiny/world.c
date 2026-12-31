@@ -91,6 +91,9 @@
 #ifndef DYING_FRAMES
 #define DYING_FRAMES 60 /* from her last energy to GAME OVER */
 #endif
+#ifndef FORGETS
+#define FORGETS 0 /* 1: after a game over all is as when the game began: her boots gone, the doors shut, the bosses alive */
+#endif
 #ifndef ENDING_FRAMES
 #define ENDING_FRAMES 3600 /* the ending's scene, before its last picture */
 #endif
@@ -413,6 +416,15 @@ static void wait_for_start(void) {
 static void begin(void) {
     energy = FIRST_ENERGY;
     ammo = 3;
+#if FORGETS
+    boots = dead = open = 0;
+#if DOORS > 1
+    open_before = 0;
+#endif
+#if !BOXES_COME_BACK
+    memset(taken, 0, sizeof taken);
+#endif
+#endif
     unhurt = shot_way = 0;
     facing = RIGHT;
     x = 124;
