@@ -16532,6 +16532,25 @@ What a try did to a number of its room (a boss's health, a door's hits) was read
 - **What is already in a file stays,** and nothing makes it fade: those sums only grow, so it's thinned out by later play. At most doors it's too little to count anew.
 - **Weak:** a game that draws the next room for longer than a step with the view standing would still fool it, and a hit is lost if the view never stands before she's gone. Dreams read numbers with the same fault, which may be how byte 79 got named; not shown, not mended. Nor are places: she can still be kept in the old room under the next monster's number.
 
+## Presses that hit before (Dec 31, branch learned-press)
+
+An idea of Josh's, learned actions, in its smallest form. Of each number of a room that is worth moving on, the program keeps the press behind each of the latest 40 steps: the one held longest until then. Tries that begin in that room draw from those 40 in turn with random presses and, where they are of use, her hands.
+
+- **From stored saves, all presses drawn from such a list, against random ones** (jobs 9539, 9540; 600 saves a place, 14,400 tries each way; the bar was written before). Tries with a hit, repeats left out, and hits for each missile spent, over all tries:
+
+| place | tries with a hit | hits a missile |
+|---|---|---|
+| Mother Brain, three games | 2.07, 2.59, 2.22 times | 1.62, 1.74, 1.38 times |
+| red doors, four | 1.96, 2.47, 1.78, 2.19 times | 1.80, 1.75, 1.42, 1.45 times |
+| Kraid, two | 1.08, 1.00 times | 1.15, 0.92 times |
+| a list learned elsewhere (all nine) | 0.83 to 1.12 times | 1.02 to 1.25 times |
+
+- **Only tries at random write into it.** A list fed by its own tries fills up with one press and repeats itself: in the round before (jobs 9451, 9452) it reached 1.25 to 2.5 times, and a third to a half of its tries were exact repeats. Hands don't write into it either, as they don't into their own lesson.
+- **How the ways of pressing share the tries:** each that a start has gets as many, for nobody knows which comes further. So half of the tries in a fight, a third where hands play too. The typed half for hands went out. Tries that fill up don't draw from it, nor who holds the number at its end already.
+- **In the little game** (its whole test with ten times the tries, on the laptop; one list, one place, one dice): from before him, 202 of 4,000 tries by the list wounded him, 50 of 4,000 at random. In a stored save, not in a game begun at power on. An earlier count there (job 9979) mostly counted tries that walked out of his room, see "Who walks out has hit nobody" above; it is void.
+- **It is kept in the run's file, hands aren't:** 40 steps at these places take 600 to 2,200 tries, hands learn in two seconds of play.
+- **Weak:** the round drew all tries from the list, play draws half or a third. Nobody tried a list shorter than 40. Byte 79, that only tells where she is, gets a list too and takes its share of the turns. Ridley wasn't in the round. That she wins by it isn't shown: a hit on Mother Brain still takes 45 to 80 missiles over all tries.
+
 ## Audit (Dec 31, 06:52)
 Read only, six hours and some twenty landings after the last one. Turns, savers and rooms from the logs, one command for both sides.
 

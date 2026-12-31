@@ -12,7 +12,7 @@ True of the commit it sits in: whoever moves a decision changes this page with i
    is full every place gives up saves in turn: first whom another in the room covers, the foremost too; then the oldest, then the foremost;
    last of all whom nobody in any room covers.
 4. Of each place one save is the foremost, and the next to play is drawn from those. All the others wait there until a goal sends them.
-5. A **try** presses random buttons from it, or lets her **hands** choose them, half of those for no goal or on their way to another room, and offers what it finds. For a goal they go to the next room on her way as somebody went there before, else to one random point near her after the other. Her hands know only what random presses lately did to how she moves.
+5. A **try** presses random buttons from it, or lets her **hands** choose them, if it is for no goal or on its way to another room, or draws from the presses that lately moved a number of the room on, unless it is to fill up; of these, each that there is gets as many tries. It offers what it finds. For a goal hands go to the next room on her way as somebody went there before, else to one random point near her after the other. Only tries at random teach: how she moves, and what moves a number on.
 6. An item is what rose for good, by a step of play or by moving a number on to its end: a pickup, a door opened, or junk. That, and what counts as a supply or as worth moving on, is learned from play.
 7. What the run knows is written into one file, and reading it again gives the same run. A state isn't in it: it follows from the buttons.
    A save that they no longer lead to goes, and the run plays on without it; if most go, it is another game or program, and the file is refused.
@@ -36,7 +36,7 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | `dreams.rs` | which numbers win something when they go on as they went; which rooms are dreamt in | the run; only answers leave it, never a state |
 | `lend.rs` | which new rooms lent things lead to, and the fewest that are enough; since when there was how much to lend | the run; only answers leave it, never a state |
 | `goals.rs` | what an end is: the step into a new room that somebody could make, or while none is known one that moves a number on in the last end reached; what each way there takes, by the dreams that came that way | how a thing is lent and played on with (`lend.rs` says what came of it); who goes there (`turns.rs`) |
-| `fights.rs` | which number is to be moved on, step by step, and whether her supplies last | what a room or a monster is; how dear a step is (`roads.rs`) |
+| `fights.rs` | which number is to be moved on, step by step, which presses lately did, and whether her supplies last | what a room or a monster is; how dear a step is (`roads.rs`) |
 | `turns.rs` | who goes toward an end and with what, and who of them is next: the nearest, by turns of those who hold much and little | how a price is reckoned (`goals.rs`, `roads.rs`) |
 | `walk.rs` | where a try to fill up for fights starts, and when it goes back or begins anew | which turns fill up (`choice.rs`) |
 | `roads.rs` | how many tries a room or a win lies away, by what she holds | why anybody wants to go there |
