@@ -16397,7 +16397,15 @@ Three of the five "supplies" of a 7,014M-frame game of Metroid, and of the 10B g
 | 1018 | 0 of 36; 0 of 43 | 0 |
 
 **The mend:** a press spends a byte only if, with one more held, one more is left after it. A file from before asks about all of them at its first look.
-MEND_RESULTS
+
+| | before | mended |
+|---|---|---|
+| both big files, asked anew, two dice each | 263, 986, 1002, 1018, 4217 | 263, 4217 |
+| three fresh games of Metroid, 40M frames: energy, missiles, junk | 3, 1, four bytes in one game | 3, 3, one byte |
+| 24 fresh little games (tiny, hungry, forgetful), 10M frames: shots, energy, junk | 24, 12, one byte | 24, 11, none |
+
+Little games miss energy half the time either way; why wasn't looked into. In nine more little games against an older main it was 5 against 8, together 16 of 33 against 20: luck can explain it, a small loss too.
+
 **Not taken:**
 - "What is lent stays, and play goes otherwise" as the only question. It would replace all nine, but in young games it calls 976 a supply (27 of 27 moments) and in one an enemy's health.
 - The same at any moment instead of just before a fall: 70, 1456, 1472 and 1579 pass as well.

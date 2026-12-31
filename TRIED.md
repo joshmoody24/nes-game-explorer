@@ -196,7 +196,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **yes** · A byte that says where she is is no supply. Room number listed in 0 of 10 games against 7 of 9 (toy (hungry); Dec 30, "Where she is, not what she has").
 - **unclear** · Remember which bytes made a refill possible, as steps. True steps: refilled in 10 of 10, its own names 3 of 10 (toy (hungry); Dec 30, "The steps toward a refill help").
 - **no** · Ask with one left, not none. 9 askings proved junk against 2 (paper; Dec 31, "Branches cleared out").
-- **yes** · A button spends what it takes from, not what it sets anew: lent one more, one more is left. TRIED_RESULT (paper; Dec 31, "A shot in flight is no supply").
+- **yes** · A button spends what it takes from, not what it sets anew: lent one more, one more is left. Three false supplies out of two big files, energy and missiles kept; 24 little games find as much as before (paper, whole; Dec 31, "A shot in flight is no supply").
 
 ## Where she is
 - **no** · A learnt encoding of memory as places. 64% pure, later 92 to 95%, but an untrained one 90 to 94% as well (paper; Nov 25-27, "Learned step-distance model").
