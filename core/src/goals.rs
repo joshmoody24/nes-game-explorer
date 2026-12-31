@@ -455,7 +455,7 @@ fn doors(world: &World, end: Point, dreamt: &Dreamt, items: &BTreeSet<Goal>) -> 
         let room = *world.rooms.get(&door)?;
         let took = || dreamt.from.values().flatten().filter(is_through).map(|came| &came.took);
         let much = |thing: &Thing| ((thing.byte, thing.bits), if thing.is_amount() { level(thing.least) } else { thing.least });
-        // What fewer dreams took than it takes to be asked for is junk that nobody may hold.
+        // What only one or two dreams took may be junk that nobody holds.
         let counts = |thing: &&Thing| thing.is_amount() || items.contains(&Goal::from(**thing));
         let was_tried = took().any(|took| world.roads.was_tried_with(room, &Holding::new(took.iter().filter(counts).map(much))));
         let last = LastStep { in_dreams: (came > 0).then(|| InDreams { tries: tries.div_ceil(came), was_tried }), ..LastStep::to(room, None) };
