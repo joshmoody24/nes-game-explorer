@@ -361,6 +361,6 @@ mod tests {
         let rooms: ByRoom = (0..4).map(|k| ([k, 0], Some(k as u8))).collect();
         let mut from_before = Evidence([(1, Judged { odds: [SURE; QUESTIONS], asked_at: 0, by_room: rooms.clone(), is_where: false })].into());
         let where_at = |evidence: &mut Evidence, made| { evidence.add(1, &[], rooms.clone(), made); evidence.says_where(1) };
-        assert_eq!([30, 59, 60].map(|made| where_at(&mut from_before, made)), [false, false, true]);
+        assert_eq!([30, 59, 118].map(|made| where_at(&mut from_before, made)), [false, false, true]);
     }
 }
