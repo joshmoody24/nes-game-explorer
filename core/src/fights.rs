@@ -77,11 +77,24 @@ impl Taken {
 pub struct Fought<'a> {
     pub number: Entry,
     pub has_won: bool,
+    began: u8,
+    end: u8,
     pub to_go: u8,
     /// How many steps she made, as far as it was seen: the last may set it back
     pub made: u8,
     /// What she held at the last of them
     landed: &'a [u8],
+}
+
+impl Fought<'_> {
+    pub fn steps(&self) -> u8 {
+        if self.has_won { self.to_go } else { self.made }
+    }
+
+    /// How far she moved it on; None: not at all.
+    pub fn moved_to(&self) -> Option<u8> {
+        Some(self.began.saturating_add(self.steps()).min(self.end)).filter(|to| *to > self.began)
+    }
 }
 
 /// Of a try from this room, by what it won, what she held as it began, and at the last step of each number, by its place in the hoard.
@@ -92,7 +105,7 @@ pub fn fought<'a>(pushed: &[Pushed], hoard: &Hoard, room: Point, won: &[To], beg
         let landed = landed.get(&k).filter(|held| one.leaves.is_empty() || has_won || held[k] < end).map_or(&[][..], |held| held);
         let to_go = end.saturating_sub(began[k]).max(u8::from(has_won));
         let made = if landed.is_empty() { 0 } else { to_go - to_go.min(end.saturating_sub(landed[k])) };
-        Fought { number: hoard.0[k], has_won, to_go, made, landed }
+        Fought { number: hoard.0[k], has_won, began: began[k], end, to_go, made, landed }
     }).collect()
 }
 
@@ -203,14 +216,14 @@ mod tests {
         let mut costs = Costs::default();
         let mut made = |hoard: Vec<Entry>, times| (0..times).for_each(|_| {
             let tried = Tried { began: vec![0, 9], most: vec![1, 9], ..Tried::default() };
-            costs.tried(&Hoard(hoard.clone()), &tried, &Fought { number, has_won: false, to_go: 9, made: 1, landed: &[1, 6] });
+            costs.tried(&Hoard(hoard.clone()), &tried, &Fought { number, has_won: false, began: 0, end: 9, to_go: 9, made: 1, landed: &[1, 6] });
         });
         made(vec![number], 90);
         made(vec![number, supply], 10);
         assert_eq!(costs.supplies[&1].by_a_step(), 3.0);
         let mut tried = |began, most, made, landed: &[u8]| {
             let tried = Tried { began, most, ..Tried::default() };
-            costs.tried(&Hoard(vec![number, supply]), &tried, &Fought { number, has_won: false, to_go: 9, made, landed });
+            costs.tried(&Hoard(vec![number, supply]), &tried, &Fought { number, has_won: false, began: 0, end: 9, to_go: 9, made, landed });
         };
         tried(vec![0, 9], vec![0, 9], 0, &[]);
         tried(vec![0, 0], vec![1, 0], 1, &[1, 0]);
@@ -228,7 +241,7 @@ mod tests {
             let k = usize::from(number == other);
             let landed = BTreeMap::from([(k, [0, 1].map(|its| 9 + if its == k { made } else { 0 }).to_vec())]);
             let tried = Tried { came: vec![room], held: vec![9; 2], began: vec![9; 2], most: vec![9; 2], landed, landed_by: press.map(|press| (number, press)).into_iter().collect(), ..Tried::default() };
-            (0..times).for_each(|_| world.tried(tried.clone()));
+            (0..times).for_each(|_| { world.tried(tried.clone()); });
             known(&world, [0, 0], &[9; 2]).map(|(_, made_by)| made_by.iter().copied().collect::<Vec<_>>()).collect::<Vec<_>>()
         };
         assert!(tried([0, 0], one, Some(3), 1, LATEST - 1).is_empty());

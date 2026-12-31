@@ -11,9 +11,9 @@ use crate::archive::{Archive, Entrance, Save};
 use crate::counts::{learned, Hoard, Memories, Tally};
 use crate::dreams::{ever_won, once_sure, pushed, Dream, Move, Origin, Pushed};
 use crate::dice::Dice;
-use crate::fights::{fought, AllCosts, Fought};
-use crate::goals;
-use crate::lend::{End, Lent};
+use crate::fights::{fought, AllCosts};
+use crate::goals::{self, Goal};
+use crate::lend::{End, Lent, Thing};
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
@@ -81,13 +81,15 @@ impl World {
         }
     }
 
-    pub fn tried(&mut self, tried: Tried) {
+    /// What it came to of all that can be wished for: rooms where nobody stood, things she hadn't and some dream took, and how far on she moved the numbers of the room.
+    pub fn tried(&mut self, tried: Tried) -> Vec<Goal> {
         self.frames += tried.frames;
         self.tries += 1;
         self.tries_for_goals += u64::from(tried.for_a_goal);
         if let Some(Memories { before, after, room }) = &tried.memories {
             self.tally.count(before, after, *room);
         }
+        let mut all_won: Vec<Goal> = tried.came.iter().filter(|room| !self.rooms.contains_key(*room)).copied().map(Goal::Stand).collect();
         let came: Vec<u32> = tried.came.iter().map(|&room| {
             let next = self.rooms.len() as u32;
             *self.rooms.entry(room).or_insert(next)
@@ -98,14 +100,16 @@ impl World {
             let won: Vec<To> = hoard.0.iter().zip(tried.began.iter().zip(&tried.most)).flat_map(|(entry, (began, most))| goals::won(entry, *began, *most, &self.roads.things)).collect();
             let fought = fought(&self.pushed, hoard, tried.came[0], &won, &tried.began, &tried.landed);
             fought.iter().for_each(|step| self.costs.entry((tried.came[0], step.number)).or_default().tried(hoard, &tried, step));
-            let steps = fought.iter().flat_map(|Fought { number, has_won, to_go, made, .. }| {
-                std::iter::once(To::Watched(*number)).chain(std::iter::repeat_n(To::Step(*number), if *has_won { *to_go } else { *made }.into()))
-            });
+            let steps = fought.iter().flat_map(|one| std::iter::once(To::Watched(one.number)).chain(std::iter::repeat_n(To::Step(one.number), one.steps().into())));
+            let dreamt_of = won.iter().filter_map(|to| if let To::Won(byte, bits) = *to { Some((byte, bits)).filter(|thing| bits != 255 && self.roads.things.contains(thing)) } else { None });
+            all_won.extend(dreamt_of.map(|(byte, bits)| Goal::from(Thing { byte, bits, least: bits })));
+            all_won.extend(fought.iter().filter_map(|one| Some(Goal::Hold { what: one.number, least: one.moved_to()?, only_in: Some(tried.came[0]) })));
             let stand = Stand { room: from, before: tried.before.and_then(|room| self.rooms.get(&room).copied()) };
             self.roads.ended(stand, &held, &others.iter().map(|&room| To::Room(room)).chain(won.iter().copied()).chain(steps).collect::<Vec<_>>());
         }
         self.archive.tried(tried.start, tried.came.first().copied(), tried.frames);
         self.archive.trim(tried.start);
+        all_won
     }
 
     /// Another list of what is worth holding, and how much of it each save has; None: the list is the old one.
@@ -407,7 +411,7 @@ mod tests {
         let mut world = World::new(vec![0; 4], &[], 1000);
         let mut price = |before| {
             world.tried(Tried { came: vec![[2, 0], [1, 0]], ..Tried::default() });
-            (0..9).for_each(|_| world.tried(Tried { before, came: vec![[2, 0]], ..Tried::default() }));
+            (0..9).for_each(|_| { world.tried(Tried { before, came: vec![[2, 0]], ..Tried::default() }); });
             world.roads.tries_to(&[LastStep::to(1, None)].into(), &Holding::default())[&0]
         };
         assert!(price(Some([1, 0])) < price(None));
