@@ -49,6 +49,7 @@ pub struct World {
     pub tries_for_goals: u64,
     pub made: u64,
     pub beaten: Option<Id>,
+    /// The run's frames when it last learned, and what was dreamt since
     learned_at: u64,
 }
 

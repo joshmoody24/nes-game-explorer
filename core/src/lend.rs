@@ -9,6 +9,7 @@ use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
+use crate::counts::level;
 use crate::dice::Dice;
 use crate::dreams::{Dreamer, Mark, Origin, Win, Won, LOOK};
 use crate::game::buttons;
@@ -34,7 +35,7 @@ impl Thing {
     }
 }
 
-/// Of each thing how much there was to lend, and the run's frames since when: since it was new, or twice as much as before.
+/// Of each thing how much there was to lend, as a `level`, and the run's frames since when.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Lent(BTreeMap<Win, (u8, u64)>);
 
@@ -42,8 +43,8 @@ impl Lent {
     pub fn see(&mut self, things: &[Thing], frames: u64) {
         for thing in things {
             let (most, since) = self.0.entry((thing.byte, thing.bits)).or_default();
-            if thing.least / 2 >= *most {
-                (*most, *since) = (thing.least, frames);
+            if level(thing.least) > *most {
+                (*most, *since) = (level(thing.least), frames);
             }
         }
     }
@@ -265,10 +266,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn there_is_more_to_lend_with_a_new_thing_or_twice_as_much_of_one_and_not_when_a_lost_one_is_back() {
+    fn there_is_more_to_lend_with_a_new_thing_or_a_higher_level_of_one_and_not_when_a_lost_one_is_back() {
         let ([key, other], ammo) = ([1, 2].map(|bits| Thing { byte: 1, bits, least: bits }), |least| Thing { byte: 2, bits: 255, least });
         let mut lent = Lent::default();
-        let seen = [vec![], vec![key], vec![key, ammo(5)], vec![ammo(9)], vec![key, ammo(9)], vec![ammo(10)], vec![ammo(19)], vec![key, other, ammo(6)], vec![ammo(20)], vec![ammo(255)]];
+        let seen = [vec![], vec![key], vec![key, ammo(5)], vec![ammo(7)], vec![key, ammo(7)], vec![ammo(8)], vec![ammo(15)], vec![key, other, ammo(6)], vec![ammo(16)], vec![ammo(255)]];
         let since: Vec<u64> = (1..).zip(&seen).map(|(frames, things)| { lent.see(things, frames); lent.since(&[(1, 1), (2, 255)].into()) }).collect();
         assert_eq!(since, [0, 2, 3, 3, 3, 6, 6, 6, 9, 10], "of the other key nobody asked");
     }

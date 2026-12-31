@@ -224,8 +224,9 @@ mod tests {
         world.found(&first, vec![3], inside.clone(), &[1, 2, 8, 0]);
         world.found(&inside, vec![4], save(Id(2), 0, 7, vec![1, 0]), &[1, 0, 7, 0]);
         let thing = Thing { byte: 0, bits: 1, least: 1 };
-        world.dreamt(vec![Dream { room: [1, 0], frames: 61, seed: 5, ends: vec![End { room: [7, 7], took: vec![thing], at: 3 }], tries: Some(7), ..Dream::default() }]);
+        world.dreamt(vec![Dream { room: [1, 0], frames: 61, seed: 5, asked_at: 27, ends: vec![End { room: [7, 7], took: vec![thing], at: 3 }], tries: Some(7), ..Dream::default() }]);
         world.dreamt(vec![dream]);
+        world.lent.see(&[thing], 28);
         let costs = Costs { supplies: [(1, Taken { gone: -4, steps: 2, tries: [[6, 1], [5, 3]] })].into() };
         world.costs.insert(([0, 0], Entry { byte: 2, mask: 255, kind: Kind::Down }), costs);
         world.forget_the_dead();

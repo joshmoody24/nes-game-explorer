@@ -16385,7 +16385,10 @@ A third of all frames went to dreams whether or not there was anything to ask: i
 | that, and anew with each thing to lend | 17,797 | 968 | 129 | 69 |
 
 - **Built: the fourth.** News is what fewer than four askings told so far (a room nobody stood in, a number that wins). The share of a third, the three turns and the list of rooms to ask soon went out; what dreams don't use, play gets.
-- **More to lend** is a new thing, or twice as much of one, that some dream took. The first form counted whatever a save holds: junk turned up nearly every round, all rooms were asked each time, and dreams took 150M of a fresh game's first 300M frames (job 9647).
+- **More to lend** is a new thing, or a higher `level` of one (1, 2-3, 4-7, ..; the table reckoned with twice as much), that some dream took. The first form counted whatever a save holds: junk turned up nearly every round, all rooms were asked each time, and dreams took 150M of a fresh game's first 300M frames (job 9647).
+- **Played, one fresh game each, 300M frames, dice 41 (a first look):** dreams took 68M instead of 97M (jobs 9675, 9655). Rooms 107 and 104, one energy tank and missiles in both, the first goal known at 7M and at 43M.
+- **Nothing caps the dreams' share.** Reckoned: with 60 rooms and 8,000 places a round may dream 3.5M frames between two rounds of play of 2M, if all rooms are due each time.
+- **Look here first if she is stuck and holds something new:** it counts as more to lend only once some dream took it. A room asked for the first time at 1,000M and last at 5,000M would wait until 9,000M.
 - **The wait between rounds counts play alone now:** after many dreams the next round of play would have had no try.
 - **The table is a floor:** the rule could only choose among askings that were made. It counts a thing as new to lend when a dream first took it.
 - **A file from before** says no time of its dreams: every room begins anew when the run goes on: asked at once, a round later, two later, .. Its diary is set aside, for a dream there has a field more (format 8).

@@ -167,20 +167,20 @@ pub struct Found {
 }
 
 /// The rooms whose answer could be another by now: nobody asked yet, or there was less to lend of what dreams took; or the run has come twice as far as by the last asking, counted from
-/// when the room last told something that may still be luck, or was first asked. So what was seen once is soon asked again, and a no ever more seldom, but always once more.
+/// when the room last told something that wasn't sure before, or was first asked. So what was seen once is soon asked again, and a no ever more seldom, but always once more.
 /// is_way: whether she can walk where a dream came to.
 pub fn to_ask(rooms: &[Point], before: &[Dream], is_way: impl Fn(&End) -> bool, more_to_lend_since: u64, frames: u64) -> Vec<Point> {
     let mut told: FxHashMap<(Point, Option<Move>), usize> = FxHashMap::default();
     let mut askings: FxHashMap<Point, (u64, &Dream)> = FxHashMap::default(); // since when its answer is waited for, and the last
     for dream in before {
         let tells = dream.ends.iter().filter(|end| is_way(end)).map(|end| (end.room, None)).chain(dream.found.iter().map(|found| (dream.room, Some(found.number))));
-        let mut may_be_luck = false;
+        let mut is_news = false;
         for what in tells {
             let times = told.entry(what).or_default();
             *times += 1;
-            may_be_luck |= *times <= NO_LUCK;
+            is_news |= *times <= NO_LUCK;
         }
-        let since = askings.get(&dream.room).filter(|(_, last)| !may_be_luck && last.asked_at > 0).map_or(dream.asked_at, |(since, _)| *since);
+        let since = askings.get(&dream.room).filter(|(_, last)| !is_news && last.asked_at > 0).map_or(dream.asked_at, |(since, _)| *since);
         askings.insert(dream.room, (since, dream));
     }
     let is_due = |(since, last): &(u64, &Dream)| last.asked_at < more_to_lend_since || frames - since >= 2 * (last.asked_at - since);
@@ -806,7 +806,7 @@ mod tests {
     }
 
     #[test]
-    fn what_may_be_luck_is_soon_asked_again_and_what_came_often_enough_is_not() {
+    fn what_is_news_is_soon_asked_again_and_what_came_often_enough_is_not() {
         let quiet = [asked(HERE, 1, &[], &[]), asked(HERE, 50, &[], &[])];
         for (ends, numbers, is_way, due) in [(&[FAR][..], &[][..], true, [false, true, true, false]), (&[], &[NUMBER], false, [false, true, true, false]), (&[FAR], &[], false, [false; 4])] {
             let is_due = |times: u64| {
