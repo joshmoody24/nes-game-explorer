@@ -492,7 +492,7 @@ pub fn going(world: &World) -> Vec<Toward> {
     let mut all_ways: BTreeMap<BTreeSet<Win>, Arc<Mutex<Ways>>> = BTreeMap::new();
     sure_ends(world).flat_map(|(end, dreamt)| last_steps(world, end, &dreamt).into_iter().map(move |last| (end, dreamt.clone(), last))).map(|(end, dreamt, (fight, last))| {
         let fuller = world.rooms.get(&end).map(|&room| Fuller::than_who_came_to(room, world));
-        let came_without = |item: &Thing| world.rooms.get(&end).is_some_and(|&room| world.roads.came_to(room).any(|held| held.says((item.byte, item.bits)) == Some(0)));
+        let came_without = |item: &Thing| world.rooms.get(&end).is_some_and(|&room| world.roads.came_without(room, (item.byte, item.bits)));
         let items = dreamt.items().into_iter().filter(|item| !came_without(item)).collect::<Vec<_>>();
         // Which of the supplies matters for a step in a room, nobody knows: each may.
         let supplies = fuller.iter().flat_map(|fuller| fuller.most.keys().copied()).collect::<BTreeSet<_>>();
@@ -1556,10 +1556,11 @@ mod tests {
         assert!(going(&world.for_who_goes()).iter().all(|toward| !toward.search.asks.items.is_empty()), "while nobody stands there");
         world.rooms.insert(BEHIND, 4);
         world.pushed.push(Pushed { room: BEHIND, leaves: Vec::new(), signs: Vec::new(), ..world.pushed.last().unwrap().clone() });
-        let came_there = |world: &mut World, with: u8| world.roads.came(1, &Holding::new([((3, 4), with)]), To::Room(4));
-        came_there(&mut world, 1);
-        assert!(goers(&world)[0].is_empty(), "all who came there had it");
-        came_there(&mut world, 0);
+        let came_there = |world: &mut World, with: u8, came: &[To]| world.roads.ended(crate::roads::Stand { room: 1, before: None }, &Holding::new([((3, 4), with)]), came);
+        came_there(&mut world, 1, &[To::Room(4)]);
+        came_there(&mut world, 0, &[To::Won(3, 4), To::Room(4)]);
+        assert!(goers(&world)[0].is_empty(), "all who came there had it, or won it on the way");
+        came_there(&mut world, 0, &[To::Room(4)]);
         assert_eq!(goers(&world), [BTreeMap::from([(1, 9), (2, 3)]), BTreeMap::new()]);
     }
 
