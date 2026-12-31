@@ -387,6 +387,24 @@ pub(crate) mod tests {
         (rom, console)
     }
 
+    /// The file of a game that differs from it.
+    pub fn another_tiny(change: impl FnOnce(&mut [u8])) -> tempfile::NamedTempFile {
+        let mut game = std::fs::read(std::env::var_os("TINY_ROM").unwrap()).unwrap();
+        change(&mut game);
+        let file = tempfile::NamedTempFile::new_in("/dev/shm").unwrap();
+        std::fs::write(&file, game).unwrap();
+        file
+    }
+
+    /// state, about to play a program at $0300 without a picture or its interrupt.
+    pub fn playing(state: &[u8], program: &[u8]) -> Vec<u8> {
+        let mut state = state.to_vec();
+        block(&mut state, "PPUR")[..2].fill(0);
+        block(&mut state, "CPUR")[..2].copy_from_slice(&[0x00, 0x03]);
+        block(&mut state, "LRAM")[0x300..][..program.len()].copy_from_slice(program);
+        state
+    }
+
     fn any_buttons(dice: &mut Dice) -> u16 {
         dice.below(1 << 9) as u16 & !(1 << 1)
     }
@@ -534,12 +552,8 @@ pub(crate) mod tests {
 
     #[test]
     fn a_sprite_is_hit_alike_with_a_picture_and_without() {
-        let (core, rom) = (std::env::var_os("QUICKNES_CORE").unwrap(), std::env::var_os("TINY_ROM").unwrap());
-        let mut game = std::fs::read(rom).unwrap();
-        game[5] = 0; // its tiles in memory, so in the state
-        let of_game = tempfile::NamedTempFile::new_in("/dev/shm").unwrap();
-        std::fs::write(&of_game, game).unwrap();
-        let mut console = Console::open(core.as_ref(), of_game.path(), None).unwrap();
+        let game = another_tiny(|game| game[5] = 0); // its tiles in memory, so in the state
+        let mut console = Console::open(std::env::var_os("QUICKNES_CORE").unwrap().as_ref(), game.path(), None).unwrap();
         console.hold(0, 300);
         let start = console.now().unwrap();
         let mut dice = Dice::new(&[3]);

@@ -18,6 +18,7 @@ use crate::counts::{candidates, Held, Hoard, Kind, SURE};
 use crate::diary::{self, Diary, Entry, Made};
 use crate::dice::Dice;
 use crate::dreams::{self, Asked, Origin};
+use crate::drift;
 use crate::goals::{self, Aim};
 use crate::keep::shared;
 use crate::file::{self, Began, Stored};
@@ -112,8 +113,9 @@ pub fn begin(path: &Path, whereabouts: Whereabouts, budget: usize, game: &Game) 
     begin_at(path, whereabouts, budget, game, enter(&mut game.console()?)?)
 }
 
-/// As if play began at first.
+/// As if play began at first. A game whose saves don't lead back to it is refused.
 pub fn begin_at(path: &Path, whereabouts: Whereabouts, budget: usize, game: &Game, first: Vec<u8>) -> Result<()> {
+    drift::refuse(game, &first)?;
     let mut console = game.console()?;
     let (memory, scroll) = (console.whole_memory(&first), console.scroll(&first));
     let mut world = World::new(memory.clone(), &clocks(&mut console, &first)?, budget);
