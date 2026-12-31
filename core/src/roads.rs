@@ -777,6 +777,11 @@ impl Ways {
 }
 
 impl Roads {
+    /// Of each room the tries begun there, and how often they came to each thing, whoever they were
+    pub fn counted(&self) -> impl Iterator<Item = (u32, u64, Vec<(To, u64)>)> + '_ {
+        self.rooms.iter().map(|(&room, exits)| (room, exits.tries.0.values().sum(), exits.came.iter().map(|(&to, counts)| (to, counts.0.values().sum())).collect()))
+    }
+
     /// As if nobody had come to these rooms.
     pub fn unsee(&mut self, rooms: &[u32]) {
         rooms.iter().for_each(|room| { self.rooms.remove(room); });

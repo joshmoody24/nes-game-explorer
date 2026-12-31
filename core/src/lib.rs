@@ -22,6 +22,7 @@ mod memory;
 pub mod packed;
 pub mod place;
 pub mod play;
+pub mod plan;
 pub mod player;
 pub mod pool;
 pub mod progress;
