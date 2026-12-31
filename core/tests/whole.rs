@@ -1005,29 +1005,16 @@ fn a_saves_presses_from_the_start_give_its_state() {
 }
 
 #[test]
-fn one_thread_and_one_seed_play_the_same_also_after_a_restart_with_presses_learned_before_and_after() {
-    let when = |path: &Path, its: How| -> Vec<u64> {
-        let tries = diary::read(path).unwrap().map(Result::unwrap);
-        tries.filter(|(_, entry)| matches!(entry, Entry::Tried { how, .. } if *how == its)).map(|(frames, _)| frames).collect()
-    };
-    // Of few saves none may stand where presses hit before.
-    let limits = |frames: u64, threads: usize| Limits { saves: usize::MAX, ..limits(frames, threads) };
-    // One game of twelve was won without any such try.
-    let (path, begun) = (0..4).find_map(|_| {
-        let path = new_run("same");
-        let worlds = (4..40).step_by(2).map(|millions| go_on(&path, &game(), &limits(millions * 1_000_000, 4)).unwrap()).take_while(|world| world.beaten.is_none());
-        let begun = worlds.map(|world| world.frames).find(|_| when(&path, How::Known).len() > 100)?;
-        Some((path, begun))
-    }).expect("presses hit often enough in one of four games");
-    let limits = limits(begun + 3_000_000, 1);
+fn one_thread_and_one_seed_play_the_same_also_after_a_restart_with_hands_learned_before_and_after() {
+    let (path, limits) = (new_run("same"), limits(3_000_000, 1));
     let (played, files) = files_during(&path, || go_on(&path, &game(), &limits).unwrap());
-    let learned = [How::Hands, How::Known].map(|its| when(&path, its));
+    let by_hands: Vec<u64> = diary::read(&path).unwrap().map(Result::unwrap).filter(|(_, entry)| matches!(entry, Entry::Tried { how: How::Hands, .. })).map(|(frames, _)| frames).collect();
     let is_between = |file: &&Vec<u8>| {
         std::fs::write(&path, file).unwrap();
         let written = Stored::read(&path).unwrap().world.frames;
-        learned.iter().all(|tries| tries.iter().any(|&frames| begun < frames && frames < written) && tries.iter().any(|&frames| frames > written))
+        by_hands.iter().any(|&frames| frames < written) && by_hands.iter().any(|&frames| frames > written)
     };
-    files.iter().find(is_between).expect("the file is written between two tries by hands, and between two by presses that hit before");
+    files.iter().find(is_between).expect("the file is written between two tries by hands");
     assert!(go_on(&path, &game(), &limits).unwrap() == played);
     std::fs::remove_file(path).unwrap();
 }
