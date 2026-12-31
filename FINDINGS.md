@@ -16315,3 +16315,12 @@ Counted on the thinkpad, 4 cores, other jobs beside it; building and clippy (som
 - **After:** some 135 s. "Killed anywhere" plays 4M frames instead of 5M (at 3M it is killed at two places only). One dream test (15 s) stays, so that no landing breaks dreaming unseen.
 - **Once a day, by `tools/test daily`:** the other five dream tests, supplies, both films, the map, and a new one: somebody gets home from switching on. Four of the first four seeds did, after 29M to 46M frames.
 - **New before a landing:** `bytes`, `diary`, `show` and `verdict` are run as commands; a goal leads somebody to a room nobody stood in (it did in 8 of 12 games within 6M frames, in 5 within 2.1M).
+
+## 2026-12-31: Five small faults that reviews found by reading
+
+Each is true by the code, with a test. How often each strikes wasn't counted, and nothing was played.
+- The last step of a number counted as a failed try where nobody knows what a win leaves.
+- Junk that one dream took, and of which one saver holds a lot, put everybody else into one basket.
+- Who won a thing on the way counted as having come without it. Still open: many who won it on the way hide a few who truly came without it, as only sums are compared.
+- One lucky step without missiles among a few tries said that nobody needs missiles.
+- If the file with saves that came out different couldn't be set aside, the run went on and its next write replaced the only file that held them. Now it stops there. A disk without hard links can't go on then.
