@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Plays a game from switching on to the film of its ending, and nobody has to look after it: a systemd service plays the run in ~/explorer/games/<name>/, begins
+# again after any death or reboot, and is done when the film is there or the days are over. What is promised stands in game.txt there before the first frame.
+# Usage: [MEMORY=16G] [CPUS=0-7] [DAYS=1] tools/whole <rom> <name>      CPUS: without it, all; the job queue counts them as taken
+set -euo pipefail
+[ $# = 2 ] && [[ $2 =~ ^[a-z0-9-]+$ ]] || { sed -n '2,4s/^# //p' "$0"; exit 1; }
+repo=$(cd "$(dirname "$0")/.." && pwd -P)
+folder=${EXPLORER_HOME:-$HOME/explorer}/games/$2
+service=explorer-whole-$2.service
+refuse() { echo "$1" >&2; exit 1; }
+
+git -C "$repo" fetch -q github main
+commit=$(git -C "$repo" rev-parse HEAD)
+[ -z "$(git -C "$repo" status --porcelain)" ] || refuse "this checkout was edited: nobody could say what played"
+git -C "$repo" merge-base --is-ancestor "$commit" github/main || refuse "$commit isn't on main"
+nix build "$repo" --no-link # before the folder, so that a program which fails its tests leaves none
+mkdir -p "$(dirname "$folder")"
+mkdir "$folder" || refuse "there is such a game: systemctl --user status $service"
+
+nix build "$repo" --out-link "$folder/program" # nothing sweeps away what a link names
+mkdir "$folder/tools"
+cp "$repo/tools/capped" "$folder/tools/"
+cp "$repo/write_budget.py" "$folder/"
+cp "$1" "$folder/game.nes"
+chance=$(echo -n "$commit $2" | sha256sum | cut -c1-8)
+cat > "$folder/game.txt" <<END
+commit=$commit
+program=$(realpath "$folder/program")
+rom=$(sha256sum < "$1" | cut -d' ' -f1)
+seed=$((16#$chance))  # of "<commit> <name>": nobody chose it
+memory=${MEMORY:-16G}
+until=$(date -d "+${DAYS:-1} days" +%s)
+END
+
+cat > "$folder/play" <<END
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$folder"
+source game.txt
+rm -rf tmp && mkdir tmp # half a film, if it was killed there
+minutes=\$(((until - \$(date +%s)) / 60))
+minutes=\$((minutes > 0 ? minutes : 0))
+export EXPLORER_HOME=\$PWD TMPDIR=\$PWD/tmp LONG="a whole game" LONG_MINUTES=\$((minutes + 120)) WRITE_GB=5 WAIT_FOR_MEMORY=1 # two hours for the film
+tools/capped "\$memory" "\$program/bin/explorer" play game.nes game.run --seed "\$seed" --threads "\$(nproc)" --minutes \$minutes
+systemctl --user disable $service
+END
+chmod +x "$folder/play"
+
+mkdir -p ~/.config/systemd/user
+cat > ~/.config/systemd/user/"$service" <<END
+[Unit]
+Description=$2 played from switching on to its film
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=$folder/play
+Restart=on-failure
+RestartSec=1min
+RestartSteps=6
+RestartMaxDelaySec=1h
+Nice=19
+${CPUS:+CPUAffinity=$CPUS}
+StandardOutput=append:$folder/log
+StandardError=inherit
+
+[Install]
+WantedBy=default.target
+END
+systemctl --user daemon-reload
+systemctl --user enable --now "$service"
+cat "$folder/game.txt"
+[ "$(loginctl show-user "$USER" -p Linger --value)" = yes ] || echo "after a reboot it goes on only once $USER logs in: loginctl enable-linger"
