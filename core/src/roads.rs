@@ -402,6 +402,18 @@ impl Roads {
         })
     }
 
+    /// The rooms known to touch each: who tried anything there says so by the one she had come from.
+    pub fn beside(&self) -> BTreeMap<u32, BTreeSet<u32>> {
+        let mut beside: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+        for (&room, exits) in &self.rooms {
+            for &before in exits.returned.keys() {
+                beside.entry(room).or_default().insert(before);
+                beside.entry(before).or_default().insert(room);
+            }
+        }
+        beside
+    }
+
     /// The rooms where tries that won this began.
     pub fn won_from(&self, thing: To) -> impl Iterator<Item = u32> + '_ {
         self.rooms.iter().filter(move |(_, exits)| exits.came.contains_key(&thing)).map(|(&room, _)| room)
@@ -777,6 +789,15 @@ mod tests {
     fn a_file_has_counts_in_order_whichever_came_first() {
         let [one, other] = [Counts((0..99).map(|its| (its, 1)).collect()), Counts((0..99).rev().map(|its| (its, 1)).collect())];
         assert_eq!(rmp_serde::to_vec(&one).unwrap(), rmp_serde::to_vec(&other).unwrap());
+    }
+
+    #[test]
+    fn two_rooms_lie_beside_each_other_once_anybody_tried_in_one_who_came_from_the_other() {
+        let mut roads = Roads::default();
+        for (room, before) in [(0, None), (1, Some(0)), (0, Some(1)), (2, Some(1))] {
+            roads.ended(Stand { room, before }, &with(0), &[]);
+        }
+        assert_eq!(roads.beside(), [(0, [1].into()), (1, [0, 2].into()), (2, [1].into())].into());
     }
 
     #[test]

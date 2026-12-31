@@ -16497,7 +16497,7 @@ A third of all frames went to dreams whether or not there was anything to ask: i
   - 100M frames on from a file at 7.0 billion: dreams took 43M, before 31M (jobs 9958, 9959): a file from before gives no times, so each of its 437 rooms was asked in both rounds. No new room and no new goal in either.
   - **The saving in a long game is still only the table's,** reckoned and not played.
 - **Nothing caps the dreams' share.** Reckoned: with 60 rooms and 8,000 places a round may dream 3.5M frames between two rounds of play of 2M, if all rooms are due each time.
-- **Look here first if she is stuck and holds something new:** it counts as more to lend only once some dream took it. A room asked for the first time at 1,000M and last at 5,000M would wait until 9,000M. The same if she lost a thing, the room was asked meanwhile, and she has it again.
+- **Look here first if she is stuck and holds something new:** it counts as more to lend only once some dream took it. (Since Dec 31 from when it is held, but only dead ends are asked again for something new; all other rooms wait until twice as much was played.) A room asked for the first time at 1,000M and last at 5,000M would wait until 9,000M. The same if she lost a thing, the room was asked meanwhile, and she has it again.
 - **The wait between rounds counts play alone now:** after many dreams the next round of play would have had no try.
 - **The table is a floor:** the rule could only choose among askings that were made. It counts a thing as new to lend when a dream first took it.
 - **A file from before** says no time of its dreams: every room begins anew when the run goes on: asked at once, a round later, two later, .. Its diary is set aside, for a dream there has a field more (format 10).
@@ -16752,6 +16752,29 @@ The random tests hold without the exceptions they had, 30,000 worlds each; nobod
 **Why 47 are left in C.** The cheapest way is found with the least of each amount's level: 9 missiles count as 8. By that price 0 of 400,260 pairs are the wrong way round. Only the price that is told afterwards counts what she really has to win still. Whoever has less but is further on in a fight has fewer hits before her; and a way over a supply gets cheaper by the units she has beyond the least of her level, a straight way doesn't.
 
 **Weak:** nothing played. That last bit of a price is so small in C that no draw changed, so it stays. Elsewhere it can be as much as the units within a level cost.
+
+## Who gets something new goes back to her dead ends (Dec 31, branch new-thing-dreams)
+
+Status: counted on the diaries of four fresh games of 500M frames; the change itself not raced.
+
+**Two faults.** Too late: a thing counted as new to lend only once some dream had taken it, and hardly any room was due, so none did: bombs held at 318M played frames were first dreamt with at 368M, in another game not within 70M. Too much at once: from then on, and at each level more of energy or missiles, all rooms were asked again.
+
+**What the diaries say** (two of rare-first, two of the main before it; a dream tells something true if it comes to a room that somebody stands in later, or by bombs, up to the third time that is told):
+
+| why a room was asked | askings of dead ends | M frames | told something true | askings of other rooms | M frames | told something true |
+|---|---|---|---|---|---|---|
+| more to lend | 194 | 17.6 | 10 | 2,211 | 155.9 | 4 |
+| twice as much played | 571 | 49.9 | 29 | 2,601 | 176.1 | 14 |
+| never asked | 215 | 22.4 | 18 | 275 | 19.3 | 6 |
+
+- **A dead end** is a room that at most one other is known to touch (none: a game of one screen, or nobody tried anything there yet). Some 10 of 105 rooms, 22 of 295, 41 of 468 in the natural game at 21.8 billion frames. The file knew it already: each try notes from which room its saver had come.
+- **Now** they are asked again the moment there is something nobody could be lent before, whether or not a dream ever took it, or a level more of an amount. All other rooms wait as they did. No list of what dreams took is asked any more.
+- **The order "latest reached first"** names the front as well (38 of 54 true tellings within the five newest rooms, dead ends first 47), but what bombs open lay 14th to 101st in it.
+- **What it can't find soon:** bombs also open the floors of rooms that are no dead ends, as (3,0) and (19,-7). In one of the four games a wave over all rooms showed (3,0) at once, and some 50 rooms came of it. Such rooms now wait until twice as much was played. The later in a game, the longer that is: first asked at 4 billion and last at 8, not before 12. If play shows that it hurts: each round also the one other room that was asked longest ago, if before something was new.
+- **Next, if this holds:** "twice as much played" is the largest part of what is left, and tells per frame seven times as much at dead ends as elsewhere.
+- A fresh game has at least 40 to 47 times at which something is new to lend (of each amount only the last rise is kept), at least 25 of them in its first 60M frames. With up to 10 dead ends that is reckoned to cost some 20M frames a game or more, where the waves took 43M of 125M dreamt.
+- **Also mended:** what a round's own dreams made lendable counted as new at the very moment the rooms of that round had been asked, so these waited until twice as much was played. What is new is noted once a round now, before its dreams. No test: found by reading, the reviewer made it happen by hand.
+- Scripts: ~/metroid-work/new-thing-dreams/s (dump.rs, orders.py, yield.py, events.py, ends.rs), on the files of jobs 10308 to 10311.
 
 ## No sign that rare-first dreams more (Dec 31, branch vain-dreams)
 
