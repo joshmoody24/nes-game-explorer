@@ -56,6 +56,7 @@ struct GameInfo {
 }
 
 type RetroRun = unsafe extern "C" fn();
+type RetroUnloadGame = unsafe extern "C" fn();
 type RetroSerialize = unsafe extern "C" fn(*mut c_void, usize) -> bool;
 type RetroUnserialize = unsafe extern "C" fn(*const c_void, usize) -> bool;
 
@@ -192,6 +193,7 @@ pub struct Console {
     run: RetroRun,
     serialize: RetroSerialize,
     unserialize: RetroUnserialize,
+    unload: RetroUnloadGame,
     state_size: usize,
     layout: Layout,
     counts: *mut Counts,
@@ -229,6 +231,7 @@ impl Console {
                 run: *library.get(c"retro_run")?,
                 serialize: *library.get(c"retro_serialize")?,
                 unserialize: *library.get(c"retro_unserialize")?,
+                unload: *library.get(c"retro_unload_game")?,
                 state_size: library.get::<unsafe extern "C" fn() -> usize>(c"retro_serialize_size")?(),
                 layout: Layout::default(),
                 counts: library.get::<*mut Counts>(c"retro_interpreted")?.try_as_raw_ptr().context("no counts")?.cast(),
@@ -329,7 +332,7 @@ impl Console {
         chip[1] & 0x18 != 0 || drawn[1] != 0
     }
 
-    /// The picture chip, and what it says of the last line it drew if the picture went off before the frame's end (`drawn` in shim/quicknes.patch).
+    /// The picture chip, and how most of the picture scrolled if its registers no longer hold that at the frame's end (`drawn` in shim/quicknes.patch).
     fn picture_chip<'a>(&self, state: &'a [u8]) -> (&'a [u8], [u8; 3]) {
         let chip = &state[self.layout.picture_chip.clone()];
         (chip, *chip.last_chunk().expect("the chip has its registers"))
@@ -367,6 +370,12 @@ impl Console {
     }
 }
 
+impl Drop for Console {
+    fn drop(&mut self) {
+        unsafe { (self.unload)() } // closing the library frees nothing of what it asked the heap for
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -376,6 +385,24 @@ pub(crate) mod tests {
         let [core, rom] = ["QUICKNES_CORE", "TINY_ROM"].map(|name| std::path::PathBuf::from(std::env::var_os(name).expect("run in the flake's shell")));
         let console = Console::open(&core, &rom, None).unwrap();
         (rom, console)
+    }
+
+    /// The file of a game that differs from it.
+    pub fn another_tiny(change: impl FnOnce(&mut [u8])) -> tempfile::NamedTempFile {
+        let mut game = std::fs::read(std::env::var_os("TINY_ROM").unwrap()).unwrap();
+        change(&mut game);
+        let file = tempfile::NamedTempFile::new_in("/dev/shm").unwrap();
+        std::fs::write(&file, game).unwrap();
+        file
+    }
+
+    /// state, about to play a program at $0300 without a picture or its interrupt.
+    pub fn playing(state: &[u8], program: &[u8]) -> Vec<u8> {
+        let mut state = state.to_vec();
+        block(&mut state, "PPUR")[..2].fill(0);
+        block(&mut state, "CPUR")[..2].copy_from_slice(&[0x00, 0x03]);
+        block(&mut state, "LRAM")[0x300..][..program.len()].copy_from_slice(program);
+        state
     }
 
     fn any_buttons(dice: &mut Dice) -> u16 {
@@ -498,6 +525,29 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_bar_that_stands_still_does_not_hide_how_the_rest_scrolls() {
+        let mut console = tiny().1;
+        console.hold(0, 300);
+        let state = console.now().unwrap();
+        for (until_the_second, wanted) in [(18, [77, 34]), (3, [5, 6])] { // times 1280 cycles, as above
+            #[rustfmt::skip]
+            let program = [
+                0x2C, 0x02, 0x20, 0x10, 0xFB, // until the picture ends
+                0xA9, 77, 0x8D, 0x05, 0x20, 0xA9, 34, 0x8D, 0x05, 0x20, // the upper part's scroll
+                0xA9, 0x18, 0x8D, 0x01, 0x20,
+                0xA0, until_the_second, 0xA2, 0x00, 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xFA, // wait
+                0xA9, 5, 0x8D, 0x05, 0x20, 0xA9, 6, 0x8D, 0x05, 0x20, // the lower part's
+                0x4C, 0x00, 0x03,
+            ];
+            let mut state = playing(&state, &program);
+            block(&mut state, "PPUR")[..12].fill(0);
+            console.load(&state).unwrap();
+            console.hold(0, 4);
+            assert_eq!(console.scroll(&console.now().unwrap()), wanted);
+        }
+    }
+
+    #[test]
     fn a_sprite_is_hit_only_by_its_own_lines() {
         let mut console = tiny().1;
         console.hold(0, 300);
@@ -525,12 +575,8 @@ pub(crate) mod tests {
 
     #[test]
     fn a_sprite_is_hit_alike_with_a_picture_and_without() {
-        let (core, rom) = (std::env::var_os("QUICKNES_CORE").unwrap(), std::env::var_os("TINY_ROM").unwrap());
-        let mut game = std::fs::read(rom).unwrap();
-        game[5] = 0; // its tiles in memory, so in the state
-        let of_game = tempfile::NamedTempFile::new_in("/dev/shm").unwrap();
-        std::fs::write(&of_game, game).unwrap();
-        let mut console = Console::open(core.as_ref(), of_game.path(), None).unwrap();
+        let game = another_tiny(|game| game[5] = 0); // its tiles in memory, so in the state
+        let mut console = Console::open(std::env::var_os("QUICKNES_CORE").unwrap().as_ref(), game.path(), None).unwrap();
         console.hold(0, 300);
         let start = console.now().unwrap();
         let mut dice = Dice::new(&[3]);
@@ -632,6 +678,18 @@ pub(crate) mod tests {
         block(&mut state, "LRAM")[0x300..][..6].copy_from_slice(&[0xEE, 0x14, 0x40, 0x4C, 0x00, 0x03]);
         console.load(&state).unwrap();
         console.hold(0, 600); // the core ended the process
+    }
+
+    #[test]
+    fn a_closed_console_leaves_nothing_behind() {
+        let pages = || std::fs::read_to_string("/proc/self/statm").unwrap().split(' ').nth(1).unwrap().parse::<i64>().unwrap();
+        let grown = || {
+            let before = pages();
+            (0..200).for_each(|_| drop(tiny()));
+            (pages() - before) / 200
+        };
+        let each = [(); 5].map(|()| grown()); // other tests ask for memory meanwhile, but not all the time
+        assert!(each.iter().any(|&pages| pages < 5), "pages a console: {each:?}");
     }
 
     /// Memory with odd values, the stack's among them, as lent copies have: the processor often runs wild, and comes to where no game does.

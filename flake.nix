@@ -17,6 +17,7 @@
         TINY_ROM = tiny "";
         TINY_SLOW_DEATH_ROM = tiny "-DDYING_FRAMES=3000";
         TINY_HUNGRY_ROM = tiny "-DHUNGRY=1";
+        TINY_FORGETS_ROM = tiny "-DFORGETS=1";
         TINY_TWO_DOORS_ROM = tiny "-DDOORS=2 -DDOOR_SHOTS=20 -DBOX_AMMO=0 -DHAZARD=0";
       };
       tiny = knobs: pkgs.runCommand "tiny.nes" { nativeBuildInputs = [ pkgs.cc65 ]; } "sh ${./tiny}/build $out ${knobs}";

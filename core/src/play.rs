@@ -209,6 +209,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
         console.save(&mut state)?;
         let now = console.whole_memory(&state);
         let changed_now = changes(&memory, &now);
+        // TODO by Jan 15, 2027: a game whose picture interrupt leaves other bytes on the stack each time is never seen to wait, so its game over gets no START
         // step > 1: needless, but without it START can come a step earlier; it may go with the next change of play
         idle_steps = if step > 1 && changed_now == changed { idle_steps + 1 } else { 0 };
         (memory, changed) = (now, changed_now);

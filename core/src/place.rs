@@ -111,9 +111,9 @@ impl Camera {
     }
 }
 
-/// d the short way round.
+/// d the short way round. Half a round is as short both ways: it goes d's way, so that there and back comes to nothing.
 pub fn short_way(d: i64, round: i64) -> i64 {
-    (d + round / 2).rem_euclid(round) - round / 2
+    d.signum() * (round / 2 - (round / 2 - d.abs()).rem_euclid(round))
 }
 
 /// The set of sprite tiles on screen as one number.
@@ -154,6 +154,17 @@ mod tests {
                 let along = |at: i64| if k == 0 { [at, 0] } else { [0, at] };
                 let slid: Vec<Point> = [0].into_iter().chain((0..=(SCREEN[k] - 1) / px).rev().map(|n| n * px)).map(along).collect();
                 assert_eq!(stands(along(SCREEN[k]), &slid).last(), Some(&([0, 0], true)), "{px} px a step along {k}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_menu_half_a_screen_away_moves_nobody_for_good() {
+        for (k, half) in [(0, 128), (1, 120)] {
+            for scroll in [half, SCREEN[k] + half] {
+                let along = |at: i64| if k == 0 { [at, 7] } else { [7, at] };
+                let visit = [[along(0); 5], [along(scroll); 5]].concat();
+                assert_eq!(stands(along(scroll), &visit.repeat(10)).last(), Some(&(along(scroll), true)), "at {scroll} along {k}");
             }
         }
     }

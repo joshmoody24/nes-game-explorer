@@ -3,7 +3,7 @@
 .import __STACK_START__, __STACK_SIZE__
 .export __STARTUP__ : absolute = 1
 .exportzp _frame, _scroll_x, _scroll_y, _screen, _show
-.export _draw_row, _lay_screens
+.export _draw_row, _lay_screens, _forget_all
 .importzp sp, ptr1
 
 .segment "HEADER"
@@ -83,6 +83,8 @@ _draw_row:
     cpy #16
     bne @cell
     rts
+
+_forget_all = zerobss
 
 ; void __fastcall__ lay_screens(unsigned char how): the MMC1 takes its control byte a bit at a time
 _lay_screens:
