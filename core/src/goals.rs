@@ -14,7 +14,7 @@ use crate::archive::Save;
 use crate::counts::{fullness, level, most_of, Entry, Held, Hoard, Kind};
 use crate::dreams::{Dream, Pushed, Win, A_TRY, NO_LUCK};
 use crate::fights::{fight, fights, line, to_its_end, won_next_door};
-use crate::lend::{self, Thing};
+use crate::lend::Thing;
 use crate::place::Point;
 use crate::roads::{Far, Gave, Holding, InDreams, LastStep, LastSteps, Passages, Roads, Step, To, Ways};
 use crate::world::World;
@@ -536,9 +536,9 @@ fn doors(world: &World, roads: &Roads, end: Point, dreamt: &Dreamt, items: &BTre
         // Where what is fought for wasn't won, nobody could come: the hardest of it tells which those are.
         let could_come = |room: &Point| {
             let askings: Vec<&Dream> = asked.iter().filter(|dream| dream.room == *room).copied().collect();
-            let had = |thing: &Thing| askings.iter().filter(|dream| world.came_to(end, dream).is_some() || dream.found.iter().flat_map(|found| &found.marks).flat_map(lend::things).any(|won| won == *thing)).copied().collect::<Vec<_>>();
+            let had = |one: &Pushed| askings.iter().filter(|dream| world.came_to(end, dream).is_some() || dream.found.iter().any(|found| found.number == one.number)).copied().collect::<Vec<_>>();
             let fights = won_next_door(world, *room, dreamt.from.get(room).map_or(&[], Vec::as_slice));
-            fights.keys().map(had).min_by_key(Vec::len).unwrap_or(askings)
+            fights.into_values().map(had).min_by_key(Vec::len).unwrap_or(askings)
         };
         let askings: Vec<&Dream> = rooms.iter().flat_map(could_come).collect();
         let came = askings.iter().filter(|dream| world.came_to(end, dream).is_some_and(|end| world.door(dream, end) == door)).count() as u64;
@@ -1306,6 +1306,21 @@ mod tests {
         assert_eq!(to_tell(&world, &Hoard::default()).iter().filter(|entry| entry.is_number()).map(|entry| entry.byte).collect::<Vec<_>>(), [4, 5], "so both are told");
     }
 
+    /// The first red door: four dreams came through, and the game's list told each at another place of it that the door is open. So nobody asked for anything.
+    #[test]
+    fn the_same_win_noted_at_another_place_each_time_is_fought_for() {
+        let places = [4, 8, 16].map(|bits| Thing { byte: 3, bits, least: bits });
+        let mut world = world(&[]);
+        world.pushed.push(Pushed { room: STATUES, number: Move { byte: 4, rises: true }, leaves: places.map(|won| (won.byte, won.bits, won.least)).to_vec(), signs: Vec::new(), at: Some(9) });
+        world.roads.things.extend(places.map(win));
+        [&places[..1], &places[1..2], &[]].into_iter().for_each(|took| dream(&mut world, took, 1));
+        let won_told = |world: &mut World| tell_of_fights(world, Vec::new()).into_iter().filter(|entry| entry.kind == Kind::Won).count();
+        assert_eq!(won_told(&mut world), 0, "so far it may be luck");
+        dream(&mut world, &places[2..], 1);
+        assert_eq!((won_told(&mut world), takes(&world)), (1, vec![win(places[0])]));
+        assert_eq!(who_goes(&world.for_who_goes())[0].search.asks.first[&win(places[0])].len(), 1, "by moving the number on");
+    }
+
     #[test]
     fn who_cannot_last_fights_on_where_nobody_knows_how_to_get_more() {
         let mut world = world_with_a_fight(&[([0, 0, 2], STATUES, 0, 0), ([0, 0, 40], HER_ROOM, 0, 0)]);
@@ -1461,12 +1476,13 @@ mod tests {
     fn where_it_was_not_won_nobody_could_come_and_that_tells_nothing_of_the_way_on() {
         let mut world = world_with_a_fight(&[]);
         (world.frames, world.tries) = (10_000, 100);
-        let asked = |marks: Vec<(usize, u8, u8)>| Dream { room: STATUES, tries: Some(30), found: vec![Found { number: Move { byte: 4, rises: true }, marks, wins: 1, tries: 1, at: Some(9) }], ..Dream::default() };
+        let won = Found { number: Move { byte: 4, rises: true }, marks: Vec::new(), wins: 1, tries: 1, at: Some(9) };
+        let asked = |found: Vec<Found>| Dream { room: STATUES, tries: Some(30), found, ..Dream::default() };
         let price = |world: &World| doors_behind(world)[0].1;
         let at_first = price(&world);
         world.dreams.push(asked(Vec::new()));
         assert_eq!(price(&world), at_first);
-        world.dreams.push(asked(vec![(3, 4, 4)]));
+        world.dreams.push(asked(vec![won]));
         assert!(price(&world) > at_first, "it was won and nobody came");
     }
 
