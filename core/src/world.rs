@@ -115,6 +115,7 @@ impl World {
     pub fn dreamt(&mut self, dreams: Vec<Dream>) {
         let frames: u64 = dreams.iter().map(|dream| dream.frames).sum();
         (self.frames, self.dreamt) = (self.frames + frames, self.dreamt + frames);
+        self.learned_at += frames; // or after many dreams nobody would play before the next
         self.roads.things.extend(goals::taken(&dreams)); // from here on tries say how much they held of it
         self.dreams.extend(dreams);
         self.learn_pushed();
@@ -238,7 +239,11 @@ impl World {
 
     /// The rooms a dream came to, but for those it came to by being lent another whereabouts: it saw no way there.
     pub fn came<'a>(&'a self, dream: &'a Dream) -> impl Iterator<Item = &'a End> {
-        dream.ends.iter().filter(|end| end.took.iter().all(|thing| !self.evidence.says_where(thing.byte)))
+        dream.ends.iter().filter(|end| self.is_way(end))
+    }
+
+    pub fn is_way(&self, end: &End) -> bool {
+        end.took.iter().all(|thing| !self.evidence.says_where(thing.byte))
     }
 
     pub fn came_to<'a>(&'a self, end: Point, dream: &'a Dream) -> Option<&'a End> {

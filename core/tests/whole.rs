@@ -249,7 +249,7 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
 fn what_differs(one: &World, other: &World) -> Vec<&'static str> {
     let differs = [
         ("archive", one.archive != other.archive), ("lines", one.lines != other.lines), ("tally", one.tally != other.tally), ("evidence", one.evidence != other.evidence),
-        ("dreams", one.dreams != other.dreams), ("roads", one.roads != other.roads), ("costs", one.costs != other.costs), ("rooms", one.rooms != other.rooms),
+        ("dreams", one.dreams != other.dreams), ("lent", one.lent != other.lent), ("roads", one.roads != other.roads), ("costs", one.costs != other.costs), ("rooms", one.rooms != other.rooms),
         ("tries", (one.tries, one.tries_for_goals, one.made) != (other.tries, other.tries_for_goals, other.made)), ("frames", (one.frames, one.dreamt) != (other.frames, other.dreamt)),
     ];
     differs.into_iter().filter(|(_, differs)| *differs).map(|(what, _)| what).collect()

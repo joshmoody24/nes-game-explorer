@@ -461,7 +461,7 @@ fn origins(world: &World, saves: &[Id]) -> Result<Vec<Origin<Packed>>> {
 fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) -> Result<Vec<Asked<Packed>>> {
     let names = dreams::names(&world.dreams, |byte| world.tally.counts(byte));
     let rooms: Vec<Point> = saves.keys().copied().collect();
-    dreams::to_ask(&rooms, &world.dreams, world.lent.since, world.frames).into_iter().map(|room| {
+    dreams::to_ask(&rooms, &world.dreams, |end| world.is_way(end), world.lent.since(&world.roads.things), world.frames).into_iter().map(|room| {
         let from = saves.get_mut(&room).expect("a room with saves");
         dice.shuffle(from);
         Ok(Asked { room, origins: origins(world, from)?, names: names.get(&room).cloned().unwrap_or_default(), at: world.frames, seed: dice.throw() as i64 })
@@ -496,6 +496,8 @@ fn dream(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &m
 mod tests {
     use super::*;
     use crate::archive::Entrance;
+    use crate::dreams::Dream;
+    use crate::lend::Thing;
     use std::collections::BTreeSet;
 
     #[test]
@@ -543,6 +545,18 @@ mod tests {
         let (world, mut dice) = (world(&[[0, 0]]), Dice::new(&[1]));
         let orders: BTreeSet<Vec<Point>> = (0..3).map(|_| askings(&world, by_room(&world), &mut dice).unwrap()[0].origins.iter().map(|origin| origin.position).collect()).collect();
         assert_eq!(orders.len(), 3);
+    }
+
+    #[test]
+    fn something_new_to_lend_has_a_room_asked_again_once_a_dream_took_it() {
+        let (mut world, thing) = (world(&[[0, 0]]), Thing { byte: 1, bits: 1, least: 1 });
+        world.dreams = [1, 100].map(|asked_at| Dream { room: [0, 0], asked_at, ..Dream::default() }).to_vec();
+        world.lent.see(&[thing], 101);
+        world.frames = 102;
+        let is_asked = |world: &World| !askings(world, by_room(world), &mut Dice::new(&[1])).unwrap().is_empty();
+        assert!(!is_asked(&world));
+        world.roads.things.insert((1, 1));
+        assert!(is_asked(&world));
     }
 
     #[test]

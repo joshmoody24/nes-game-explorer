@@ -166,20 +166,21 @@ pub struct Found {
     pub at: Option<u8>,
 }
 
-/// The rooms whose answer could be another by now: nobody asked yet, or there was less to lend; or the run has come twice as far as by the last asking, counted from
+/// The rooms whose answer could be another by now: nobody asked yet, or there was less to lend of what dreams took; or the run has come twice as far as by the last asking, counted from
 /// when the room last told something that may still be luck, or was first asked. So what was seen once is soon asked again, and a no ever more seldom, but always once more.
-pub fn to_ask(rooms: &[Point], before: &[Dream], more_to_lend_since: u64, frames: u64) -> Vec<Point> {
+/// is_way: whether she can walk where a dream came to.
+pub fn to_ask(rooms: &[Point], before: &[Dream], is_way: impl Fn(&End) -> bool, more_to_lend_since: u64, frames: u64) -> Vec<Point> {
     let mut told: FxHashMap<(Point, Option<Move>), usize> = FxHashMap::default();
     let mut askings: FxHashMap<Point, (u64, &Dream)> = FxHashMap::default(); // since when its answer is waited for, and the last
     for dream in before {
-        let tells = dream.ends.iter().map(|end| (end.room, None)).chain(dream.found.iter().map(|found| (dream.room, Some(found.number))));
+        let tells = dream.ends.iter().filter(|end| is_way(end)).map(|end| (end.room, None)).chain(dream.found.iter().map(|found| (dream.room, Some(found.number))));
         let mut may_be_luck = false;
         for what in tells {
             let times = told.entry(what).or_default();
             *times += 1;
             may_be_luck |= *times <= NO_LUCK;
         }
-        let since = askings.get(&dream.room).filter(|_| !may_be_luck).map_or(dream.asked_at, |(since, _)| *since);
+        let since = askings.get(&dream.room).filter(|(_, last)| !may_be_luck && last.asked_at > 0).map_or(dream.asked_at, |(since, _)| *since);
         askings.insert(dream.room, (since, dream));
     }
     let is_due = |(since, last): &(u64, &Dream)| last.asked_at < more_to_lend_since || frames - since >= 2 * (last.asked_at - since);
@@ -796,33 +797,40 @@ mod tests {
     fn a_room_is_asked_ever_more_seldom_until_there_is_more_to_lend() {
         let mut before = Vec::new();
         for frames in 10..100 {
-            if !to_ask(&[HERE], &before, 0, frames).is_empty() {
+            if !to_ask(&[HERE], &before, |_| true, 0, frames).is_empty() {
                 before.push(asked(HERE, frames, &[], &[]));
             }
         }
         assert_eq!(before.iter().map(|dream| dream.asked_at).collect::<Vec<_>>(), [10, 11, 12, 14, 18, 26, 42, 74]);
-        assert_eq!([74, 75].map(|since| to_ask(&[HERE], &before, since, 100)), [vec![], vec![HERE]]);
+        assert_eq!([74, 75].map(|since| to_ask(&[HERE], &before, |_| true, since, 100)), [vec![], vec![HERE]]);
     }
 
     #[test]
     fn what_may_be_luck_is_soon_asked_again_and_what_came_often_enough_is_not() {
-        let quiet = [asked(HERE, 0, &[], &[]), asked(HERE, 50, &[], &[])];
-        for (ends, numbers) in [(&[FAR][..], &[][..]), (&[], &[NUMBER])] {
+        let quiet = [asked(HERE, 1, &[], &[]), asked(HERE, 50, &[], &[])];
+        for (ends, numbers, is_way, due) in [(&[FAR][..], &[][..], true, [false, true, true, false]), (&[], &[NUMBER], false, [false, true, true, false]), (&[FAR], &[], false, [false; 4])] {
             let is_due = |times: u64| {
                 let told = (51..=50 + times).map(|at| asked(HERE, at, ends, numbers));
-                !to_ask(&[HERE], &quiet.iter().cloned().chain(told).collect::<Vec<_>>(), 0, 51 + times).is_empty()
+                !to_ask(&[HERE], &quiet.iter().cloned().chain(told).collect::<Vec<_>>(), |_| is_way, 0, 51 + times).is_empty()
             };
-            assert_eq!([0, 1, 3, 5].map(is_due), [false, true, true, false]);
+            assert_eq!([0, 1, 3, 5].map(is_due), due);
         }
-        let of_others = [asked(HERE, 0, &[], &[NUMBER]), asked(BESIDE, 0, &[], &[NUMBER]), asked(FAR, 0, &[], &[NUMBER]), asked(HERE, 50, &[], &[]), asked(HERE, 51, &[], &[NUMBER])];
-        assert_eq!(to_ask(&[HERE], &of_others, 0, 52), [HERE], "a number is another in each room");
+        let of_others = [asked(HERE, 1, &[], &[NUMBER]), asked(BESIDE, 1, &[], &[NUMBER]), asked(FAR, 1, &[], &[NUMBER]), asked(HERE, 50, &[], &[]), asked(HERE, 51, &[], &[NUMBER])];
+        assert_eq!(to_ask(&[HERE], &of_others, |_| true, 0, 52), [HERE], "a number is another in each room");
+    }
+
+    #[test]
+    fn a_room_whose_askings_have_no_time_begins_anew() {
+        let undated = [asked(HERE, 0, &[], &[]), asked(HERE, 0, &[], &[])];
+        let then = |asked_at: &[u64], frames| to_ask(&[HERE], &undated.iter().cloned().chain(asked_at.iter().map(|&at| asked(HERE, at, &[], &[]))).collect::<Vec<_>>(), |_| true, 0, frames);
+        assert_eq!([then(&[], 900), then(&[900], 901), then(&[900, 901], 902), then(&[900, 902], 903)], [vec![HERE], vec![HERE], vec![HERE], vec![]]);
     }
 
     #[test]
     fn new_rooms_are_asked_first_and_then_who_took_longest() {
         let took = |room, frames| Dream { room, frames, ..Dream::default() };
-        assert_eq!(to_ask(&[FAR, HERE, BESIDE], &[took(HERE, 9), took(FAR, 5)], 0, 1), [BESIDE, HERE, FAR]);
-        assert!(to_ask(&[], &[took(HERE, 9)], 0, 1).is_empty(), "nobody stands there");
+        assert_eq!(to_ask(&[FAR, HERE, BESIDE], &[took(HERE, 9), took(FAR, 5)], |_| true, 0, 1), [BESIDE, HERE, FAR]);
+        assert!(to_ask(&[], &[took(HERE, 9)], |_| true, 0, 1).is_empty(), "nobody stands there");
     }
 
     #[test]

@@ -16374,7 +16374,8 @@ A third of all frames went to dreams whether or not there was anything to ask: i
 | that, and anew with each thing to lend | 17,797 | 968 | 129 | 69 |
 
 - **Built: the fourth.** News is what fewer than four askings told so far (a room nobody stood in, a number that wins). The share of a third, the three turns and the list of rooms to ask soon went out; what dreams don't use, play gets.
-- **More to lend** is a new thing, or twice as much of one: ten missiles after nine open hardly anything, and each time all rooms are asked.
+- **More to lend** is a new thing, or twice as much of one, that some dream took. The first form counted whatever a save holds: junk turned up nearly every round, all rooms were asked each time, and dreams took 150M of a fresh game's first 300M frames (job 9647).
+- **The wait between rounds counts play alone now:** after many dreams the next round of play would have had no try.
 - **The table is a floor:** the rule could only choose among askings that were made. It counts a thing as new to lend when a dream first took it.
-- **A file from before** says no time of its dreams: every room is asked once when the run goes on. Its diary is set aside, for a dream there has a field more (format 8).
+- **A file from before** says no time of its dreams: every room begins anew when the run goes on: asked at once, a round later, two later, .. Its diary is set aside, for a dream there has a field more (format 8).
 - Script: ~/metroid-work/dreams-once/s/ask.rs (job 9622).

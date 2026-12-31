@@ -34,21 +34,23 @@ impl Thing {
     }
 }
 
-/// The most of each thing that there ever was to lend, as long as it hasn't doubled.
+/// Of each thing how much there was to lend, and the run's frames since when: since it was new, or twice as much as before.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Lent {
-    most: BTreeMap<Win, u8>,
-    /// The run's frames when there was last something new, or twice as much of it
-    pub since: u64,
-}
+pub struct Lent(BTreeMap<Win, (u8, u64)>);
 
 impl Lent {
     pub fn see(&mut self, things: &[Thing], frames: u64) {
-        let more: Vec<_> = things.iter().filter(|thing| self.most.get(&(thing.byte, thing.bits)).is_none_or(|most| thing.least / 2 >= *most)).map(|thing| ((thing.byte, thing.bits), thing.least)).collect();
-        if !more.is_empty() {
-            self.most.extend(more);
-            self.since = frames;
+        for thing in things {
+            let (most, since) = self.0.entry((thing.byte, thing.bits)).or_default();
+            if thing.least / 2 >= *most {
+                (*most, *since) = (thing.least, frames);
+            }
         }
+    }
+
+    /// Since when there is as much of these as now.
+    pub fn since(&self, things: &BTreeSet<Win>) -> u64 {
+        things.iter().filter_map(|thing| self.0.get(thing)).map(|(_, since)| *since).max().unwrap_or(0)
     }
 }
 
@@ -267,7 +269,7 @@ mod tests {
         let ([key, other], ammo) = ([1, 2].map(|bits| Thing { byte: 1, bits, least: bits }), |least| Thing { byte: 2, bits: 255, least });
         let mut lent = Lent::default();
         let seen = [vec![], vec![key], vec![key, ammo(5)], vec![ammo(9)], vec![key, ammo(9)], vec![ammo(10)], vec![ammo(19)], vec![key, other, ammo(6)], vec![ammo(20)], vec![ammo(255)]];
-        let since: Vec<u64> = (1..).zip(&seen).map(|(frames, things)| { lent.see(things, frames); lent.since }).collect();
-        assert_eq!(since, [0, 2, 3, 3, 3, 6, 6, 8, 9, 10]);
+        let since: Vec<u64> = (1..).zip(&seen).map(|(frames, things)| { lent.see(things, frames); lent.since(&[(1, 1), (2, 255)].into()) }).collect();
+        assert_eq!(since, [0, 2, 3, 3, 3, 6, 6, 6, 9, 10], "of the other key nobody asked");
     }
 }
