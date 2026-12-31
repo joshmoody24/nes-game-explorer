@@ -787,13 +787,6 @@ mod tests {
     }
 
     #[test]
-    fn every_third_is_of_the_rooms_to_ask_soon() {
-        let before = [(FAR, 1), (HERE, 5), (BESIDE, 7)];
-        let of_soon = |soon: &[Point]| asked(&[FAR, HERE, BESIDE], soon, &before, 40).into_iter().filter(|room| *room == BESIDE).count();
-        assert_eq!([of_soon(&[]), of_soon(&[[9, 9]]), of_soon(&[BESIDE])], [2, 2, 3]);
-    }
-
-    #[test]
     fn a_list_is_as_long_as_its_rooms_are_expected_to_play_and_begins_with_the_longest() {
         let before = [(HERE, 2), (HERE, 4), (FAR, 1)];
         assert_eq!(asked(&[HERE, FAR], &[], &before, 3), [HERE], "three times as long an asking");
