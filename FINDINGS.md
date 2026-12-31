@@ -16677,7 +16677,7 @@ Time to find who goes, three stored games, before and after, the better of two r
 
 ## A door that others passed in play costs no more than it cost them all (Dec 31, branch played-counts)
 
-**What was wrong**, read from a copy of the natural game 9702 (some 20.7 billion frames, nothing played). All of 1,031,576 goal turns began in the first shaft or farther back, though savers stood up to nine rooms nearer. At one door on the way one in 36 tries had come through in play, all by savers with 64 missiles or more. Amounts count by doublings, so a saver with 57 compares with none of those, and what a passage costs her "at first" was what dreams said, 4,647 or more. So who stood nearest was priced 6,079 and who stood farther back with 66 missiles 1,434.
+**What was wrong**, read from a copy of the natural game 9702 (some 20.7 billion frames, nothing played). All of 1,031,576 goal turns began in the first shaft or farther back, though savers stood nearer: some with the item it takes up to six rooms on, others without it in the hall before the goal. At one door on the way one in 36 tries had come through in play, all by savers with 64 missiles or more. Amounts count by doublings, so a saver with 57 compares with none of those, and what a passage costs her "at first" was what dreams said, 4,647 or more. So who stood nearest was priced 6,079 and who stood farther back with 66 missiles 1,434.
 
 **Now** a passage costs at first what it cost everybody together in play once anybody came through, if that is less than dreams say. Her own vain tries make it dearer as before.
 

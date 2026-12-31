@@ -433,7 +433,7 @@ impl Tried {
 struct Prices {
     /// She counts as having no more than this. None: with what she has
     most: Option<Holding>,
-    /// What each passage cost in dreams or, if somebody came through in play and that is less, everybody; and everybody if no dreams tell
+    /// What each passage costs whom no try tells about. The cheaper of what dreams and play show: else a door that only the fullest passed keeps the dreams' price for all others
     at_first: Vec<u64>,
     /// By the number of what somebody held who tried there: what they cost her
     of_tried: Vec<(usize, Vec<u64>)>,
@@ -498,9 +498,10 @@ impl<'a> Laid<'a> {
     fn at_first(&self) -> Vec<u64> {
         let (tries, told) = self.sums(&self.telling);
         self.in_dreams.iter().zip(told).map(|(in_dreams, [came, left_out, went_back])| {
+            let in_play = (came > 0).then(|| (tries - left_out).div_ceil(came));
             // Where only those came through who had come from there, no less than all others tried in vain
-            let in_play = if came > 0 || went_back == 0 { (tries - left_out).div_ceil(came.max(1)).max(1) } else { tries.div_ceil(went_back).max(tries - left_out) };
-            in_dreams.map_or(in_play, |dreams| if came > 0 { dreams.tries.min(in_play) } else { dreams.tries })
+            let in_vain = || (tries - left_out).max(if went_back > 0 { tries.div_ceil(went_back) } else { 1 });
+            in_dreams.map(|dreams| dreams.tries).into_iter().chain(in_play).min().unwrap_or_else(in_vain)
         }).collect()
     }
 
