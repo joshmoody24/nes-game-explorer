@@ -3,14 +3,14 @@
 use std::cmp::Reverse;
 use std::sync::Arc;
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
 use crate::counts::{Held, Hoard, Kind, SURE};
 use crate::shared::Shared;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Visit {
-    #[serde(deserialize_with = "read")]
+    #[serde(skip)] // a file has it beside the saves (archive.rs)
     pub held: Arc<[u8]>,
     /// Steps from the start
     pub length: u64,
@@ -20,10 +20,6 @@ pub struct Visit {
 pub fn shared(held: Held) -> Arc<[u8]> {
     static HELD: Shared<u8> = Shared::new();
     HELD.once(held)
-}
-
-fn read<'de, D: Deserializer<'de>>(from: D) -> Result<Arc<[u8]>, D::Error> {
-    Held::deserialize(from).map(shared)
 }
 
 impl Visit {
