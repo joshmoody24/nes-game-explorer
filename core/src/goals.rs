@@ -115,15 +115,22 @@ impl Dreamt {
 
 pub type Ends = BTreeMap<Point, Dreamt>;
 
-/// Every room that dreams came to.
+/// Every room that dreams came to by a way that somebody could go, or where somebody stood.
 fn ends_of(world: &World) -> Ends {
     let mut ends = Ends::new();
-    for (from, end) in world.dreams.iter().flat_map(|dream| world.came(dream).map(|end| (dream.room, end))) {
+    for (from, end) in world.dreams.iter().flat_map(|dream| world.came(dream).map(|end| (dream.room, end))).filter(|(from, end)| world.rooms.contains_key(&end.room) || can_follow(world, *from, &end.took)) {
         let dreamt = ends.entry(end.room).or_default();
         dreamt.from.insert(from);
         dreamt.took.push(end.took.clone());
     }
     ends
+}
+
+/// What nobody ever held, the dream won on its way by moving a number on. If no number there is known to win any of what it took, that was luck. Any, though somebody holds
+/// that already: a true win leaves this and that beside what is known of it, and to lose a real goal is worse than to keep a false one.
+fn can_follow(world: &World, from: Point, took: &[Thing]) -> bool {
+    let was_held = |thing: &Thing| world.tally.was_held((thing.byte, thing.bits));
+    took.iter().all(was_held) || world.pushed.iter().any(|one| one.room == from && one.wins().any(|won| took.contains(&won)))
 }
 
 fn ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
@@ -161,9 +168,13 @@ pub fn sure_ends(world: &World) -> impl Iterator<Item = (Point, Dreamt)> + '_ {
     sought(world).into_iter().map(|(room, dreamt)| (room, dreamt.of_today(world)))
 }
 
-/// Where to dream soon: from there dreams came to an end that isn't sure yet.
+/// Where to dream soon: from there dreams came where nobody stood, but too few to be sure. Those that nobody can follow count too, for more of them would tell nothing new.
 pub fn unsure(world: &World) -> BTreeSet<Point> {
-    unsure_ends(world).flat_map(|(_, dreamt)| dreamt.from).collect()
+    let mut from: BTreeMap<Point, Vec<Point>> = BTreeMap::new();
+    for dream in &world.dreams {
+        world.came(dream).filter(|end| !world.rooms.contains_key(&end.room)).for_each(|end| from.entry(end.room).or_default().push(dream.room));
+    }
+    from.into_values().filter(|from| from.len() < NO_LUCK).flatten().collect()
 }
 
 /// Each end as the run tells of it. lost: of the sure ones, how many knew no way when that was last found.
@@ -444,7 +455,7 @@ mod tests {
     use crate::archive::{Archive, Entrance};
     use crate::choice::Choice;
     use crate::lend::End;
-    use crate::counts::Entry;
+    use crate::counts::{Entry, Tally};
     use crate::dice::Dice;
     use crate::dreams::{Pushed, Dream, Found, Move};
     use crate::keep::Visit;
@@ -473,6 +484,8 @@ mod tests {
         let entry = |byte, mask, kind| Entry { byte, mask, kind };
         let hoard = vec![entry(0, 1, Kind::Item), entry(0, 128, Kind::Item), entry(1, 2, Kind::Proven), entry(2, 255, Kind::Proven)];
         world.archive.rehoard(Hoard(hoard), Vec::new());
+        world.tally = Tally::new(vec![0; 10], &[]);
+        world.tally.see(&[255, 255, 255, 0, 0, 0, 0, 0, 0, 0]);
         world.pushed = vec![Pushed { room: HIS_ROOM, number: crate::dreams::Move::down(9), leaves: vec![(0, 1, 1)], signs: Vec::new(), at: None }, Pushed { room: HER_ROOM, number: crate::dreams::Move::down(9), leaves: vec![(1, 2, 2)], signs: Vec::new(), at: None }];
         world.rooms = FxHashMap::from_iter([(START, 0), (STATUES, 1), (HIS_ROOM, 2), (HER_ROOM, 3)]);
         world.roads.things = all();
@@ -499,6 +512,31 @@ mod tests {
         dream(&mut world, &[HIS], 3);
         assert_eq!(sure_ends(&world).count(), 1);
         assert_eq!(world.dreams.iter().filter(|dream| world.came_to(BEHIND, dream).is_some()).count(), 3);
+    }
+
+    #[test]
+    fn a_room_dreamt_of_is_no_goal_while_nobody_can_win_what_the_dreams_won_on_the_way() {
+        let mut world = world_with_a_fight(&[([0; 3], STATUES, 0, 0)]);
+        let goals = |world: &World| sure_ends(world).map(|(end, dreamt)| (end, dreamt.took.len())).collect::<Vec<_>>();
+        assert_eq!(goals(&world), [(BEHIND, 3)], "nobody has won it, but the number is known to win it");
+        let won = world.pushed.pop().unwrap();
+        assert_eq!((goals(&world), unsure(&world).len()), (vec![], 0), "that was luck");
+        dream(&mut world, &[HIS], 3);
+        assert_eq!(goals(&world), [(BEHIND, 3)], "another way there");
+        world.dreams.truncate(1);
+        assert_eq!(unsure(&world), [STATUES].into(), "whether it was luck, only more dreams there tell");
+        dream(&mut world, &[Thing { byte: 3, bits: 4, least: 4 }], 2);
+        world.pushed.push(won);
+        assert_eq!(goals(&world), [(BEHIND, 3)], "it came to be known again");
+        world.pushed.last_mut().unwrap().leaves = vec![(0, 1, 1)];
+        world.dreams.iter_mut().for_each(|dream| dream.ends[0].took.push(HIS));
+        assert_eq!(goals(&world), [(BEHIND, 3)], "a win may leave more than is known of it");
+        world.pushed.pop();
+        world.rooms.insert(BEHIND, 4);
+        assert_eq!(last_reached(&world, []), Some(BEHIND), "somebody came there, however the dreams did");
+        world.rooms.remove(&BEHIND);
+        world.tally.see(&[0, 0, 0, 4, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(goals(&world), [(BEHIND, 3)], "somebody held it");
     }
 
     #[test]
@@ -1292,7 +1330,7 @@ mod tests {
     fn what_was_won_on_the_way_and_nobody_can_be_seen_to_hold_isnt_asked_for() {
         let mut world = world(&[[1, 0, 1]]);
         let (amount, unseen) = (Thing { byte: 2, bits: 255, least: 1 }, Thing { byte: 5, bits: 4, least: 4 });
-        world.pushed[0].leaves.push((5, 4, 4));
+        world.tally.see(&[0, 0, 0, 0, 0, 4, 0, 0, 0, 0]);
         dream(&mut world, &[HIS, unseen, amount], 3);
         let takes = |world: &World| sure_ends(world).map(|(_, dreamt)| dreamt.takes()).collect::<Vec<_>>();
         assert_eq!(takes(&world), [[HIS, amount]]);
