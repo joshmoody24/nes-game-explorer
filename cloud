@@ -13,7 +13,7 @@ Rented machines for our jobs (Amazon, spot): on and off with one command. Only f
                             start took 1.3 minutes with one and 0.9 to 1.3 without, and the first build as long
     cloud cleanup [--yes]   lists everything of ours in the account; with --yes removes it and checks that nothing is left
 
-A machine ends by itself after 10 minutes without a job, and when its share of the day's $10 is used up (guard.py).
+A machine ends by itself after 10 minutes without a job, and when its share of the day's $5 is used up (guard.py).
 """
 import argparse
 import base64
@@ -34,7 +34,7 @@ HERE = Path(__file__).resolve().parent
 LEDGER = HERE.parent / "COSTS.md"
 TAG = {"Key": "project", "Value": "nes-explorer"}
 MINE = f"Name=tag:{TAG['Key']},Values={TAG['Value']}"
-DAY_DOLLARS = 10
+DAY_DOLLARS = 5
 LEAST_DOLLARS = 1
 MACHINES = 4
 # What to rent, the first to be had: 1.4 cents a core and hour, then the older Zen 4 ones at 1.4 to 2. All cores are whole ones.
