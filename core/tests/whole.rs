@@ -429,9 +429,13 @@ fn a_run_goes_on_without_the_few_saves_that_come_out_different() {
         (went, went_with_others) = (went + usize::from(!gone.is_empty()), went_with_others + usize::from(gone.len() > 1));
         if went_with_others < 4 && gone.len() > 1 {
             let was = std::fs::read(&damaged).unwrap();
+            let aside = damaged.with_extension(format!("run.{}.run", whole.frames));
+            std::os::unix::fs::symlink("nowhere", &aside).unwrap();
+            assert!(go_on(&damaged, &game(), &limits(whole.frames + 600_000, 4)).is_err() && std::fs::read(&damaged).unwrap() == was, "no file but this has them");
+            std::fs::remove_file(&aside).unwrap();
             let live = go_on(&damaged, &game(), &limits(whole.frames + 600_000, 4)).unwrap();
-            assert!(std::fs::read(damaged.with_extension(format!("run.{}.run", whole.frames))).unwrap() == was, "the file with them stays for who looks for the fault");
-            std::fs::remove_file(damaged.with_extension(format!("run.{}.run", whole.frames))).unwrap();
+            assert!(std::fs::read(&aside).unwrap() == was, "the file with them stays for who looks for the fault");
+            std::fs::remove_file(&aside).unwrap();
             assert!(live.frames > whole.frames && gone.iter().all(|&id| live.archive.find(id).is_none()));
             assert!(read(&damaged, &game()).unwrap().1 == live);
         }
