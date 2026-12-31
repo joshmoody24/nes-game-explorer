@@ -354,9 +354,6 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
         let some: Vec<u64> = gone.iter().take(10).map(|id| id.0).collect();
         tell(stdout(), &format!("among them {some:?}; the file with them: {}", file.set_aside(at_first)?.display()));
     }
-    if world.beaten.is_some() {
-        return Ok(world);
-    }
     let run = Arc::new(RwLock::new(Run { world, diary: Diary::open(path, at_first)?, choice: Mutex::new(Choice::new(limits.threads)), hands: None, lesson: Lesson::default(), free: Default::default(), size: file.size, began: Moment::now(at_first), threads: limits.threads, said: Instant::now() }));
     let mut dice = begin_anew(&pool, &run, limits.seed, at_first)?;
     let mut written = at_first;
