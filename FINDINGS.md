@@ -16393,6 +16393,17 @@ In place of the rule that gives half of the free turns to rooms by newness. Coun
 
 **Why, as a guess, not tested:** old rooms go on bringing small places for long, so "lately brought something" sends her back where newness drove her on. **Untested:** newness as it is, but without the rooms that have gone dry.
 
+## Goals that lost what they take (Dec 31)
+
+One natural game (9702), its stored files at 3.4, 6 and 10 billion frames; read, and one look played.
+
+- **Seen:** at 10B all four goals were rooms nobody ever stood in, and each "takes nothing" or only energy. Everybody went straight to them: 645M frames since 3B, and from 8.5B on 396 of 401M goal frames.
+- **Cause:** the dreams had come there by moving a number on, which left bits that no save ever had. Later dreams came to doubt that number. Then the list of what is worth holding dropped the bits, and with them went the need, not the goal.
+- **Mend:** a room nobody stood in is no goal while no dream shows a way that somebody could go: all it took was held by somebody once, or a number where it began is known to win any of it. One such dream is enough, so one odd dream ends no goal. It is reckoned anew each time, so a goal comes back by itself.
+- **On the files:** the four go at 10B and [12,-12] becomes the goal; at 6B one of two false ones goes. Every room that was sure and later stood in stays sure. At 3.4B nothing changes.
+- **Played (one look, 100M frames on from 10B, job 9702):** 105,193 of 105,194 goal turns went to [12,-12], 1 to an old goal; free play had 41M frames, goals 28M. No new room. This was an earlier form, which left out each dream nobody can follow, so one odd dream among three ended a goal; on the three files both forms name the same goals. The form that landed wasn't played.
+- **Not mended:** before that, 452M frames went to "win 97&4 first". There the dreams were sure of byte 79, which seems only to say where she is: moved on in play 120,930 times, it never won that bit. The test for bytes that say where she is asks about supplies only, so it never saw this one.
+
 ## Each way to a room with what its own dreams took (Dec 31, branch ways-side-by-side)
 
 Before, a goal took what *every* dream had taken that came there, from whatever door. So bombs from the west and boots from the east cancelled each other, and one odd dream made a boss's death needless: in two stored games of seed 9702 some 68 dreams passed the statues, one of them without the second boss dead, and of the three things that nearly all took only one was still asked for.
