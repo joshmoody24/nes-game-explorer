@@ -753,7 +753,8 @@ fn presses_that_wounded_him_wound_him_oftener_and_only_random_ones_are_remembere
         console.load(&before_him).unwrap();
         let lives: Vec<u8> = segment.presses.iter().map(|&press| {
             console.hold(buttons_of(press), FRAMES_PER_STEP);
-            console.byte(&console.now().unwrap(), HEALTH)
+            let now = console.now().unwrap();
+            if console.byte(&now, ROOM) == console.byte(&before_him, ROOM) { console.byte(&now, HEALTH) } else { u8::MAX }
         }).collect();
         let wounded_at = lives.iter().position(|left| left == lives.iter().min().unwrap()).unwrap();
         let steps = |press: u8| segment.presses[..=wounded_at].iter().filter(|its| **its == press).count();
