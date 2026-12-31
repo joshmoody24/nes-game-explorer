@@ -363,7 +363,6 @@ mod tests {
         assert_eq!(leads(10)[6], [3, 4, 5, 6, 7, 8, 9], "nobody wins any first, and all are as near");
     }
 
-    /// Nobody can win the item, so nobody but those next door goes.
     #[test]
     fn nobody_goes_once_the_last_next_door_is_gone() {
         let mut world = world(true);
@@ -445,7 +444,9 @@ mod tests {
             let (mut world, mut choice, mut dice) = (world(true), Choice::new(threads), Dice::new(&[1]));
             let she = world.archive.find(Id(1)).unwrap().clone();
             world.archive.lose(&[Id(1), Id(2)]);
-            world.archive.offer(Id(3), Save { visit: Visit { held: [0, 1, 1].into(), length: 1 }, ..she.clone() });
+            world.rooms.insert([5, 5], 2);
+            let no_way_out = Place::Scroll { room: [5, 5], cell: [0, 0], pushed: None };
+            world.archive.offer(Id(3), Save { place: no_way_out, visit: Visit { held: [0, 1, 1].into(), length: 1 }, ..she.clone() });
             choice.new_round(&world);
             while choice.finding.is_some() { choice.hear_who_goes(&world); }
             assert!((0..99).all(|_| choice.pick(&world, &mut dice).1.is_none()));

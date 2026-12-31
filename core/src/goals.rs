@@ -531,18 +531,17 @@ impl Search {
 
     /// What she goes to win first: any item she lacks, or any amount of which a dream took more than she holds, and then on: on the way to an item it is used up. Whatever else
     /// that dream took: if the amount alone doesn't help, who holds as much and fails makes it dear.
-    /// Where that is a fight she doesn't last through, what gives out in it. From where nobody knows a way to that she fights on as she is.
+    /// In place of a fight that she doesn't last through, what gives out in it. From where nobody knows a way to any of these she fights on as she is.
     fn first(&self, ways: &mut Ways, holding: &Holding, lacks: &BTreeSet<Goal>, short: &BTreeMap<Passage, Goal>) -> Arc<Far> {
         let (last, mut known) = (self.last_steps_without(lacks), Known::default());
         let amounts: LastSteps = self.amounts.iter().flat_map(|amount| self.to_win(amount, holding, |_, then| ways.find(&last, &then))).collect();
         let items = self.winning(ways, &mut known, lacks, lacks, holding);
-        let far = ways.find(&(&items | &amounts), holding);
-        let to_more: BTreeMap<Goal, Arc<Far>> = short.values().map(|more| {
-            let first = self.winning(ways, &mut known, [more], lacks, holding);
-            (*more, ways.find(&first, holding))
-        }).collect();
-        let or_more = |(&room, step): (&u32, &Step)| (room, *short.get(&step.last.passage()).and_then(|more| to_more[more].get(&room)).unwrap_or(step));
-        if short.is_empty() { far } else { Arc::new(far.iter().map(or_more).collect()) }
+        let as_she_is = ways.find(&(&items | &amounts), holding);
+        if short.is_empty() { return as_she_is }
+        let more = self.winning(ways, &mut known, short.values(), lacks, holding);
+        let lasts: LastSteps = items.iter().filter(|step| !short.contains_key(&step.passage())).copied().collect();
+        let far = ways.find(&(&(&lasts | &amounts) | &more), holding);
+        Arc::new(as_she_is.iter().chain(far.iter()).map(|(&room, step)| (room, *step)).collect())
     }
 }
 
@@ -1185,7 +1184,7 @@ mod tests {
         let mut world = world_with_a_fight(&[]);
         world.pushed = (10..22).map(|byte| Pushed { leaves: vec![(byte, 1, 1)], ..world.pushed[2].clone() }).collect();
         let things: BTreeSet<Goal> = (10..22).map(|byte| Thing { byte, bits: 1, least: 1 }.into()).collect();
-        let asks = Asks { last: vec![LastStep::to(1, None).into()], first: worked_backward(&world, things.iter().filter_map(Goal::wins)), ..Asks::default() };
+        let asks = Asks { last: vec![LastStep::to(1, None).into()], first: worked_backward(&world, things.iter().filter_map(Goal::wins)), fought_for: won_at_once(&world, &things), ..Asks::default() };
         let search = Search { asks, ..Search::default() };
         let mut ways = Ways::new(&world.roads, BTreeSet::new(), &Passages::new());
         assert_eq!(search.winning(&mut ways, &mut Known::default(), &things, &things, &nothing()).len(), 12, "12! orders would take days");
@@ -1262,7 +1261,7 @@ mod tests {
         ends_of(world).remove(&BEHIND).expect("dreams came there")
     }
 
-    /// Each with the price of her way: who goes to the end lacking nothing, and who fetches.
+    /// Each with the price of her way: who goes on to the end as she is, and who first wins something.
     fn goers(world: &World) -> [BTreeMap<u64, u64>; 2] {
         let world = world.for_who_goes();
         let mut goers = [BTreeMap::new(), BTreeMap::new()];
@@ -1848,6 +1847,23 @@ mod tests {
         world.roads.came(1, &nothing(), To::Won(2, 255));
         let (means, (_, first, _)) = who_goes(&world.for_who_goes())[0].stand_of(Id(1)).unwrap();
         assert_eq!((means.lacks.len(), means.short.len(), first), (2, 1, Some((3, 4))));
+    }
+
+    #[test]
+    fn who_does_not_last_through_the_nearer_fight_goes_to_another_if_filling_up_costs_more() {
+        let first = |tries_to_fill_up: usize| {
+            let mut world = world_with_a_fight(&[([0, 0, 4], STATUES, 0, 0), ([0, 0, 60], HER_ROOM, 0, 0)]);
+            world.dreams.extend(vec![came(HIS_ROOM, BEHIND, &[HIS]); 3]);
+            [(1, 2), (1, 3), (3, 1)].into_iter().for_each(|(from, to)| world.roads.came(from, &nothing(), To::Room(to)));
+            (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
+            (0..500).for_each(|_| world.roads.tried(2, &nothing()));
+            (0..tries_to_fill_up).for_each(|_| world.roads.tried(3, &nothing()));
+            world.roads.came(3, &nothing(), To::Won(2, 255));
+            let (means, (_, first, _)) = who_goes(&world.for_who_goes())[0].stand_of(Id(1)).unwrap();
+            assert_eq!(means.short.len(), 1);
+            first
+        };
+        assert_eq!([first(1), first(9000)], [Some((2, 255)), Some(win(HIS))]);
     }
 
     #[test]
