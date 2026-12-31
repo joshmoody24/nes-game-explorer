@@ -173,7 +173,7 @@ enum Told {
     Wins(Move),
 }
 
-/// The rooms whose answer could be another by now: nobody asked yet, or there was less to lend of what dreams took; or what the last asking told may be luck, so that comes again
+/// The rooms whose answer could be another by now: nobody asked yet, or there was less to lend of what dreams took or of a supply; or what the last asking told may be luck, so that comes again
 /// at once, in the same round; or more than twice as much was played as by the last asking, counted from when the room last told something that wasn't sure before, or was first asked.
 /// So a no is asked ever more seldom, but always once more. door: from where a dream made its last step to an end, for each takes something else; None: she can't walk there.
 pub fn to_ask(rooms: &[Point], before: &[Dream], door: impl Fn(&Dream, &End) -> Option<Point>, more_to_lend_since: u64, played: u64) -> Vec<Point> {

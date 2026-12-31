@@ -1,6 +1,7 @@
 //! What it takes to get from one room to another, and to win something there: as many tries as it costs her, by what she holds. Whoever holds no more than
 //! she does and came through shows that she can; whoever holds no less and failed counts against her.
 #![forbid(unsafe_code)]
+use std::cell::OnceCell;
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::hash::{Hash, Hasher};
@@ -149,7 +150,7 @@ pub type Passage = (u32, Option<To>);
 
 pub type LastSteps = BTreeSet<LastStep>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LastStep {
     pub room: u32,
     /// None: to where nobody came
@@ -162,12 +163,14 @@ pub struct LastStep {
     pub in_dreams: Option<InDreams>,
     /// How many tries are to come after it
     pub then: u64,
+    /// Where it takes some of what she holds: for how many units she stays at one level, and the tries for each of those; one after the other. None: each costs the same
+    pub by_level: Option<Arc<[(u8, u64)]>>,
 }
 
 impl LastStep {
     pub fn to(room: u32, to: Option<To>) -> Self {
         let wins = if let Some(To::Won(byte, bits)) = to { Some((byte, bits)) } else { None };
-        LastStep { room, to, wins, upto: 1, in_dreams: None, then: 0 }
+        LastStep { room, to, wins, upto: 1, in_dreams: None, then: 0, by_level: None }
     }
 
     /// How many units who holds this has still to win there
@@ -175,12 +178,28 @@ impl LastStep {
         self.upto.saturating_sub(self.wins.map_or(0, |thing| least(held.much(thing))))
     }
 
+    /// The tries for so many units, at so many each where it takes nothing of what she holds.
+    pub fn tries(&self, units: u8, each: u64) -> u64 {
+        let Some(by_level) = &self.by_level else { return u64::from(units) * each };
+        let after = |(left, tries): (u8, u64), &(units, each): &(u8, u64)| (left.saturating_sub(units), tries + u64::from(left.min(units)) * each);
+        by_level.iter().fold((units, 0), after).1
+    }
+
     pub fn passage(&self) -> Passage {
         (self.room, self.to)
     }
 
-    fn asked(&self) -> Asked {
+    /// For who stands where it is made
+    fn there(&self, tries: u64) -> Step {
+        Step { to: self.to, tries, rest: self.then, last: self.clone(), each: 0 }
+    }
+
+    fn passage_asked(&self) -> PassageAsked {
         (self.room, self.to, self.in_dreams)
+    }
+
+    fn asked(&self) -> Asked {
+        (self.passage_asked(), self.wins, self.upto)
     }
 }
 
@@ -197,7 +216,7 @@ pub struct InDreams {
 pub type Passages = BTreeMap<(u32, u32), InDreams>;
 
 /// How the cheapest way from a room begins, whoever stands there and wherever
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Step {
     /// None: to where nobody came
     pub to: Option<To>,
@@ -218,8 +237,8 @@ impl Step {
 
     /// For who lacks so much of what is to be won on the way
     pub fn price(&self, lacks: u8) -> u64 {
-        let times = if self.is_last() { lacks } else { 1 };
-        self.tries * u64::from(times) + self.rest + u64::from(lacks) * self.each
+        let [each, on_the_way] = if self.is_last() { [self.tries, 0] } else { [self.each, self.tries] };
+        self.last.tries(lacks, each) + on_the_way + self.rest
     }
 }
 
@@ -605,7 +624,7 @@ pub struct Ways {
     tried: BTreeMap<u32, Arc<Tried>>,
     /// From a room to others, in play or in dreams, and the passages there: of a room those apart where she counts as having no more than anybody had there
     passages: Vec<(u32, Vec<u32>, Laid)>,
-    last: FxHashMap<Asked, Laid>,
+    last: FxHashMap<PassageAsked, Laid>,
     /// By what is held
     steps: FxHashMap<Holding, Steps>,
     far: FxHashMap<(LastSteps, Holding), Arc<Far>>,
@@ -614,14 +633,17 @@ pub struct Ways {
 /// What every step costs who holds the same: thousands of tries tell of it, and it is the same wherever she goes.
 struct Steps {
     her: Her,
-    /// By the room it leads to, from which room and the tries
-    to: FxHashMap<u32, Vec<(u32, u64)>>,
+    /// By the room it leads to, from which room and the tries; once somebody asks for a whole way
+    to: OnceCell<FxHashMap<u32, Vec<(u32, u64)>>>,
     /// The tries of each last step asked for so far, by what it wins and how much is enough
-    last: FxHashMap<(Asked, Option<Win>, u8), u64>,
+    last: FxHashMap<Asked, u64>,
 }
 
-/// A last step, and what it cost in dreams
-type Asked = (u32, Option<To>, Option<InDreams>);
+/// The passage of a last step, and what it cost in dreams
+type PassageAsked = (u32, Option<To>, Option<InDreams>);
+
+/// And what it wins, and how much is enough
+type Asked = (PassageAsked, Option<Win>, u8);
 
 fn was_tried(in_dreams: &Option<InDreams>) -> bool {
     in_dreams.is_some_and(|dreams| dreams.was_tried)
@@ -655,51 +677,62 @@ impl Ways {
         if let Some(far) = self.far.get(&key) {
             return far.clone();
         }
+        self.ask_last(last, &key.1);
+        let steps = &self.steps[&key.1];
+        let far = Arc::new(tries_to(last, &key.1, steps, steps.to.get_or_init(|| self.between_rooms(&steps.her))));
+        self.far.insert(key, far.clone());
+        far
+    }
+
+    /// The tries for a unit of this step while she holds this
+    pub fn each(&mut self, last: &LastStep, held: &Holding) -> u64 {
+        let held = held.only(&self.things);
+        self.ask_last(&[last.clone()].into(), &held);
+        self.steps[&held].last[&last.asked()]
+    }
+
+    /// This last step for who stands where it is made
+    pub fn there(&mut self, last: &LastStep, held: &Holding) -> Step {
+        last.there(self.each(last, held))
+    }
+
+    fn between_rooms(&self, her: &Her) -> FxHashMap<u32, Vec<(u32, u64)>> {
+        let mut steps: FxHashMap<u32, Vec<(u32, u64)>> = FxHashMap::default();
+        for (from, to, laid) in &self.passages {
+            to.iter().zip(laid.prices(&self.rows, her)).for_each(|(&to, price)| steps.entry(to).or_default().push((*from, price)));
+        }
+        steps
+    }
+
+    fn ask_last(&mut self, last: &LastSteps, held: &Holding) {
         for step in last {
-            self.last.entry(step.asked()).or_insert_with(|| {
+            self.last.entry(step.passage_asked()).or_insert_with(|| {
                 let most = was_tried(&step.in_dreams).then(|| self.roads.most_there(step.room));
                 let tried = self.tried.get(&step.room).cloned().unwrap_or_default();
                 Laid::of(tried, most, &[(step.to, step.in_dreams)])
             });
         }
-        let mut steps = self.steps.remove(&key.1).unwrap_or_else(|| self.steps(&key.1));
-        self.ask_last(last, &key.1, &mut steps);
-        let far = Arc::new(tries_to(last, &key.1, &steps));
-        self.steps.insert(key.1.clone(), steps);
-        self.far.insert(key, far.clone());
-        far
-    }
-
-    fn steps(&self, held: &Holding) -> Steps {
-        let her = self.rows.compare(held);
-        let mut steps: FxHashMap<u32, Vec<(u32, u64)>> = FxHashMap::default();
-        for (from, to, laid) in &self.passages {
-            to.iter().zip(laid.prices(&self.rows, &her)).for_each(|(&to, price)| steps.entry(to).or_default().push((*from, price)));
-        }
-        Steps { her, to: steps, last: FxHashMap::default() }
-    }
-
-    fn ask_last(&self, last: &LastSteps, held: &Holding, steps: &mut Steps) {
+        let steps = self.steps.entry(held.clone()).or_insert_with(|| Steps { her: self.rows.compare(held), to: OnceCell::new(), last: FxHashMap::default() });
         let to_win = |her: &Her, thing: Win, upto| {
             let tells: Vec<bool> = self.roads.holdings.iter().map(|its| tells(&self.things, its, held, thing, upto)).collect();
             Her { held: her.held.clone(), is_less: her.is_less.clone(), is_more: her.is_more.iter().zip(&tells).map(|(is_more, tells)| *is_more && *tells).collect(), tells: Some(tells) }
         };
         let mut winning: BTreeMap<(Win, u8), Her> = BTreeMap::new();
         for step in last {
-            let asked = (step.asked(), step.wins, step.upto);
+            let asked = step.asked();
             if !steps.last.contains_key(&asked) {
                 let her = step.wins.map_or(&steps.her, |thing| winning.entry((thing, step.upto)).or_insert_with(|| to_win(&steps.her, thing, step.upto)));
-                steps.last.insert(asked, self.last[&asked.0].prices(&self.rows, her)[0]);
+                steps.last.insert(asked, self.last[&step.passage_asked()].prices(&self.rows, her)[0]);
             }
         }
     }
 }
 
 /// Dijkstra from the last steps back: for each room with a way, how many tries she is away from one of these last steps being done, and from what comes after it.
-fn tries_to(last: &LastSteps, held: &Holding, steps: &Steps) -> Far {
+fn tries_to(last: &LastSteps, held: &Holding, steps: &Steps, to: &FxHashMap<u32, Vec<(u32, u64)>>) -> Far {
     let last_step = |step: &LastStep| {
-        let tries = steps.last[&(step.asked(), step.wins, step.upto)];
-        Reverse((u64::from(step.lacks(held)) * tries + step.then, step.room, Step { to: step.to, tries, rest: step.then, last: *step, each: 0 }))
+        let tries = steps.last[&step.asked()];
+        Reverse((step.tries(step.lacks(held), tries) + step.then, step.room, step.there(tries)))
     };
     let mut far = Far::default();
     let mut next: BinaryHeap<Reverse<(u64, u32, Step)>> = last.iter().map(last_step).collect();
@@ -707,10 +740,10 @@ fn tries_to(last: &LastSteps, held: &Holding, steps: &Steps) -> Far {
         if far.contains_key(&here) {
             continue;
         }
-        far.insert(here, step);
+        far.insert(here, step.clone());
         let [each, tries_there] = if step.is_last() { [step.tries, 0] } else { [step.each, step.tries] };
-        let on = |to, tries| Step { to: Some(To::Room(to)), tries, rest: step.rest + tries_there, each, ..step };
-        next.extend(steps.to.get(&here).into_iter().flatten().filter(|(from, _)| !far.contains_key(from)).map(|&(from, tries)| Reverse((all + tries, from, on(here, tries)))));
+        let on = |to, tries| Step { to: Some(To::Room(to)), tries, rest: step.rest + tries_there, each, last: step.last.clone() };
+        next.extend(to.get(&here).into_iter().flatten().filter(|(from, _)| !far.contains_key(from)).map(|&(from, tries)| Reverse((all + tries, from, on(here, tries)))));
     }
     far
 }
@@ -892,7 +925,7 @@ mod tests {
         let mut roads = Roads { things: her.things(), ..Roads::default() };
         let mut price = |times, came: &[To]| {
             (0..times).for_each(|_| roads.ended(Stand { room: 0, before: None }, &her, came));
-            let far = Ways::new(&roads, her.things(), &Passages::new()).find(&LastSteps::from([LastStep { wins: Some((2, 1)), upto: 8, ..LastStep::to(0, Some(step)) }]), &her)[&0];
+            let far = Ways::new(&roads, her.things(), &Passages::new()).find(&LastSteps::from([LastStep { wins: Some((2, 1)), upto: 8, ..LastStep::to(0, Some(step)) }]), &her)[&0].clone();
             far.price(1)
         };
         assert_eq!(price(5000, &[]), 1);
