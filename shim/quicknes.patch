@@ -187,7 +187,7 @@
  	uint16_t decay_high;
  	uint8_t open_bus;
 -	uint8_t unused2[3];
-+	uint8_t drawn [3];             // when a frame showed a picture but not to its end: its last line's vram_temp | 0x8000 and pixel_x; else 0
++	uint8_t drawn [3];             // Nes_Ppu_Rendering::scroll of a frame's longest stretch, if that isn't what the registers hold at its end; else 0
  	
  	enum { tag = FOUR_CHAR('PPUR') };
  	void swap();
@@ -279,17 +279,19 @@
  	decay_high += cpu_timestamp;
  	
  	base::begin_frame();
-+	memset( drawn, 0, sizeof drawn );
++	stretch.lines = longest.lines = 0;
  	
  	return cpu_timestamp;
  }
-@@ -608,6 +609,9 @@
+@@ -608,6 +609,11 @@
  	render_until( end_time );
  	query_until( end_time );
  	run_end_frame( end_time );
 +	
-+	if ( w2001 & 0x18 )
-+		memset( drawn, 0, sizeof drawn );
++	bool const told_by_registers = !longest.lines || (w2001 & 0x18 && longest.scroll == scroll());
++	int const told = told_by_registers ? 0 : longest.scroll;
++	for ( int i = 0; i < 3; i++ )
++		drawn [i] = told >> 8 * i;
  
  	update_open_bus( end_time );
  	decay_low -= end_time;
@@ -363,7 +365,7 @@
  		final = skip - visible;
  	}
  	
-@@ -455,8 +454,62 @@
+@@ -455,8 +454,65 @@
  	scanline_pixels = NULL;
  }
  
@@ -418,15 +420,18 @@
  {
 +	if ( w2001 & 0x18 )
 +	{
-+		drawn [0] = vram_temp & 0xff;
-+		drawn [1] = vram_temp >> 8 | 0x80;
-+		drawn [2] = pixel_x;
++		if ( stretch.scroll != scroll() )
++			stretch.lines = 0;
++		stretch.scroll = scroll();
++		stretch.lines += count;
++		if ( stretch.lines >= longest.lines )
++			longest = stretch;
 +	}
 +	
  	// always capture palette at least once per frame
  	if ( (start + count >= 240 && !palette_size) || (w2001 & palette_changed) )
  	{
-@@ -477,8 +530,12 @@
+@@ -477,8 +533,12 @@
  		
  		if ( visible > 0 )
  		{
@@ -443,7 +448,18 @@
  }
 --- x/nes_emu/Nes_Ppu_Rendering.h
 +++ x/nes_emu/Nes_Ppu_Rendering.h
-@@ -45,6 +45,7 @@
+@@ -24,6 +24,10 @@
+ 	void draw_background( int start, int count );
+ 	void draw_sprites( int start, int count );
+ 	
++	// Lines of this frame, one after the other, that were drawn with the same scroll: a game may keep a bar that stands still above or below what scrolls.
++	struct Stretch { int scroll, lines; } stretch, longest;
++	int scroll() const { return pixel_x << 16 | 0x8000 | vram_temp; }
++	
+ private:
+ 
+ 	void draw_scanlines( int start, int count, uint8_t* pixels, long pitch, int mode );
+@@ -45,6 +49,7 @@
  	void draw_sprites_( int start, int count );
  	bool sprite_hit_possible( int scanline ) const;
  	void check_sprite_hit( int begin, int end );

@@ -332,7 +332,7 @@ impl Console {
         chip[1] & 0x18 != 0 || drawn[1] != 0
     }
 
-    /// The picture chip, and what it says of the last line it drew if the picture went off before the frame's end (`drawn` in shim/quicknes.patch).
+    /// The picture chip, and how most of the picture scrolled if its registers no longer hold that at the frame's end (`drawn` in shim/quicknes.patch).
     fn picture_chip<'a>(&self, state: &'a [u8]) -> (&'a [u8], [u8; 3]) {
         let chip = &state[self.layout.picture_chip.clone()];
         (chip, *chip.last_chunk().expect("the chip has its registers"))
@@ -522,6 +522,29 @@ pub(crate) mod tests {
             [(); 2].map(|()| { console.hold(0, 1); let end = console.now().unwrap(); console.shows(&end).then(|| console.scroll(&end)) })
         });
         assert_eq!(shown, cases.map(|(.., shown)| [shown.then_some([256 + 77, 240 + 34]), None]), "in that frame and in the next");
+    }
+
+    #[test]
+    fn a_bar_that_stands_still_does_not_hide_how_the_rest_scrolls() {
+        let mut console = tiny().1;
+        console.hold(0, 300);
+        let state = console.now().unwrap();
+        for (until_the_second, wanted) in [(18, [77, 34]), (3, [5, 6])] { // times 1280 cycles, as above
+            #[rustfmt::skip]
+            let program = [
+                0x2C, 0x02, 0x20, 0x10, 0xFB, // until the picture ends
+                0xA9, 77, 0x8D, 0x05, 0x20, 0xA9, 34, 0x8D, 0x05, 0x20, // the upper part's scroll
+                0xA9, 0x18, 0x8D, 0x01, 0x20,
+                0xA0, until_the_second, 0xA2, 0x00, 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xFA, // wait
+                0xA9, 5, 0x8D, 0x05, 0x20, 0xA9, 6, 0x8D, 0x05, 0x20, // the lower part's
+                0x4C, 0x00, 0x03,
+            ];
+            let mut state = playing(&state, &program);
+            block(&mut state, "PPUR")[..12].fill(0);
+            console.load(&state).unwrap();
+            console.hold(0, 4);
+            assert_eq!(console.scroll(&console.now().unwrap()), wanted);
+        }
     }
 
     #[test]
