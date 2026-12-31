@@ -21,7 +21,7 @@ use crate::dice::Dice;
 use crate::dreams::{self, Asked, Origin};
 use crate::drift;
 use crate::fights;
-use crate::goals::{self, Aim};
+use crate::goals::{self, Aim, Sent};
 use crate::hands::{way_by, Hands, Lesson};
 use crate::keep::shared;
 use crate::file::{self, Began, Stored};
@@ -366,7 +366,7 @@ fn by(world: &World, hands: Option<Arc<Hands>>, save: &Save, aim: &Option<Aim>, 
 }
 
 fn fills_up(aim: &Option<Aim>) -> bool {
-    aim.as_ref().is_some_and(|aim| aim.fills_up)
+    aim.as_ref().is_some_and(|aim| aim.sent == Sent::FillsUp)
 }
 
 fn is_done(run: &Run, limits: &Limits) -> bool {
@@ -652,11 +652,12 @@ mod tests {
             }
             tries.map(|tries| (tries as f64 / 500.0).round() as u64)
         };
-        let to = |next| Some(Aim { next, ..Aim::default() });
+        let aim = |next, sent| Some(Aim { end: [0, 0], next, first: None, sent });
+        let to = |next| aim(next, Sent::NextDoor);
         assert_eq!([shares(9, None), shares(9, to(Some([1, 0])))], [[2, 2, 2]; 2]);
         assert_eq!(shares(9, to(None)), [3, 0, 3], "hands don't fight");
         assert_eq!(shares(255, None), [3, 3, 0], "the number is at its end");
-        assert_eq!(shares(9, Some(Aim { fills_up: true, ..Aim::default() })), [6, 0, 0]);
+        assert_eq!(shares(9, aim(None, Sent::FillsUp)), [6, 0, 0]);
     }
 
     #[test]
