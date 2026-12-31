@@ -16486,3 +16486,21 @@ Before, a goal took what *every* dream had taken that came there, from whatever 
 - **Weak:** what fewer than three dreams took counts as junk, from whichever door; a door that two dreams came through with something of their own looks open to everybody till tries there fail, and since dreams-once that door may not be asked again until twice as much was played, for dreams.rs counts how sure an end is over all its doors. Amounts of energy or missiles are still told for all doors together. Of all things she lacks only those won in a fight are gone through in every order, for only they bar a door; of the others she reckons with one at a time, so who needs two together is told too low a price until vain tries raise it.
 - **One look at play** (jobs 9901, 9902; on from both bosses' deaths in seed 9702, both-22-1000M, one dice, 8 threads, 5 minutes; at fc3aa8c8, before true-supplies, saves-by-memory and dreams-once came in, so the program that landed wasn't looked at): 135,312 living savers beat both, 130,725 with main; 447 rooms in both, 131,364 places against 131,480. No harm seen in rooms or kills, and no gain. In the last 250 s it played 116M frames and 86,738 tries toward goals, main 153M and 141,740: a quarter and 39% fewer, one pair on a shared machine, not explained.
 - **Who goes takes longer to find** (jobs 9811, 9869; before the last mend, which adds at most a search per fight she runs short in): 52 s against 35 s in that game, 8 to 10 s against 2 s in a late one of Mother Brain (one-9801), for 56 things tell savers apart there where 6 did. The second is over the mark set before, twice as long. A thread of its own finds it, so with several threads nobody waits, but the prices in play are older. Leaving out what somebody came without helps nothing: 47 of the 56 stay.
+
+## Presses that hit before (Dec 31, branch learned-press)
+
+An idea of Josh's, learned actions, in its smallest form. Of each number of a room that is worth moving on, the program keeps the press behind each of the latest 40 steps: the one held longest until then. Tries that begin in that room draw from those 40 in turn with random presses and, where they are of use, her hands.
+
+- **From stored saves, all presses drawn from such a list, against random ones** (jobs 9539, 9540; 600 saves a place, 14,400 tries each way; the bar was written before). Tries with a hit, repeats left out, and hits for each missile spent, over all tries:
+
+| place | tries with a hit | hits a missile |
+|---|---|---|
+| Mother Brain, three games | 2.07, 2.59, 2.22 times | 1.62, 1.74, 1.38 times |
+| red doors, four | 1.96, 2.47, 1.78, 2.19 times | 1.80, 1.75, 1.42, 1.45 times |
+| Kraid, two | 1.08, 1.00 times | 1.15, 0.92 times |
+| a list learned elsewhere (all nine) | 0.83 to 1.12 times | 1.02 to 1.25 times |
+
+- **Only tries at random write into it.** A list fed by its own tries fills up with one press and repeats itself: in the round before (jobs 9451, 9452) it reached 1.25 to 2.5 times, and a third to a half of its tries were exact repeats. Hands don't write into it either, as they don't into their own lesson.
+- **How the ways of pressing share the tries:** each that a start has gets as many, for nobody knows which comes further. So half of the tries in a fight, a third where hands play too. The typed half for hands went out. Tries that fill up don't draw from it.
+- **It is kept in the run's file, hands aren't:** 40 steps at these places take 600 to 2,200 tries, hands learn in two seconds of play.
+- **Weak:** the round drew all tries from the list, play draws half or a third. Nobody tried a list shorter than 40. A number that only flickers gets a list too and takes its share of the turns. Ridley wasn't in the round. That she wins by it isn't shown: a hit on Mother Brain still takes 45 to 80 missiles over all tries.
