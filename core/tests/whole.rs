@@ -212,6 +212,8 @@ fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
     let (kill, ammo) = (Thing { byte: DEAD, bits: 1, least: 1 }, Thing { byte: 775, bits: 255, least: 12 });
     let dreams = asked_there("TINY_ROM", 5, 1, |memory| memory[DOOR_OPEN] != 0, &[(775, 0)], &[ammo, kill], 4);
     let behind: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).collect();
+    let walks = |end: &End| end.through.first() == Some(&[1, 1]) && [&end.through[..], &[end.room]].concat().windows(2).all(|two| (0..2).map(|k| (two[0][k] - two[1][k]).abs()).sum::<i64>() == 1);
+    assert!(behind.iter().all(|end| walks(end)), "from room to room beside it: {behind:?}");
     let of = |byte: usize| behind.iter().filter(|end| end.took.iter().any(|took| took.byte == byte)).count();
     let shots: Vec<u8> = behind.iter().flat_map(|end| &end.took).filter(|took| took.byte == ammo.byte).map(|took| took.least).collect();
     println!("{behind:?}");
@@ -702,6 +704,35 @@ fn before_him(console: &mut Console) -> Vec<u8> {
     console.now().unwrap()
 }
 
+/// In the room below stands one with less health, and it is there before she is.
+#[test]
+fn who_walks_out_of_his_room_has_not_wounded_him() {
+    const HIS_ROOM: Point = [1, 0];
+    let mut console = game().console().unwrap();
+    let before_him = before_him(&mut console);
+    let him = Pushed { room: HIS_ROOM, number: Move::down(HEALTH), leaves: vec![(DEAD, 1, 1)], signs: Vec::new(), at: Some(0) };
+    let listed = Listed { hoard: Hoard(vec![fights::line(&him).unwrap().0]), pushed: vec![him] };
+    let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: None }, position: [256, 0], before: None, length: 0, state: before_him.clone(), hands: None, way: Vec::new() };
+    let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
+    let (mut wounds, mut left) = (0, 0);
+    for _ in 0..1_000 {
+        let segment = explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice).unwrap();
+        console.load(&before_him).unwrap();
+        let least = segment.presses.iter().filter_map(|&press| {
+            console.hold(buttons_of(press), FRAMES_PER_STEP);
+            let now = console.now().unwrap();
+            (console.byte(&now, ROOM) == 1).then(|| console.byte(&now, HEALTH))
+        }).min().unwrap();
+        left += usize::from(segment.tried.came.len() > 1);
+        if let Some(held) = segment.tried.landed.get(&0) {
+            wounds += 1;
+            assert!(!held[0] >= least, "to {} by what the try tells, {least} at least while she was there", !held[0]);
+        }
+    }
+    println!("of 1000 tries {wounds} wounded him, {left} came to another room");
+    assert!(wounds > 0 && left > 100);
+}
+
 /// In Metroid a false one, named 12M frames before Kraid's, hid his from everybody.
 #[test]
 fn a_false_number_named_first_does_not_hide_the_true_one() {
@@ -823,7 +854,7 @@ fn new_run_with_an_end(name: &str) -> (PathBuf, World) {
     go_on(&path, &game(), &limits(1_000_000, 4)).unwrap();
     let (began, mut world) = read(&path, &game()).unwrap();
     let room = world.archive.saves().find_map(|(_, save)| save.place.room()).unwrap();
-    let dream = Dream { room, tries: Some(0), ends: vec![End { room: [1 << 40, 0], took: Vec::new(), at: 0 }], frames: 0, seed: 0, ..Dream::default() };
+    let dream = Dream { room, tries: Some(0), ends: vec![End { room: [1 << 40, 0], took: Vec::new(), at: 0, through: Vec::new() }], frames: 0, seed: 0, ..Dream::default() };
     let dreams = vec![dream; 9];
     world.dreamt(dreams.clone());
     let mut diary = Diary::open(&path, world.frames).unwrap();

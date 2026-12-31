@@ -286,7 +286,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
                 came.push(room);
             }
         }
-        // As she leaves, the game holds the next room's monster already while the view still tells of this one: so whoever moved a number on has to be there once the view stands.
+        // As she leaves, the game holds the next room's monster already while the view still tells of this one: who moved a number on is still there once the view stands.
         if camera.sure() && place.room() != start.place.room() {
             perhaps.clear();
         } else if camera.sure() && camera.position == view {

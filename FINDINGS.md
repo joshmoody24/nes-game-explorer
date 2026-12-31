@@ -16525,6 +16525,22 @@ Read only, six hours and some twenty landings after the last one. Turns, savers 
 
 The hands missed two of their marks (travel 2.72 instead of 3; the form that plays keeps 0.66 to 0.80 of the trail's gain) and stay by what play shows: no harm in six pairs, the little game sooner in 8 of 8.
 
+## Who stands next door goes on from there (Dec 31, branch next-door)
+
+At 15 billion frames of the natural game three dreams had come to the last goal, [7,-7]. All began two rooms before it, in [5,-7], and went through [6,-7], where 914 savers stood. No goal turn began in either.
+
+- **The way was told from where a dream began,** not from where it made its last step. So who stood in [6,-7] was to walk back first. Now a dream says which rooms it was in, and the way begins in the last of them that somebody stood in. It is priced by all askings there and in the rooms those dreams began in, those in vain too. How sure an end is counts by that room as well, as the audit asked. Where dreams passed between two rooms on the way that nobody passed in play, that is a passage too, at the price of the last step.
+- **Who set out with more missiles than anybody ever had at the door** was priced as if nobody like her had failed there. The way uses missiles up: she would have arrived with no more than they had. Now, where somebody tried the door with all that a dream took of what is asked for, she counts as holding the most that anybody had there.
+- **Prices and draws there** (jobs 10013, before, and 10033, at 71bbce34; nothing played; tries to the end for the best of each room, then turns of 20,000 drawn):
+
+| | [6,-7] | [5,-7] | [0,-7] |
+|---|---|---|---|
+| before | 20,065 · 0 | 11,599 · 0 | 6,773 · 10,076 |
+| now, the old dreams told their rooms | 11,166 · 5,155 | 11,186 · 2,542 | 11,329 · 4,922 |
+
+- **A file from before doesn't say which rooms its dreams went through.** They lead from where they began, and a room isn't dreamt in again until something new can be lent or the run has doubled. With the second mend alone nobody goes from next door there either: the cheapest are those who fill up first, far off. So this one game got help by hand: a tool outside the program put in the room between for the 76 of its dreams that ended two rooms off in a straight line. That is likely, not known. A game begun with this program needs none of it.
+- **Weak:** it says who is sent, not that they get through: that is for play to show.
+
 ## Presses that hit before (Dec 31, branch learned-press)
 
 An idea of Josh's, learned actions, in its smallest form. Of each number of a room that is worth moving on, the program keeps the press behind each of the latest 40 steps: the one held longest until then. Tries that begin in that room draw from those 40 in turn with random presses and, where they are of use, her hands.
@@ -16540,6 +16556,5 @@ An idea of Josh's, learned actions, in its smallest form. Of each number of a ro
 
 - **Only tries at random write into it.** A list fed by its own tries fills up with one press and repeats itself: in the round before (jobs 9451, 9452) it reached 1.25 to 2.5 times, and a third to a half of its tries were exact repeats. Hands don't write into it either, as they don't into their own lesson.
 - **How the ways of pressing share the tries:** each that a start has gets as many, for nobody knows which comes further. So half of the tries in a fight, a third where hands play too. The typed half for hands went out. Tries that fill up don't draw from it, nor who holds the number at its end already.
-- **In the little game** (job 9979, two games of 18M and 30M frames, one look): of the tries from the rooms with a list 13% and 12% moved a number on when drawn from it, 5% and 6% at random.
 - **It is kept in the run's file, hands aren't:** 40 steps at these places take 600 to 2,200 tries, hands learn in two seconds of play.
 - **Weak:** the round drew all tries from the list, play draws half or a third. Nobody tried a list shorter than 40. A number that only flickers gets a list too and takes its share of the turns. Ridley wasn't in the round. That she wins by it isn't shown: a hit on Mother Brain still takes 45 to 80 missiles over all tries.

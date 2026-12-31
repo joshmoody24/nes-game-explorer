@@ -258,7 +258,7 @@ mod tests {
 
     /// Three dreams that came from next door to the end, each taking this.
     fn came(took: &[Thing]) -> Vec<Dream> {
-        vec![Dream { room: [1, 0], ends: vec![End { room: [2, 0], took: took.to_vec(), at: 1 }], ..Dream::default() }; 3]
+        vec![Dream { room: [1, 0], ends: vec![End { room: [2, 0], took: took.to_vec(), at: 1, through: vec![[1, 0]] }], ..Dream::default() }; 3]
     }
 
     /// One place's saves: more room for missiles but weak; and strong with less room. Both can do what dreams did next door.
@@ -572,7 +572,7 @@ mod tests {
 
     fn reached_and_another_dreamt_of(world: &mut World) {
         world.rooms.insert([2, 0], 2);
-        world.dreams.extend(came(&[]).into_iter().map(|dream| Dream { ends: vec![End { room: [3, 0], took: Vec::new(), at: 1 }], ..dream }));
+        world.dreams.extend(came(&[]).into_iter().map(|dream| Dream { ends: vec![End { room: [3, 0], took: Vec::new(), at: 1, through: vec![[1, 0]] }], ..dream }));
     }
 
     #[test]
