@@ -2140,7 +2140,7 @@ mod tests {
         came_there(&mut world, 0, &[To::Won(3, 4), To::Room(4)]);
         assert!(goers(&world)[0].is_empty(), "all who came there had it, or won it on the way");
         came_there(&mut world, 0, &[To::Room(4)]);
-        assert_eq!(goers(&world), [BTreeMap::from([(1, 9), (2, 3), (3, 1 + TO_COME + 9)]), BTreeMap::new()]);
+        assert_eq!(goers(&world), [BTreeMap::from([(1, 9), (2, 3), (3, 1 + 1 + 9)]), BTreeMap::new()], "each try that began next door came there");
     }
 
     #[test]
