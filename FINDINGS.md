@@ -16243,7 +16243,13 @@ Josh: into main sooner, "so we don't have to juggle so many branches". Main's pr
 4. **Few groups, the nearest first,** and two mends of the price: the next entry.
 
 - **Shown for the whole:** both beat the little game, one die, after 46.7M frames against main's 34.3M (job 9295). That says nothing sure about speed.
-- **Not shown when it landed:** a game of Metroid from switching on beside main's. Two dice of 400M frames play as this is written (job 9299): what main holds with both dice and this with neither takes it back.
+- **From switching on, beside main** (two dice, 400M frames each, 3 threads a game; job 9299, a look for harm and no proof of gain): main held nothing that this lacked. The first tank came later with both dice.
+
+| dice | rooms, this | main | first held at M frames, this | main |
+|---|---|---|---|---|
+| 9901 | 142 | 104 | long beam 153, tank 167, bombs 244 | tank 71 |
+| 9902 | 163 | 103 | tank 80, long beam 224, bombs 262 | tank 41, bombs 359 |
+
 - 1 to 3 are in both arms of the next entry, so its games show nothing about them.
 
 ## Few groups, the nearest first (Dec 31, branch few-golden, 5f9bc2ef against its base df780e3d)
@@ -16264,7 +16270,7 @@ Same start, same dice, both arms from late files of the big game:
 
 - **Marks:** the first, both bosses in 500M frames: can't say (none in either arm, but the rule's stood in Kraid's room). The second, 1,000M: yes. Mother Brain: neither won nor lost.
 - **Which group won against Kraid first** (jobs 9291, 9292): dice 21 the one halved four times, with 0 to 40 energy left; dice 22 two free tries, then the one halved once, with 280 to 380 left.
-- **Weak:** both walls are those the rule was thought out on; no fresh game was played. In Kraid's room the price doesn't see his health, so who has hit him most isn't in front.
+- **Weak:** both walls are those the rule was thought out on. In Kraid's room the price doesn't see his health, so who has hit him most isn't in front.
 - In a game begun from a file nobody goes for a goal before the first round, some 31M frames at this size, in both arms.
 - "Strong" and "fit" in these games' notes mean 100+ energy and 16+ missiles. The marks said 20+; both arms were counted by 16+.
 - The diary's format goes from 6 to 7 with this. The fourth number of an aim is these halvings; in diaries of format 7 that branches wrote on Dec 30 before 835d8bc9 it is how many tries more than the nearest's.
