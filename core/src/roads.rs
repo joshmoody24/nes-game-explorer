@@ -932,9 +932,9 @@ mod tests {
     fn who_tried_in_a_room_is_above_whom_she_covers_and_who_does_not_say_is_below_nobody() {
         let mut dice = Dice::new(&[8]);
         let holdings: Vec<Holding> = (0..200).map(|k| Holding::new((usize::from(k % 9 == 0)..4).map(|byte| ((byte, 255), dice.below(3) as u8)))).collect();
-        let exits = Exits { tries: Counts((0..200).filter(|its| its % 2 == 0).map(|its| (its, 1)).collect()), ..Exits::default() };
+        let exits = Exits { tries: Counts((0..200).step_by(2).map(|its| (its, 1)).collect()), ..Exits::default() };
         let Tried { holdings: those, above, below, .. } = Tried::of(&Rows::of(&holdings, &[(0, 255)].into()), &exits.into());
-        let is_within = |one: usize, other: usize| one == other || one % 9 > 0 && holdings[one].is_within(&holdings[other]);
+        let is_within = |one: usize, other: usize| one == other || !one.is_multiple_of(9) && holdings[one].is_within(&holdings[other]);
         assert_eq!(above, those.iter().map(|&one| bits(those.iter().map(|&its| is_within(one, its)))).collect::<Vec<_>>());
         assert_eq!(below, those.iter().map(|&one| bits(those.iter().map(|&its| is_within(its, one)))).collect::<Vec<_>>());
     }
