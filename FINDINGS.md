@@ -16567,4 +16567,8 @@ The natural game stood still from 15.4 to 17.2 billion frames, at [3,-3]. Since 
 - **"The last end reached", by which turns go, is another room here:** [4,-3], which dreams had told of. They came to [3,-3] on foot, no dream had told of it. 1,000 askings of [4,-3] showed the way on in 2.
 - **Once a round wouldn't do:** a round is 49M played frames there, so 46 askings would take over 2 billion.
 - **What it may cost (reckoned, not played):** as much as is played from that one room, there 60M of 1,800M frames, 3%. Before, a third of all went to dreams.
-- **Weak:** a new room found elsewhere takes the place of the one at the wall. Where the last room has a large share of play, as early in a game, dreams may take as much again.
+- **Weak:**
+  - A new room found elsewhere takes the place of the one at the wall.
+  - Where the last room has a large share of play, dreams may take as much again: early in a game, and above all at a last boss, behind whom no new room may ever show.
+  - The askings of a room double from one list to the next, and neither the time nor the file is looked at within a list: with 1,000M frames played there one could take some 360M.
+  - A room asked so much more often than others names more numbers by luck. Whether what a number leaves belongs to a place goes by how often it was named there, not by the share of askings: to be watched, above all in a boss's room.
