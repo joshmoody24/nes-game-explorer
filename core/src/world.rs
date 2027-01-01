@@ -189,8 +189,7 @@ impl World {
         Some(id)
     }
 
-    /// Her line goes on to there, whether or not the archive keeps her.
-    pub fn line_goes_on(&mut self, from: &Save, presses: Vec<u8>, mut save: Save) -> (Id, Save) {
+    fn line_goes_on(&mut self, from: &Save, presses: Vec<u8>, mut save: Save) -> (Id, Save) {
         let id = self.lines.go_on(save.parent, presses);
         save.came_in = if from.place.room() == save.place.room() { from.came_in.clone() } else { Some(Entrance { by: id, position: from.position, state: from.state.clone() }) };
         let given = from.place.room().map(|room| self.archive.hoard.given(&from.visit.held, &save.visit.held).into_iter().map(move |thing| (thing, room)));

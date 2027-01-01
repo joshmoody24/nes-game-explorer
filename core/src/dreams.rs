@@ -253,10 +253,10 @@ pub fn more_of(room: Point, before: &[Dream], played_there: u64) -> (usize, u64)
     ((played_there.saturating_sub(dreamt).min(dreamt) / each) as usize, each)
 }
 
-/// The same for dreams that ask whether she comes there with less: only so many wait to be asked.
-pub fn more_with_less(room: Point, coming: &Coming, before: &[Dream], played_there: u64) -> (usize, u64) {
+/// The same for dreams that ask whether she comes there with less: only so many wait to be asked. goals: to how many she comes from there, for they share what dreams may take.
+pub fn more_with_less(room: Point, coming: &Coming, goals: usize, before: &[Dream], played_there: u64) -> (usize, u64) {
     let each = DEARER * NO_LUCK as u64 * coming.tries.max(1) * A_TRY;
-    (coming.askings.min((played_there.saturating_sub(dreamt_in(room, before)) / each) as usize), each)
+    (coming.askings.min((played_there.saturating_sub(dreamt_in(room, before)) / goals as u64 / each) as usize), each)
 }
 
 fn dreamt_in(room: Point, before: &[Dream]) -> u64 {
@@ -835,6 +835,14 @@ pub(crate) mod tests {
     }
 
     /// A red door of Metroid was hit in one try of 500, and mostly after what moves in every try had used up the frames for asking.
+    #[test]
+    fn dreams_with_less_take_no_more_frames_than_play_did_and_goals_share_them() {
+        let (coming, before) = (Coming { end: [2, 0], took: Vec::new(), tries: 1, askings: 3 }, [Dream { room: HERE, frames: 70, ..Dream::default() }]);
+        let (_, each) = more_with_less(HERE, &coming, 1, &before, 0);
+        let askings = |goals, played| more_with_less(HERE, &coming, goals, &before, played).0;
+        assert_eq!([askings(1, 69 + each), askings(1, 70 + each), askings(2, 70 + each), askings(2, 70 + 2 * each), askings(1, 70 + 9 * each)], [0, 1, 0, 1, 3]);
+    }
+
     #[test]
     fn whoever_was_asked_least_comes_first_then_a_name_then_what_moved_in_the_fewest_of_all_the_tries() {
         let [often, sometimes, once] = [1200, 1201, 1202].map(|byte| Move { byte, rises: true }); // tiny leaves them alone

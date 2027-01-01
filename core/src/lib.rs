@@ -21,6 +21,7 @@ pub mod listening;
 mod memory;
 pub mod packed;
 pub mod place;
+pub mod plans;
 pub mod play;
 pub mod player;
 pub mod pool;
@@ -33,7 +34,6 @@ pub mod supplies;
 pub mod translate;
 pub mod turns;
 pub mod verdict;
-pub mod walk;
 pub mod world;
 
 /// A line for people. Whoever plays goes on though nobody can be told.

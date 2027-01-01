@@ -397,6 +397,12 @@ impl Roads {
         Ways::new(&self.as_if_asked_for(things.clone()), things, &Passages::new()).find(last, held).iter().map(|(&room, step)| (room, step.price(1))).collect()
     }
 
+    /// From which room to which tries came, and how many
+    pub fn passed(&self) -> impl Iterator<Item = (u32, u32, u64)> + '_ {
+        let came = self.rooms.iter().flat_map(|(&from, exits)| exits.came.iter().map(move |(to, counts)| (from, to, counts)));
+        came.filter_map(|(from, to, counts)| if let To::Room(to) = to { Some((from, *to, counts.0.values().sum())) } else { None })
+    }
+
     /// Whether anybody ever came from there to the other
     pub fn is_walked(&self, from: u32, to: u32) -> bool {
         self.rooms.get(&from).is_some_and(|exits| exits.came.contains_key(&To::Room(to)))
