@@ -171,12 +171,19 @@ pub struct Dream {
     pub again: Vec<Again>,
     /// How much she played on, in steps of A_TRY; None: it lent nothing, as runs begun before Dec 27, 2026, tell of some
     pub tries: Option<u64>,
-    /// What it lent, if that was less than there is: whether that is enough was all it asked
+    /// None: it lent all there is
     #[serde(default)]
-    pub lent: Option<Vec<Thing>>,
+    pub less: Option<Less>,
     /// With all that was asked of what happened in them
     pub frames: u64,
     pub seed: i64,
+}
+
+/// Whether this is enough to come there was all that a dream asked.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Less {
+    pub end: Point,
+    pub lent: Vec<Thing>,
 }
 
 /// How often a name held when it was asked again, and how often not; never either if its number didn't move, or she held already what it leaves.
@@ -220,7 +227,7 @@ enum Told {
 pub fn to_ask(rooms: &[Point], before: &[Dream], door: impl Fn(&Dream, &End) -> Option<Point>, may_count: impl Fn(Move) -> bool, more_to_lend_since: impl Fn(Point) -> u64, played: u64) -> Vec<Point> {
     let mut told: FxHashMap<(Point, Told), usize> = FxHashMap::default();
     let mut askings: FxHashMap<Point, (u64, bool, &Dream)> = FxHashMap::default(); // since when its answer is waited for, whether the last left something unsure, and the last
-    for dream in before.iter().filter(|dream| dream.lent.is_none()) {
+    for dream in before.iter().filter(|dream| dream.less.is_none()) {
         let leads = dream.ends.iter().filter_map(|end| Some((door(dream, end)?, Told::LeadsTo(end.room))));
         let tells = leads.chain(dream.found.iter().filter(|found| may_count(found.number)).map(|found| (dream.room, Told::Wins(found.number))));
         let (mut is_news, mut is_unsure) = (false, false);
@@ -249,7 +256,7 @@ pub fn more_of(room: Point, before: &[Dream], played_there: u64) -> (usize, u64)
 /// The same for dreams that ask whether she comes there with less.
 pub fn more_with_less(room: Point, coming: &Coming, before: &[Dream], played_there: u64) -> (usize, u64) {
     let each = DEARER * NO_LUCK as u64 * coming.tries.max(1) * A_TRY;
-    (coming.askings.min((may_take(room, before, played_there).0 / each) as usize), each)
+    (coming.askings.min(may_take(room, before, played_there).0.div_ceil(each) as usize), each)
 }
 
 /// How many frames dreams may take there, and how many they took.
@@ -290,10 +297,10 @@ fn ask_with_all(player: &mut Dreamer, learned: &Learned, asked: &Asked, dice: &m
 
 /// Whether half of something is enough: if she comes there NO_LUCK times, each time in a new world, before the frames are over.
 fn ask_with_less(player: &mut Dreamer, learned: &Learned, asked: &Asked, coming: &Coming, dice: &mut Dice) -> Result<Dream> {
-    let less = lend::halved(&coming.took, dice);
+    let lent = lend::halved(&coming.took, dice);
     let (mut came, mut played) = (Vec::new(), 0);
     while came.len() < NO_LUCK && played < asked.frames {
-        let mut its = OwnWorld::new(player, learned, asked.room, &asked.origins, &less, dice)?;
+        let mut its = OwnWorld::new(player, learned, asked.room, &asked.origins, &lent, dice)?;
         if its.is_empty() {
             break;
         }
@@ -305,8 +312,8 @@ fn ask_with_less(player: &mut Dreamer, learned: &Learned, asked: &Asked, coming:
         }
     }
     let is_enough = came.len() == NO_LUCK;
-    let ends = came.pop().filter(|_| is_enough).map(|line| End { room: coming.end, took: less.clone(), at: played.div_ceil(NO_LUCK as u64 * A_TRY), through: line.through });
-    Ok(Dream { ends: ends.into_iter().collect(), tries: Some(played.div_ceil(A_TRY)), lent: Some(less), ..Dream::default() })
+    let ends = came.pop().filter(|_| is_enough).map(|line| End { room: coming.end, took: lent.clone(), at: played.div_ceil(NO_LUCK as u64 * A_TRY), through: line.through });
+    Ok(Dream { ends: ends.into_iter().collect(), tries: Some(played.div_ceil(A_TRY)), less: Some(Less { end: coming.end, lent }), ..Dream::default() })
 }
 
 /// A try, step by step.

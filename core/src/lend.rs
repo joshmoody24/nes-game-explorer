@@ -75,6 +75,8 @@ pub struct End {
 /// The saves of a dream
 pub(crate) struct OwnWorld {
     room: Point,
+    /// All she holds of what there is to lend, or nobody could say what coming out took
+    lent: Vec<Thing>,
     archive: Archive,
     starts: Vec<Start>,
     /// Of each save, by its id: how she came there
@@ -84,8 +86,6 @@ pub(crate) struct OwnWorld {
 struct Start {
     state: Vec<u8>,
     position: Point,
-    /// What she was lent and what she held herself, in the order in which it is asked whether it is needed
-    held: Vec<Thing>,
 }
 
 enum From {
@@ -113,19 +113,18 @@ impl OwnWorld {
     pub fn new(player: &mut Dreamer, learned: &Learned, room: Point, origins: &[Origin], lent: &[Thing], dice: &mut Dice) -> Result<Self> {
         let mut archive = Archive::new(usize::MAX);
         archive.hoard = learned.play.hoard.clone();
-        let mut its = OwnWorld { room, archive, starts: Vec::new(), legs: Vec::new() };
+        let mut lent = lent.to_vec();
+        dice.shuffle(&mut lent); // took finds the last of them needed first
+        let mut its = OwnWorld { room, lent, archive, starts: Vec::new(), legs: Vec::new() };
         for Origin { state, position, way_in } in origins {
             let memory = player.memory_of(state);
-            let own = learned.things.iter().filter(|thing| !thing.is_amount() && thing.is_in(memory[thing.byte]) && !lent.contains(thing));
-            let mut held: Vec<Thing> = lent.iter().chain(own).copied().collect();
-            dice.shuffle(&mut held); // took finds the last of them needed first
-            let copy = player.poked(state, holding(learned.things, &memory, &held));
+            let copy = player.poked(state, holding(learned.things, &memory, &its.lent));
             let (_, now, camera) = player.play(&copy, *position, way_in);
             let memory = player.memory_of(&now);
             let place = player.whereabouts.place(camera.position, camera.scroll, &memory, &learned.play.pushed);
             if camera.sure() && place.room() == Some(room) {
                 let find = Find { held: its.archive.hoard.held(&memory), length: way_in.len() as u64, position: camera.position, before: None, look: sprite_look(&memory), state: now };
-                its.starts.push(Start { state: state.clone(), position: *position, held });
+                its.starts.push(Start { state: state.clone(), position: *position });
                 its.keep(player, place, find, Leg { from: From::Start(its.starts.len() - 1), presses: way_in.clone(), through: vec![room] })?;
             }
         }
@@ -199,10 +198,10 @@ impl OwnWorld {
             let (rooms, now, _) = player.play(&copy, start.position, &line.presses);
             rooms.contains(&line.room) && player.outlives_coming_to(&now)
         };
-        if !comes(&start.held) {
+        if !comes(&self.lent) {
             return None;
         }
-        let (mut took, mut rest) = (Vec::new(), start.held.clone());
+        let (mut took, mut rest) = (Vec::new(), self.lent.clone());
         // With took and rest it does, always: so the last thing of the shortest beginning of rest that is enough beside took is needed.
         while !comes(&took) {
             rest.truncate(least(rest.len(), |enough| comes(&[&took[..], &rest[..enough]].concat())));

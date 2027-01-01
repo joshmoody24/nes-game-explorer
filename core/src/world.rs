@@ -289,7 +289,7 @@ impl World {
 
     /// The askings of these rooms that tell what coming from there to end costs, with all there is. Once somebody stands in the end nobody is told of coming there: then those up to the last who came.
     pub fn asked_for(&self, end: Point, rooms: &BTreeSet<Point>) -> Vec<&Dream> {
-        let mut askings: Vec<&Dream> = self.dreams.iter().filter(|dream| rooms.contains(&dream.room) && dream.tries.is_some() && dream.lent.is_none()).collect();
+        let mut askings: Vec<&Dream> = self.dreams.iter().filter(|dream| rooms.contains(&dream.room) && dream.tries.is_some() && dream.less.is_none()).collect();
         if self.rooms.contains_key(&end) {
             askings.truncate(askings.iter().rposition(|dream| self.came_to(end, dream).is_some()).map_or(0, |last| last + 1));
         }

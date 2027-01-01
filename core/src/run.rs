@@ -594,7 +594,7 @@ mod tests {
     use super::*;
     use crate::archive::Entrance;
     use crate::counts::{Entry, Hoard, Kind, Tally};
-    use crate::dreams::{Dream, Found, Move, Pushed};
+    use crate::dreams::{Dream, Found, Less, Move, Pushed};
     use crate::fights::Costs;
     use crate::lend::End;
     use crate::roads::{Gave, Holding, Roads, Stand};
@@ -766,9 +766,10 @@ mod tests {
             asked.map(|(room, coming)| { assert_eq!((room, coming.end), (FRONT, BEHIND)); (coming.took, coming.tries) }).collect()
         };
         assert_eq!(asks(&world), vec![(vec![all[2], all[3]], 4); 6]);
-        let in_vain = Dream { lent: Some(vec![all[3]]), tries: Some(99), ends: Vec::new(), ..came(FRONT, BEHIND) };
-        world.dreams.extend([in_vain.clone(), Dream { lent: Some(vec![all[2], few]), ..way(&[all[2], few], 5) }, in_vain.clone()]);
-        assert_eq!(asks(&world), vec![(vec![all[2], few], 4); 5]);
+        let in_vain = Dream { less: Some(Less { end: BEHIND, lent: vec![all[3]] }), tries: Some(99), ends: Vec::new(), ..came(FRONT, BEHIND) };
+        let with_less = Dream { less: Some(Less { end: BEHIND, lent: vec![all[2], few] }), ..way(&[all[2], few], 5) };
+        world.dreams.extend([in_vain.clone(), with_less.clone(), in_vain.clone(), way(&[all[2], all[3]], 1)]);
+        assert_eq!(asks(&world), vec![(vec![all[2], few], 3); 5]);
         world.dreams.extend(vec![in_vain; 5]);
         assert_eq!(asks(&world), []);
     }

@@ -16,7 +16,7 @@ use explorer_core::console::{Console, Press, A, B, DOWN, LEFT, RIGHT, START, UP}
 use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Diary, Entry};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::{ask, names, Asked, Pushed, Dream, Coming, Learned, Leaves, Mark, Move, Origin, SHORTEST};
+use explorer_core::dreams::{ask, names, Asked, Pushed, Dream, Coming, Learned, Leaves, Less, Mark, Move, Origin, SHORTEST};
 use explorer_core::file::{self, Stored};
 use explorer_core::fights;
 use explorer_core::game::{buttons as buttons_of, enter, PRESSES};
@@ -239,16 +239,29 @@ fn a_room_behind_two_doors_takes_the_shots_for_both() {
     assert!(took.len() >= 3 && took.iter().all(|took| matches!(took, [Thing { byte: AMMO, least: 32.., .. }])), "{took:?}");
 }
 
+fn ask_with_less(there: &AtADoor, things: &[Thing], took: &[Thing], frames: u64) -> Vec<Dream> {
+    let with_less = Some(Coming { end: [1, 0], took: took.to_vec(), tries: 20, askings: 1 });
+    there.dreams(things, &with_shots(&[(780, DOOR_OPEN)], [1, 1]), 4, |console, learned, asked| {
+        ask(console, &mut Packer::new(&asked.origins[0].state).unwrap(), &whereabouts(), learned, &Asked { frames, with_less: with_less.clone(), ..asked }).unwrap()
+    })
+}
+
+/// The door takes five. She stands there with twelve, and eight of them are the thing in question.
+#[test]
+fn what_she_holds_herself_is_not_told_to_be_needless() {
+    let eight = [Thing { byte: AMMO, bits: 8, least: 8 }];
+    let dreams = ask_with_less(&AtADoor::new("TINY_ROM", [5, 1], |memory| memory[DOOR_OPEN] != 0, &[(AMMO, 12)]), &eight, &eight, 200_000);
+    assert!(dreams.iter().all(|dream| dream.frames > 0 && dream.less == Some(Less { end: [1, 0], lent: Vec::new() }) && dream.ends.is_empty()), "{dreams:?}");
+}
+
 /// The door takes five.
 #[test]
 fn half_of_her_shots_is_told_to_be_enough_only_where_it_is() {
     let there = AtADoor::new("TINY_ROM", [5, 1], |memory| memory[DOOR_OPEN] != 0, &[]);
     let told = [12, 8].map(|least| {
-        let with_less = Some(Coming { end: [1, 0], took: vec![Thing { least, ..SHOTS }], tries: 20, askings: 1 });
-        let half = |console: &mut Console, learned: Learned, asked: Asked| ask(console, &mut Packer::new(&asked.origins[0].state).unwrap(), &whereabouts(), learned, &Asked { frames: 400_000, with_less: with_less.clone(), ..asked }).unwrap();
-        let dreams = there.dreams(&[SHOTS], &with_shots(&[(780, DOOR_OPEN)], [1, 1]), 4, half);
+        let dreams = ask_with_less(&there, &[SHOTS], &[Thing { least, ..SHOTS }], 400_000);
         println!("{dreams:?}");
-        assert!(dreams.iter().all(|dream| dream.lent == Some(vec![Thing { least: least / 2, ..SHOTS }]) && dream.ends.iter().all(|end| Some(&end.took) == dream.lent.as_ref())), "{dreams:?}");
+        assert!(dreams.iter().all(|dream| dream.less == Some(Less { end: [1, 0], lent: vec![Thing { least: least / 2, ..SHOTS }] }) && dream.ends.iter().all(|end| end.took == [Thing { least: least / 2, ..SHOTS }])), "{dreams:?}");
         dreams.iter().filter(|dream| !dream.ends.is_empty()).count()
     });
     assert!(told[0] >= 3 && told[1] == 0, "{told:?}");
