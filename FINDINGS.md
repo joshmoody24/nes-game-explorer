@@ -16968,7 +16968,21 @@ Played, a first look: from that moment (1,000.7M) to 1140M, two dice each, befor
 
 Each dream that reached the goal is one plan: start from here, hold this. The things nobody can bring together with the rest go out, the rarest first. How much of an amount it takes is what the dream used up, and the steps the checkpoint's savers are still short of it are added at what steps use there. A dream shows what was enough, not the least. So in half of these turns the plan stands as it is, in the other half one of its amounts is forgotten, and how much of it to insist on is drawn anew each turn, anything from nothing to all. Then the nearest by roads who holds that much goes, and shots already in the door count as held (plans.rs). The other half of a goal's turns goes by the prices, as before. This takes the place of "anybody next door".
 
-**Why:** on the bench (seven walls, two of them never looked at while the rule was made; the mean of the best possible time over the rule's): plans and prices 0.21, the worst wall 0.10; plans alone 0.19, and 0.12 on the two unseen; prices alone 0.04; half next door 0.11. The rule was frozen before the two were opened.
+**Why:** it is a hedge, not proven best. On the bench (reckoned, not played; for each wall the best possible time over the rule's, 1 is best; over several walls n / sum(1 / share)):
+
+| | plans and prices | prices alone | plans alone | half next door |
+|---|---|---|---|---|
+| first red door | 0.10 | 0.00 | 0.19 | 0.03 |
+| a door at 1,13 | 0.12 | 0.02 | 0.22 | 0.08 |
+| a red door in the last area | 0.33 | 0.46 | 0.19 | 0.25 |
+| our little game, water and wall | 0.91, 0.29 | 0.81, 0.40 | 1.00, 0.18 | 0.41, 0.29 |
+| our little game, two more walls (unseen) | 0.38, 0.23 | 0.69, 0.16 | 0.08, 0.30 | 0.38, 0.15 |
+| a corridor (unseen) | 0.63 | 0.83 | 0.42 | 0.42 |
+| the last hall at 26 billion frames (unseen) | 0 | 0 | 0 | 0 |
+| all nine together, at most | 0.17 (0.13 to 0.21) | 0.04 (0.03 to 0.06) | 0 | 0.10 (0.08 to 0.12) |
+| the four unseen together, at most | 0.16 (0.10 to 0.25) | 0.23 (0.16 to 0.32) | 0 | 0.14 (0.09 to 0.21) |
+
+Unseen: not used to make the plans' rule. But to give plans and prices half each was only thought of once the little game's two were read, so for that only the corridor and the last hall were unseen. At the unseen walls prices alone do better than the two together, if the difference is real: the ranges overlap. The two together lead by the two doors of one game, and those their makers had seen. What speaks for them: where the prices are right they take at most twice as long, and where the prices are wrong somebody else has turns too.
 
 **Is it the bench's rule?** Who goes was drawn 200,000 times by the program and by the bench's Python from the same stored moments, seven files, 19 goals: no further apart than luck makes two such draws at 18. At the 19th, in our own little game, all turns go to others: to a room somebody stood in already main lets only those go who hold more, and the bench doesn't know that rule.
 
@@ -16985,7 +16999,7 @@ Played before the review's mends: since then, towards a number, what is left of 
 
 Sooner on five, later on five, one not won: no better, perhaps worse, the game can't tell. On dice 16 the last boss was dead at 6.8M, but to bring his number to its end stayed the only goal, for 24,000 turns by 25M. The first boss is in nobody's goal, so he falls to the free turns or not at all. Main has the same goal there.
 
-- **Filling up stays** (FILL_UP, walk.rs), for the turns plans don't take. The bench has none of it, so it can't say whether it is still needed. A branch no-walk without the two is to play beside this one.
+- **Filling up stays** (FILL_UP, walk.rs) and gets half of what plans leave where a fight is known to use something up: a quarter of the turns. The bench has none of it, so what it judged is the form without (branch no-walk).
 - **The diary** tells `ByPlan` where it said `NextDoor` (format 15). Diary, log and `explorer show` tell with each goal how many may go by plans. Run files are as before.
 - **Weak:** nothing played in Metroid. What a step uses is the median of the tries at the checkpoint, a second reckoning beside that of the prices (fights.rs). In one room it says 0.29 a step where fights.rs says 1.45, so plans send savers there who have too little. To a room's door the steps of all its numbers are mixed, as on the bench. A dream that names a supply the steps use too counts it twice. `explorer show` on a file leaves the steps out, as a file doesn't say which save came from which. The program is 290 lines longer without tests; without the filling up it would be 80.
 - Scripts: ~/metroid-work/plans-in-play/s.
