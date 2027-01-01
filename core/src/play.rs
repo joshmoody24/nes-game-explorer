@@ -141,8 +141,6 @@ pub struct Segment {
     /// By each of them
     pub moves: Vec<Moved>,
     pub tried: Tried,
-    /// Where it ended, if she still plays and anybody knows where that is
-    pub end: Option<(Place, Find)>,
 }
 
 /// What a try showed beside its saves. Which start it had, only who chose it can say: start, held and for_a_goal are left to run.rs.
@@ -328,24 +326,21 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
         }
     }
     let (is_beaten, frames) = beaten_at_end(console, &state, at.room(), changed.len(), waits_end)?;
-    let end = Find { held, length: start.length + steps as u64, position: camera.position, before: rooms.before, look: sprite_look(&memory), state: state.clone() };
     let still_plays = is_beaten || !camera.is_lost() || {
         probe_frames += PROBE_FRAMES;
         listens(console, &state)?
     };
-    let end = if is_beaten {
-        finds.of.push((Place::Beaten, vec![end]));
-        None
-    } else {
-        (still_plays && camera.sure() && at.room().is_some()).then_some((at, end))
-    };
+    if is_beaten {
+        let find = Find { held, length: start.length + steps as u64, position: camera.position, before: rooms.before, look: sprite_look(&memory), state: state.clone() };
+        finds.of.push((Place::Beaten, vec![find]));
+    }
     let landed_by = landed.counts.iter().filter(|_| start.by.teaches()).filter_map(|(&k, &(_, steps))| Some((hoard.0[k], held_longest(&presses[..steps])?))).collect();
     let landed = landed.counts.into_iter().map(|(k, (held, _))| (k, held)).collect();
     let screens = if camera.sure() { [0, 1].map(|k| (camera.position[k] - start.position[k] + SCREEN[k] / 2).div_euclid(SCREEN[k])) } else { [0, 0] };
     let memories = still_plays.then(|| Memories { before, after: memory, room: at.room().filter(|_| camera.sure()), screens });
     let frames = steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames;
     let tried = Tried { start: Id::default(), held: Held::new(), gave: Gave::new(), for_a_goal: false, before: start.before, frames, came, most, began, landed, landed_by, memories };
-    Ok(Segment { finds: finds.of, presses, moves, tried, end })
+    Ok(Segment { finds: finds.of, presses, moves, tried })
 }
 
 #[cfg(test)]

@@ -541,8 +541,6 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
         assert!(segment.tried.most.iter().zip(&had).all(|(most, had)| most >= had), "what she had she held");
         wins += usize::from(segment.tried.most != had);
         let ended_in = segment.tried.memories.as_ref().and_then(|memories| memories.room);
-        assert_eq!(segment.end.as_ref().map(|(place, _)| place.room()), ended_in.map(Some), "where it ended is told if she still plays and anybody knows where that is");
-        assert!(segment.end.is_none_or(|(_, end)| end.length == from.length + segment.presses.len() as u64 && listed.hoard.held(&console.whole_memory(&end.state)) == end.held));
         nowhere += usize::from(ended_in.is_none());
     }
     assert!(nowhere > 0);

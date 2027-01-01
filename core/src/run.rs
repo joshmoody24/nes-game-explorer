@@ -21,17 +21,17 @@ use crate::dice::Dice;
 use crate::dreams::{self, Asked, Origin};
 use crate::drift;
 use crate::fights;
-use crate::goals::{self, Aim, Sent};
+use crate::goals::{self, Aim};
 use crate::hands::{way_by, Hands, Lesson};
 use crate::keep::shared;
 use crate::file::{self, Began, Stored};
-use crate::game::{enter, CELL, SETTLE_STEPS};
+use crate::game::{enter, CELL};
 use crate::lines::Id;
-use crate::listening::{listens, settled, WaitsEnd, PROBE_FRAMES};
+use crate::listening::{settled, WaitsEnd};
 use crate::memory::Memory;
 use crate::packed::{Packed, Packer};
 use crate::place::{middle, sprite_look, Place, Point, SCREEN};
-use crate::play::{explore, By, Find, How, Learned, Segment, Start, Tried, FRAMES_PER_STEP};
+use crate::play::{explore, By, Find, How, Learned, Segment, Start, Tried};
 use crate::player::Whereabouts;
 use crate::pool::{Game, Player, Pool};
 use crate::show::{self, Names};
@@ -251,7 +251,7 @@ impl Round {
         }
         let mut choice = run.choice.lock().expect("a thread died");
         let (id, aim) = choice.pick(&run.world, &mut player.dice);
-        let save = if fills_up(&aim) { choice.walk.stands().expect("it starts there") } else { run.world.save(id)? }.clone();
+        let save = run.world.save(id)?.clone();
         drop(choice);
         let (by, number) = by(&run.world, run.hands.clone(), &save, &aim, &mut player.dice);
         let next = aim.as_ref().and_then(|aim| aim.next).filter(|_| by.how() == How::Hands);
@@ -282,21 +282,11 @@ impl Round {
         Ok(())
     }
 
-    /// Where a try ended, by what of it lasts, if she lives on; and the frames that asking took.
-    fn settles(&self, player: &mut Player, parent: Id, (place, find): (Place, Find)) -> Result<(Option<Save>, u64)> {
-        let held = lasting(&mut player.console, &self.learned.hoard, &find.state)?;
-        let later = player.console.now()?;
-        let lives = listens(&mut player.console, &later)?;
-        let find = Find { held, ..find }.with(|state| player.packer.pack(&state))?;
-        Ok((lives.then(|| Save::new(parent, place, find)), u64::from(SETTLE_STEPS * FRAMES_PER_STEP) + PROBE_FRAMES))
-    }
-
     /// Whether the archive wants a save is asked before the work of packing, and again when nobody else can add.
     fn take(&self, player: &mut Player, Chosen { id, save: from, aim, number }: Chosen, start: &Start, segment: Segment) -> Result<()> {
-        let Segment { finds, presses, moves, tried, end } = segment;
+        let Segment { finds, presses, moves, tried } = segment;
         let (how, moved_on) = (start.by.how(), number.map(|k| tried.landed.contains_key(&k)));
-        let (end, asked) = end.filter(|_| fills_up(&aim)).map(|end| self.settles(player, id, end)).transpose()?.unwrap_or_default();
-        let (frames, came) = (tried.frames + asked, tried.came.clone());
+        let (frames, came) = (tried.frames, tried.came.clone());
         let mut wanted: Vec<(Place, Find<Vec<u8>>)> = {
             let archive = &self.run.read().expect("a thread died").world.archive;
             let finds = finds.into_iter().flat_map(|(place, finds)| finds.into_iter().map(move |find| (place, find)));
@@ -314,8 +304,6 @@ impl Round {
         if std::mem::take(&mut choice.has_news) {
             diary.note(Entry::Goals(choice.progress.clone()))?;
         }
-        let supplies = choice.supplies();
-        let goes_on = fills_up(&aim) && choice.walk.goes_on(world, &supplies, id, &from, end.as_ref());
         // Before its saves: one that replaces the start takes over the start's tries, this one among them.
         let won = world.tried(Tried { start: id, held: from.visit.held.to_vec(), gave: from.gave.clone(), for_a_goal: aim.is_some(), frames, ..tried });
         let mut saves = Vec::new();
@@ -325,11 +313,6 @@ impl Round {
                 choice.found(id);
                 saves.push(Made { id, place, steps });
             }
-        }
-        if let Some(end) = end.filter(|_| goes_on) {
-            let (id, end) = world.line_goes_on(&from, presses.clone(), end);
-            saves.push(Made { id, place: end.place, steps: presses.len() });
-            choice.walk.moves(world, &from, id, end);
         }
         let count = |told: &mut ByHow, came| told[how as usize].iter_mut().zip([1, came]).for_each(|(sum, more)| *sum += more);
         match (moved_on, &aim) {
@@ -357,16 +340,11 @@ impl Round {
 /// How a try from there goes; and the number, by its place in the hoard, that she may move on by known presses, whether or not she does.
 fn by(world: &World, hands: Option<Arc<Hands>>, save: &Save, aim: &Option<Aim>, dice: &mut Dice) -> (By, Option<usize>) {
     let hands = hands.filter(|_| aim.as_ref().is_none_or(|aim| aim.next.is_some()));
-    let room = save.place.room().filter(|_| !fills_up(aim));
-    let mut lists: Vec<_> = room.into_iter().flat_map(|room| fights::known(world, room, &save.visit.held)).collect();
+    let mut lists: Vec<_> = save.place.room().into_iter().flat_map(|room| fights::known(world, room, &save.visit.held)).collect();
     let list = (!lists.is_empty()).then(|| lists.swap_remove(dice.below(lists.len() as u64) as usize));
     // As many turns for each that she has: which comes further nobody knows, and the run tells (Run::free, on and fought)
     let mut ways: Vec<By> = [hands.map(By::Hands), list.map(|(_, presses)| By::Known(presses.iter().copied().collect()))].into_iter().flatten().chain([By::Random]).collect();
     (ways.swap_remove(dice.below(ways.len() as u64) as usize), list.map(|(k, _)| k))
-}
-
-fn fills_up(aim: &Option<Aim>) -> bool {
-    aim.as_ref().is_some_and(|aim| aim.sent == Sent::FillsUp)
 }
 
 fn is_done(run: &Run, limits: &Limits) -> bool {
@@ -585,6 +563,7 @@ mod tests {
     use crate::counts::{Hoard, Tally};
     use crate::dreams::{Dream, Found, Move, Pushed};
     use crate::fights::Costs;
+    use crate::goals::Sent;
     use crate::lend::Thing;
     use crate::roads::{Gave, Holding, Roads, Stand};
     use std::collections::BTreeSet;
@@ -646,18 +625,16 @@ mod tests {
             let mut tries = [0; 3];
             for _ in 0..3000 {
                 let (by, number) = by(&world, hands.clone(), &save, &aim, &mut dice);
-                assert_eq!(number, (held < 255 && !fills_up(&aim)).then_some(0));
+                assert_eq!(number, (held < 255).then_some(0));
                 assert!(!matches!(&by, By::Known(presses) if *presses != [7; 40]));
                 tries[by.how() as usize] += 1;
             }
             tries.map(|tries| (tries as f64 / 500.0).round() as u64)
         };
-        let aim = |next, sent| Some(Aim { end: [0, 0], next, first: None, sent });
-        let to = |next| aim(next, Sent::NextDoor);
+        let to = |next| Some(Aim { end: [0, 0], next, first: None, sent: Sent::ByPlan });
         assert_eq!([shares(9, None), shares(9, to(Some([1, 0])))], [[2, 2, 2]; 2]);
         assert_eq!(shares(9, to(None)), [3, 0, 3], "hands don't fight");
         assert_eq!(shares(255, None), [3, 3, 0], "the number is at its end");
-        assert_eq!(shares(9, aim(None, Sent::FillsUp)), [6, 0, 0]);
     }
 
     #[test]

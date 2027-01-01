@@ -16975,6 +16975,55 @@ Read only, six hours after the last one.
 
 Acted on: new games to 500M frames, ten dice, each version with the same ones, prices alone as the partner, read by when the first red door is passed (written before they played). Closed: the search over all plans, the whole way's use, next door, the coach, links back, steps from the need.
 
+## Half of a goal's turns go by plans (Dec 31, branch plans-in-play)
+
+Each dream that reached the goal is one plan: start from here, hold this. The things nobody can bring together with the rest go out, the rarest first. How much of an amount it takes is what the dream used up, and the steps the checkpoint's savers are still short of it are added at what steps use there. A dream shows what was enough, not the least. So in half of these turns the plan stands as it is, in the other half one of its amounts is forgotten, and how much of it to insist on is drawn anew each turn, anything from nothing to all. Then the nearest by roads who holds that much goes, and shots already in the door count as held (plans.rs). The other half of a goal's turns goes by the prices, as before. This takes the place of "anybody next door".
+
+**Why:** it is a hedge, not proven best. On the bench (reckoned, not played; for each wall the best possible time over the rule's, 1 is best; over several walls n / sum(1 / share)):
+
+| | plans and prices | prices alone | plans alone | half next door |
+|---|---|---|---|---|
+| first red door | 0.10 | 0.00 | 0.19 | 0.03 |
+| a door at 1,13 | 0.12 | 0.02 | 0.22 | 0.08 |
+| a red door in the last area | 0.33 | 0.46 | 0.19 | 0.25 |
+| our little game, water and wall | 0.91, 0.29 | 0.81, 0.40 | 1.00, 0.18 | 0.41, 0.29 |
+| our little game, two more walls (unseen) | 0.38, 0.23 | 0.69, 0.16 | 0.08, 0.30 | 0.38, 0.15 |
+| a corridor (unseen) | 0.63 | 0.83 | 0.42 | 0.42 |
+| the last hall at 26 billion frames (unseen) | 0 | 0 | 0 | 0 |
+| all nine together, at most | 0.17 (0.13 to 0.21) | 0.04 (0.03 to 0.06) | 0 | 0.10 (0.08 to 0.12) |
+| the four unseen together, at most | 0.16 (0.10 to 0.25) | 0.23 (0.16 to 0.32) | 0 | 0.14 (0.09 to 0.21) |
+
+Unseen: not used to make the plans' rule. But to give plans and prices half each was only thought of once the little game's two were read, so for that only the corridor and the last hall were unseen. At the unseen walls prices alone do better than the two together, if the difference is real: the ranges overlap. The two together lead by the two doors of one game, and those their makers had seen. What speaks for them: where the prices are right they take at most twice as long, and where the prices are wrong somebody else has turns too.
+
+**Is it the bench's rule?** Who goes was drawn 200,000 times by the program and by the bench's Python from the same stored moments, seven files, 19 goals: no further apart than luck makes two such draws at 18. At the 19th, in our own little game, all turns go to others: to a room somebody stood in already main lets only those go who hold more, and the bench doesn't know that rule.
+
+**What it costs:** whom to send is found anew in the background. With 2.4 million savers the plans are built in 1.5 of the 11 s that takes, with 1.7 million in 2.2 of 16 s; a draw takes under 1 microsecond. 7,000 new savers join a goal in some 10 ms, which play waits for (with 150,000 savers, prices included).
+
+**Played in our little game only, 11 dice, each beside main on the same dice; first win after so many million frames:**
+
+Played before the review's mends: since then, towards a number, what is left of another number in the room doesn't count (dice 1: 84de704f, 11 to 16: fe5ccb1f, 17 to 20: 16db5ced; main 25fb44fa, 8f0b9cbd and b8bb6273).
+
+| dice | 1 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| plans | 15.9 | 26.3 | 17.0 | 17.2 | 18.1 | 31.6 | not by 40 | 23.6 | 20.1 | 17.1 | 20.4 |
+| main as it was that day | 20.1 | 20.1 | 18.7 | 16.4 | 23.0 | 25.1 | 16.8 | 15.0 | 21.7 | 19.4 | 20.1 |
+
+Sooner on five, later on five, one not won: no better, perhaps worse, the game can't tell. On dice 16 the last boss was dead at 6.8M, but to bring his number to its end stayed the only goal, for 24,000 turns by 25M. The first boss is in nobody's goal, so he falls to the free turns or not at all. Main has the same goal there.
+
+- **Filling up stayed in this form** (FILL_UP, walk.rs; out in the next entry, and both landed together) and got half of what plans leave where a fight is known to use something up: a quarter of the turns. The bench has none of it, so what it judged is the form without (branch no-walk).
+- **The diary** tells `ByPlan` where it said `NextDoor` (format 15). Diary, log and `explorer show` tell with each goal how many may go by plans. Run files are as before.
+- **Weak:** in Metroid no gain shown ("Forty fresh games"). A goal stays while one of its dreams can be gone by, but every dream gives a plan: where two took a thing struck off the list since, their plan asks for nothing, and the nearest go without the key that the third took (read in the code, not seen in play). Mend: only dreams that can be gone by give plans. What a step uses is the median of the tries at the checkpoint, a second reckoning beside that of the prices (fights.rs). In one room it says 0.29 a step where fights.rs says 1.45, so plans send savers there who have too little. To a room's door the steps of all its numbers are mixed, as on the bench. A dream that names a supply the steps use too counts it twice. `explorer show` on a file leaves the steps out, as a file doesn't say which save came from which. The program is 290 lines longer without tests; without the filling up it would be 80.
+- Scripts: ~/metroid-work/plans-in-play/s.
+
+## Without the filling walk (Dec 31, branch no-walk)
+
+FILL_UP and walk.rs are out: half of a goal's turns go by plans, the others by the prices, and nobody is sent only to fill up. In the natural game half of all goal turns went there, 406,378 of 812,260 (before half next door); beside plans it would be a quarter. It makes the program 210 lines shorter without tests. The bench has never had the walk, so this is the form it judged, and it can't say whether the walk is missed. The note in choice.rs asked that the hungry game and a late start fill up without it first: neither is shown.
+
+- **Our little game** (dice 1 to 4): the same game to the frame with it and without, as it never had a turn there (jobs 10550, 10557).
+- **The hungry game** (60M frames, dice 9101 to 9104): lost by all. The most shots anybody had before the last boss, who takes 30: with the walk 14, 14, 8, 11, without 10, 10, 9, 8. A little fewer on three of four; neither comes near (job 10573).
+- **Fewer tries teach:** a try to fill up always pressed at random, and only those teach how she moves and what moves a number on. Its turns now go by hands and known presses too, as all others. So a game with it and one without differ in this as well.
+- **Diary** format 16: `FillsUp` is gone from who sent her. Run files are as before.
+
 ## A room is no goal while every dream that came there took something struck off the list (Dec 31, branch no-ghosts)
 
 In ten fresh games 42% of the goal turns went to rooms nobody can come to, in the eight that were 500M frames long a third. [19,-4] took 984,744 turns in four of them; two others took 2.1 million each, in one game. [19,-4] is solid rock: 815, which way the lift goes, passed for an item for a while, and lent at the top it carried her out through the roof. Later 815 was struck off the list, and from then on those dreams read as if they had taken nothing at all: a goal that anybody can go to.
@@ -16995,3 +17044,20 @@ Two thirds of the turns saved are one room in one game ([7,-4]). The three real 
 - **Weak:** in a goal with clean and struck-off dreams the latter still read as if they had taken nothing else, so whoever lacks what it takes is priced too cheaply. A thing that goes off the list by mistake, as a supply that is doubted for a while, takes its goals with it until it's back or a clean dream comes; how often that happens during a game isn't counted, only how it was at the files' ends. Not caught: what byte 255 does (rooms behind a door, garbled), and [27,-6] (one dream that took nothing; 2.1 million turns).
 - **Two tests said the opposite** (Dec 28 and 29: the goal stays whatever becomes of what its dreams took). They now say what they were made for: what was won on the way isn't asked for, and a thing is asked for whatever it is listed as.
 - Scripts: ~/metroid-work/no-ghosts/s. How the false goals were found: ~/metroid-work/false-goal/MARKS.md.
+
+## Forty fresh games: half next door does harm, the plans show no gain (Dec 31)
+
+Ten dice (9830 to 9839), each played from switching on to 500M frames by four versions, on one rented machine. Partner: prices alone. Written before they played: a gain is to be past the first red door sooner on 8 of 10 dice, or in 4 more games; harm the other way round; all else is "can't say".
+
+| who goes toward a goal | version | past the first red door by 500M | sooner / later / same as prices alone | rooms, all ten games | goal turns to rooms known as false goals | goal turns to rooms nobody ever reached |
+|---|---|---|---|---|---|---|
+| prices alone, and the filling walk | 2dc66476 | 7 of 10 | - | 1524 | 23% | 83% |
+| half plans, half prices, no filling walk | 16caaf85 | 7 | 4 / 6 / 0 | 1602 | 16% | 81% |
+| half plans, half prices, the filling walk, no-ghosts | f8734512 | 8 | 6 / 3 / 1 | 1486 | 8% | 60% |
+| half next door, half prices, the filling walk, no-ghosts | 97c602d6 | 3 | 1 / 7 / 2 | 1127 | 15% | 79% |
+
+- **Plans beside prices: no gain shown, and no harm either.** They come in as a hedge. Ten dice can't show less than a large difference: a small harm would look just like this.
+- **Half next door: harm by the mark, 4 games fewer.** So it goes out. The last two rows differ by the plans in its place alone: 8 against 3. The partner also lacks that day's mends of what dreams notice at a door, which the other three have.
+- **The mark as written read "past the door" as more than 110 rooms.** The table takes the first frame in a room behind it. By rooms it is 6, 6, 5 and 2 of 10 in the table's order, and the answers are the same.
+- **What landed is none of the four:** half plans without the filling walk AND no-ghosts. It is the third row's program less the walk, with no-ghosts as its review left it. The second row lacks the review's mends of the plans too. The walk had 2% of the goal turns in the third row, so these games hardly tell what its going does.
+- Scripts and tables: ~/metroid-work/fresh-baseline (race-500.txt, insight-500.jsonl, MARKS.md).
