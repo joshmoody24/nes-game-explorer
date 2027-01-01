@@ -139,13 +139,15 @@ pub struct Asked<S = Vec<u8>> {
     pub seed: i64,
 }
 
-/// What coming to a room from another takes, as far as dreams know.
+/// What coming to a room from another takes, as far as dreams know. Half of something is asked for in turn.
 #[derive(Clone, Debug)]
 pub struct Coming {
     pub end: Point,
     pub took: Vec<Thing>,
     /// What it costs who holds all there is, in steps of A_TRY
     pub tries: u64,
+    /// How many more may still come to nothing: after NO_LUCK for each thing that could be halved it stays at what is known
+    pub askings: usize,
 }
 
 impl<S> Asked<S> {
@@ -247,7 +249,7 @@ pub fn more_of(room: Point, before: &[Dream], played_there: u64) -> (usize, u64)
 /// The same for dreams that ask whether she comes there with less.
 pub fn more_with_less(room: Point, coming: &Coming, before: &[Dream], played_there: u64) -> (usize, u64) {
     let each = DEARER * NO_LUCK as u64 * coming.tries.max(1) * A_TRY;
-    ((may_take(room, before, played_there).0 / each) as usize, each)
+    (coming.askings.min((may_take(room, before, played_there).0 / each) as usize), each)
 }
 
 /// How many frames dreams may take there, and how many they took.
@@ -288,7 +290,7 @@ fn ask_with_all(player: &mut Dreamer, learned: &Learned, asked: &Asked, dice: &m
 
 /// Whether half of something is enough: if she comes there NO_LUCK times, each time in a new world, before the frames are over.
 fn ask_with_less(player: &mut Dreamer, learned: &Learned, asked: &Asked, coming: &Coming, dice: &mut Dice) -> Result<Dream> {
-    let less = lend::halved(&coming.took.iter().filter(|took| learned.things.iter().any(|thing| (thing.byte, thing.bits) == (took.byte, took.bits))).copied().collect::<Vec<_>>(), dice);
+    let less = lend::halved(&coming.took, dice);
     let (mut came, mut played) = (Vec::new(), 0);
     while came.len() < NO_LUCK && played < asked.frames {
         let mut its = OwnWorld::new(player, learned, asked.room, &asked.origins, &less, dice)?;

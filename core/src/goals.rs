@@ -346,18 +346,25 @@ pub fn fronts(world: &World, rooms: &[Point]) -> Vec<Point> {
     rooms.iter().filter(|&room| !has_goal && (wanted.contains_key(room) || Some(room) == newest)).copied().collect()
 }
 
-/// Of each new room that is a goal, what coming there takes as far as it is known, if anything: the way that took the fewest items, of those the last, for it began with what others
-/// took. And the room that dream was of.
-pub fn come_to(world: &World) -> Vec<(Point, Coming)> {
-    let many = |end: &End| (end.took.iter().filter(|thing| !thing.is_amount()).count(), end.took.len());
-    let fewest = |room: Point| world.dreams.iter().rev().filter_map(|dream| Some((dream.room, world.came_to(room, dream)?))).min_by_key(|(_, end)| many(end)).filter(|(_, end)| !end.took.is_empty());
+/// Of each new room that is a goal, the room from where and the least with which dreams came there, if it isn't nothing, of what there is to lend: whether less will do is still to be
+/// asked. The way with the fewest items, of those the last, for it began with what others took. Of an amount as much as there is, until a dream lent less: what a try happened to have
+/// left is too little for most.
+pub fn come_to(world: &World, to_lend: &[Thing]) -> Vec<(Point, Coming)> {
+    let items = |took: &[Thing]| took.iter().filter(|thing| !thing.is_amount()).count();
+    let took = |dream: &Dream, end: &End| -> Vec<Thing> {
+        let much = |thing: &Thing| end.took.iter().find(|took| (took.byte, took.bits) == (thing.byte, thing.bits)).map(|took| if dream.lent.is_some() { *took } else { *thing });
+        to_lend.iter().filter_map(much).collect()
+    };
     let wanted = rooms_wanted(world).into_keys().filter(|room| !world.rooms.contains_key(room));
-    wanted.filter_map(|room| {
-        let (from, end) = fewest(room)?;
-        let asked = world.asked_for(room, &BTreeSet::from([from]));
-        let came = asked.iter().filter(|dream| world.came_to(room, dream).is_some()).count() as u64;
-        let tries = asked.iter().map(|dream| world.tries_until(room, dream)).sum::<u64>().div_ceil(came.max(1));
-        Some((from, Coming { end: room, took: end.took.clone(), tries }))
+    wanted.filter_map(|end| {
+        let ways = world.dreams.iter().enumerate().rev().filter_map(|(at, dream)| Some((at, dream.room, took(dream, world.came_to(end, dream)?))));
+        let (at, from, took) = ways.min_by_key(|(.., took)| (items(took), took.len())).filter(|(.., took)| !took.is_empty())?;
+        let in_vain = world.dreams[at..].iter().filter(|dream| dream.room == from && dream.lent.is_some() && dream.ends.is_empty()).count();
+        let kinds = took.len() - items(&took) + usize::from(items(&took) > 0);
+        let asked = world.asked_for(end, &BTreeSet::from([from]));
+        let came = asked.iter().filter(|dream| world.came_to(end, dream).is_some()).count() as u64;
+        let tries = asked.iter().map(|dream| world.tries_until(end, dream)).sum::<u64>().div_ceil(came.max(1));
+        Some((from, Coming { end, took, tries, askings: (NO_LUCK * kinds).saturating_sub(in_vain) }))
     }).collect()
 }
 

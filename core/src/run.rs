@@ -27,6 +27,7 @@ use crate::keep::shared;
 use crate::file::{self, Began, Stored};
 use crate::game::{enter, CELL, SETTLE_STEPS};
 use crate::lines::Id;
+use crate::lend::Thing;
 use crate::listening::{listens, settled, WaitsEnd, PROBE_FRAMES};
 use crate::memory::Memory;
 use crate::packed::{Packed, Packer};
@@ -539,7 +540,7 @@ fn origins(world: &World, saves: &[Id]) -> Result<Vec<Origin<Packed>>> {
 
 /// The rooms whose turn it is, the fronts as often as they may be, and as often the ways to goals, with less. A room asked twice begins elsewhere the second time.
 /// Something new to lend has the dead ends asked again, not all rooms: nearly all that was new opened nothing, and what did, mostly from there.
-fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) -> Result<Vec<Asked<Packed>>> {
+fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, to_lend: &[Thing], dice: &mut Dice) -> Result<Vec<Asked<Packed>>> {
     let may_count = world.may_count();
     let names = dreams::names(&world.dreams, &may_count, |byte| world.tally.counts(byte));
     let rooms: Vec<Point> = saves.keys().copied().collect();
@@ -552,7 +553,7 @@ fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) 
         let (times, frames) = dreams::more_of(room, &world.dreams, played_in(&room));
         repeat_n((room, frames, None), times)
     });
-    let of_goals = goals::come_to(world).into_iter().filter(|(room, _)| saves.contains_key(room)).flat_map(|(room, coming)| {
+    let of_goals = goals::come_to(world, to_lend).into_iter().filter(|(room, _)| saves.contains_key(room)).flat_map(|(room, coming)| {
         let (times, frames) = dreams::more_with_less(room, &coming, &world.dreams, played_in(&room));
         repeat_n((room, frames, Some(coming)), times)
     });
@@ -564,13 +565,14 @@ fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) 
     }).collect()
 }
 
-/// Asks them; false: there were none.
+/// Asks them; false: nothing was played.
 fn dream(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<bool> {
     let (tasks, never_changed, lasting, things, stood_in, play) = {
         let world = &run.read().expect("a thread died").world;
         let saves = by_room(world);
         let stood_in: FxHashSet<Point> = saves.keys().chain(world.rooms.keys()).copied().collect();
-        (askings(world, saves, dice)?, world.tally.never_changed(), world.tally.lasting(), goals::to_lend(world), stood_in, Learned { hoard: world.archive.hoard.clone(), pushed: world.pushed.clone() })
+        let things = goals::to_lend(world);
+        (askings(world, saves, &things, dice)?, world.tally.never_changed(), world.tally.lasting(), things, stood_in, Learned { hoard: world.archive.hoard.clone(), pushed: world.pushed.clone() })
     };
     if tasks.is_empty() {
         return Ok(false);
@@ -582,8 +584,9 @@ fn dream(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &m
     })?;
     let mut run = run.write().expect("a thread died");
     run.world.dreamt(dreams.clone());
+    let played = dreams.iter().any(|dream| dream.frames > 0);
     run.diary.note(Entry::Dreamt(dreams))?;
-    Ok(true)
+    Ok(played)
 }
 
 #[cfg(test)]
@@ -593,7 +596,7 @@ mod tests {
     use crate::counts::{Entry, Hoard, Kind, Tally};
     use crate::dreams::{Dream, Found, Move, Pushed};
     use crate::fights::Costs;
-    use crate::lend::{End, Thing};
+    use crate::lend::End;
     use crate::roads::{Gave, Holding, Roads, Stand};
     use std::collections::BTreeSet;
 
@@ -671,7 +674,7 @@ mod tests {
     #[test]
     fn a_room_asked_twice_begins_elsewhere() {
         let (world, mut dice) = (world(&[[0, 0]]), Dice::new(&[1]));
-        let orders: BTreeSet<Vec<Point>> = (0..3).map(|_| askings(&world, by_room(&world), &mut dice).unwrap()[0].origins.iter().map(|origin| origin.position).collect()).collect();
+        let orders: BTreeSet<Vec<Point>> = (0..3).map(|_| askings(&world, by_room(&world), &[], &mut dice).unwrap()[0].origins.iter().map(|origin| origin.position).collect()).collect();
         assert_eq!(orders.len(), 3);
     }
 
@@ -704,7 +707,7 @@ mod tests {
             world.frames = 101;
             let is_due = !asked_now(&world).is_empty();
             world.frames = 1000;
-            let names = askings(&world, by_room(&world), &mut Dice::new(&[1])).unwrap().remove(0).names;
+            let names = askings(&world, by_room(&world), &[], &mut Dice::new(&[1])).unwrap().remove(0).names;
             (is_due, names.into_keys().collect::<Vec<_>>())
         };
         assert_eq!([asked(clock), asked(health)], [(false, vec![]), (true, vec![Move::down(health)])]);
@@ -730,7 +733,7 @@ mod tests {
     }
 
     fn askings_now(world: &World) -> Vec<Asked<Packed>> {
-        askings(world, by_room(world), &mut Dice::new(&[1])).unwrap()
+        askings(world, by_room(world), &[], &mut Dice::new(&[1])).unwrap()
     }
 
     fn asked_now(world: &World) -> Vec<Point> {
@@ -750,17 +753,24 @@ mod tests {
     }
 
     #[test]
-    fn where_dreams_came_to_a_goal_they_ask_whether_she_comes_with_less_than_the_fewest_items_it_took() {
+    fn where_dreams_came_to_a_goal_they_ask_for_half_of_the_fewest_items_or_of_any_amount_until_that_came_to_nothing_often() {
         let mut world = at_the_wall();
-        world.tally.see(&[0, 7, 0, 0]);
-        world.archive.hoard = Hoard(vec![Entry { byte: 1, mask: 7, kind: Kind::Item }]);
-        let took = |bits: &[u8]| bits.iter().map(|&bits| Thing { byte: 1, bits, least: bits }).collect::<Vec<_>>();
-        let way = |bits: &[u8], at| Dream { ends: vec![End { room: BEHIND, took: took(bits), at, through: vec![FRONT] }], tries: Some(16), ..came(FRONT, BEHIND) };
-        world.dreams.extend([way(&[1, 2], 9), way(&[2], 1), way(&[4], 3), way(&[1, 4], 1)]);
-        let asked = askings_now(&world);
-        assert!(!asked.is_empty() && asked.iter().all(|asked| asked.room == FRONT && asked.with_less.as_ref().is_some_and(|coming| coming.took == took(&[4]) && coming.tries == 4)), "{:?}", asked.iter().map(|asked| (asked.room, &asked.with_less)).collect::<Vec<_>>());
-        world.dreams.extend(vec![Dream { lent: Some(Vec::new()), frames: 999 * dreams::SHORTEST, ..came(FRONT, FRONT) }; 2]);
-        assert!(askings_now(&world).is_empty(), "no more than play took there");
+        world.tally.see(&[0, 255, 255, 0]);
+        world.archive.hoard = Hoard(vec![Entry { byte: 1, mask: 255, kind: Kind::Item }, Entry { byte: 2, mask: 255, kind: Kind::Proven }]);
+        let all: Vec<Thing> = [1, 2, 4].map(|bits| Thing { byte: 1, bits, least: bits }).into_iter().chain([Thing { byte: 2, bits: 255, least: 200 }]).collect();
+        let way = |took: &[Thing], at| Dream { ends: vec![End { room: BEHIND, took: took.to_vec(), at, through: vec![FRONT] }], tries: Some(16), ..came(FRONT, BEHIND) };
+        let [shots, few] = [30, 100].map(|least| Thing { least, ..all[3] });
+        world.dreams.extend([way(&all[..2], 9), way(&[all[1], shots], 1), way(&[all[2], shots], 3), way(&[all[0], all[2]], 1)]);
+        let asks = |world: &World| -> Vec<(Vec<Thing>, u64)> {
+            let asked = askings(world, by_room(world), &all, &mut Dice::new(&[1])).unwrap().into_iter().map(|asked| (asked.room, asked.with_less.unwrap()));
+            asked.map(|(room, coming)| { assert_eq!((room, coming.end), (FRONT, BEHIND)); (coming.took, coming.tries) }).collect()
+        };
+        assert_eq!(asks(&world), vec![(vec![all[2], all[3]], 4); 6]);
+        let in_vain = Dream { lent: Some(vec![all[3]]), tries: Some(99), ends: Vec::new(), ..came(FRONT, BEHIND) };
+        world.dreams.extend([in_vain.clone(), Dream { lent: Some(vec![all[2], few]), ..way(&[all[2], few], 5) }, in_vain.clone()]);
+        assert_eq!(asks(&world), vec![(vec![all[2], few], 4); 5]);
+        world.dreams.extend(vec![in_vain; 5]);
+        assert_eq!(asks(&world), []);
     }
 
     #[test]

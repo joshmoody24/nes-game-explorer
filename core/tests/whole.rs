@@ -244,7 +244,7 @@ fn a_room_behind_two_doors_takes_the_shots_for_both() {
 fn half_of_her_shots_is_told_to_be_enough_only_where_it_is() {
     let there = AtADoor::new("TINY_ROM", [5, 1], |memory| memory[DOOR_OPEN] != 0, &[]);
     let told = [12, 8].map(|least| {
-        let with_less = Some(Coming { end: [1, 0], took: vec![Thing { least, ..SHOTS }], tries: 20 });
+        let with_less = Some(Coming { end: [1, 0], took: vec![Thing { least, ..SHOTS }], tries: 20, askings: 1 });
         let half = |console: &mut Console, learned: Learned, asked: Asked| ask(console, &mut Packer::new(&asked.origins[0].state).unwrap(), &whereabouts(), learned, &Asked { frames: 400_000, with_less: with_less.clone(), ..asked }).unwrap();
         let dreams = there.dreams(&[SHOTS], &with_shots(&[(780, DOOR_OPEN)], [1, 1]), 4, half);
         println!("{dreams:?}");
