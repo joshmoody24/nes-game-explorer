@@ -1,9 +1,8 @@
-//! Dreams: a copy of one of a room's saves holds what any save holds, she presses random buttons, and whatever happens is asked further. A new room or a lasting
-//! change: with how little of it do the same buttons still do that (lend.rs)? A number that moved: what if that went on happening? The step that moved it is played
-//! again on what it made of it, and so on, whichever way it goes. Where that step does something new after what it had done before, she plays on from there, and we see
-//! whether something that never once changed in the whole run changes and stays: a barrier hit often enough is gone. The dream goes on from there and asks the same
-//! again, so a room behind two barriers takes both of them gone. The number becomes a level of the place (still_to_go), so that the crowd takes it further for real; that
-//! it is worth it is only a guess. Only what was found leaves this module, never a state.
+//! Dreams: play in a world of its own (lend.rs), where copies of a room's saves hold what any save holds. She comes to a room nobody stood in: with how little of it do the same
+//! buttons still do that? A number that moved: what if that went on happening? The step that moved it is played again on what it made of it, and so on, whichever way it goes. Where
+//! that step does something new after what it had done before, she plays on from there, and we see whether something that never once changed in the whole run changes and stays: a
+//! barrier hit often enough is gone. The number becomes a level of the place (still_to_go), so that the crowd takes it further for real, and dreams too; that it is worth it is only a
+//! guess. Only what was found leaves this module, never a state.
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,25 +10,29 @@ use std::fmt;
 use std::hash::BuildHasher;
 use std::rc::Rc;
 
+use anyhow::Result;
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
 use crate::dice::Dice;
 use crate::game::{buttons, PRESSES};
-use crate::lend::{self, End, Lender, Line, Thing};
-use crate::listening::{listens, PROBE_FRAMES};
+use crate::lend::{self, End, OwnWorld, Thing};
+use crate::listening::{listens, WaitsEnd, PROBE_FRAMES};
+use crate::packed::Packer;
 use crate::place::{Camera, Point};
-use crate::play::{briefly_held, FRAMES_PER_STEP};
+use crate::play::{self, briefly_held, FRAMES_PER_STEP};
 use crate::player::Whereabouts;
 
-pub const TRIES: usize = 16; // of an asking, and again from each win: few, so that each room soon has its first. What they begin is asked to its end
+pub const ORIGINS: usize = 16;
 const STEPS: u32 = 200; // that a number moved on has to do something
 pub(crate) const LOOK: u32 = 75; // steps between looks at whether a change stays, some 5 s
 const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothing: when it is found, and at each number of its way that it is asked again at
 pub const COIN: f64 = 0.5; // luck wins as often as it loses
 pub const NO_LUCK: usize = 3; // dreams: what fewer have in common, or told, may be luck
-pub(crate) const A_TRY: u64 = (lend::STEPS * FRAMES_PER_STEP) as u64; // frames
+pub(crate) const A_TRY: u64 = 350 * FRAMES_PER_STEP as u64; // frames. Of 24 ways behind Metroid's statues once they were lent, 21 took more than 200 steps
+pub const SHORTEST: u64 = ORIGINS as u64 * A_TRY; // few, so that each room soon has its first
+const DEARER: u64 = 2; // half of something is enough if it costs at most twice the frames: below that she'd be sent too thin
 // By feel; at Kraid's and Ridley's rooms 124 of 125 false names went by both:
 const NEAR: i64 = 2; // rooms
 const OF_THE_PLACE: f64 = 0.5;
@@ -98,6 +101,7 @@ pub struct Learned<'a> {
     pub things: &'a [Thing],
     /// Where somebody stood
     pub rooms: &'a FxHashSet<Point>,
+    pub play: &'a play::Learned,
 }
 
 impl Learned<'_> {
@@ -128,7 +132,18 @@ pub struct Asked<S = Vec<u8>> {
     pub names: Leaves,
     /// The frames played by now
     pub at: u64,
+    /// At most; past SHORTEST it ends as soon as she came somewhere
+    pub frames: u64,
+    /// A way from this room that some dream came: does she come there too with less than it took?
+    pub with_less: Option<End>,
     pub seed: i64,
+}
+
+impl<S> Asked<S> {
+    pub fn with_states<T>(&self, mut change: impl FnMut(&S) -> Result<T>) -> Result<Asked<T>> {
+        let origins = self.origins.iter().map(|Origin { state, position, way_in }| Ok(Origin { state: change(state)?, position: *position, way_in: way_in.clone() })).collect::<Result<_>>()?;
+        Ok(Asked { room: self.room, origins, names: self.names.clone(), at: self.at, frames: self.frames, with_less: self.with_less.clone(), seed: self.seed })
+    }
 }
 
 /// One room asked once.
@@ -143,8 +158,11 @@ pub struct Dream {
     pub found: Vec<Found>,
     /// Of what an earlier asking or try had named
     pub again: Vec<Again>,
-    /// How many times she played on, each time holding all there is; None: it lent nothing, as runs begun before Dec 27, 2026, tell of some
+    /// How much she played on, in steps of A_TRY; None: it lent nothing, as runs begun before Dec 27, 2026, tell of some
     pub tries: Option<u64>,
+    /// What it lent, if that was less than there is: whether that is enough was all it asked
+    #[serde(default)]
+    pub lent: Option<Vec<Thing>>,
     /// With all that was asked of what happened in them
     pub frames: u64,
     pub seed: i64,
@@ -191,7 +209,7 @@ enum Told {
 pub fn to_ask(rooms: &[Point], before: &[Dream], door: impl Fn(&Dream, &End) -> Option<Point>, may_count: impl Fn(Move) -> bool, more_to_lend_since: impl Fn(Point) -> u64, played: u64) -> Vec<Point> {
     let mut told: FxHashMap<(Point, Told), usize> = FxHashMap::default();
     let mut askings: FxHashMap<Point, (u64, bool, &Dream)> = FxHashMap::default(); // since when its answer is waited for, whether the last left something unsure, and the last
-    for dream in before {
+    for dream in before.iter().filter(|dream| dream.lent.is_none()) {
         let leads = dream.ends.iter().filter_map(|end| Some((door(dream, end)?, Told::LeadsTo(end.room))));
         let tells = leads.chain(dream.found.iter().filter(|found| may_count(found.number)).map(|found| (dream.room, Told::Wins(found.number))));
         let (mut is_news, mut is_unsure) = (false, false);
@@ -209,69 +227,98 @@ pub fn to_ask(rooms: &[Point], before: &[Dream], door: impl Fn(&Dream, &End) -> 
     due
 }
 
-/// How often to ask a room at once that doesn't wait: as often as it ever was, as far as its dreams take no more frames than the tries begun there did.
-pub fn as_often_again(room: Point, before: &[Dream], played_there: u64) -> usize {
-    let (times, dreamt) = before.iter().filter(|dream| dream.room == room).fold((0, 0), |(times, dreamt), dream| (times + 1, dreamt + dream.frames));
-    let may_take = dreamt.min(played_there.saturating_sub(dreamt));
-    (times * may_take).checked_div(dreamt).unwrap_or(0) as usize
+/// How many dreams more a room gets at once that doesn't wait, and of how many frames each: as many frames as its dreams ever took, as far as they take no more in all than the tries
+/// begun there did. Nobody knows whether more dreams help or longer ones, so both grow alike.
+pub fn more_of(room: Point, before: &[Dream], played_there: u64) -> (usize, u64) {
+    let (may_take, dreamt) = may_take(room, before, played_there);
+    let each = (dreamt * SHORTEST).isqrt().max(SHORTEST);
+    ((may_take / each) as usize, each)
+}
+
+/// The same for dreams that ask whether she comes this way with less.
+pub fn more_with_less(room: Point, way: &End, before: &[Dream], played_there: u64) -> (usize, u64) {
+    let each = DEARER * NO_LUCK as u64 * way.at.max(1) * A_TRY;
+    ((may_take(room, before, played_there).0 / each) as usize, each)
+}
+
+/// How many frames dreams may take there, and how many they took.
+fn may_take(room: Point, before: &[Dream], played_there: u64) -> (u64, u64) {
+    let dreamt = before.iter().filter(|dream| dream.room == room).map(|dream| dream.frames).sum();
+    (played_there.saturating_sub(dreamt).min(dreamt), dreamt)
 }
 
 /// One room asked once, on one console.
-pub fn ask(console: &mut Console, whereabouts: &Whereabouts, learned: Learned, asked: &Asked) -> Dream {
-    let mut lender = Lender::new(Dreamer::new(console, whereabouts, learned.still()), learned.never_changed.to_vec(), learned.rooms, learned.things);
-    let (mut moves, mut dice) = (Moves { names: asked.names.clone(), again: asked.names.keys().map(|&name| (name, [0, 0])).collect(), ..Moves::default() }, Dice::new(&[asked.seed, asked.room[0], asked.room[1]]));
-    let origins: Vec<Rc<Origin>> = asked.origins.iter().cloned().map(Rc::new).collect();
-    let mut origins = origins.iter().cycle();
-    let mut winner: Option<Line> = None; // that won something: all go on from it
-    loop {
-        for origin in origins.by_ref().take(TRIES) {
-            let buttons = lender.player.any_buttons(lend::STEPS, &mut dice);
-            let Some(line) = winner.clone().or_else(|| lender.one_to_go_on(&mut dice)).or_else(|| lender.copy(origin, asked.room, &mut dice)) else { continue };
-            let mut watched = Watched::new(asked.room, &line);
-            lender.follow(line.clone(), buttons.clone(), |console, camera, now| watched.see(console, whereabouts, camera, now));
-            moves.see(&lender.player, watched, Rc::new(Try { line, buttons }), learned.things, &mut dice);
+pub fn ask(console: &mut Console, packer: &mut Packer, whereabouts: &Whereabouts, learned: Learned, asked: &Asked) -> Result<Dream> {
+    let (mut player, mut dice) = (Dreamer::new(console, packer, whereabouts, learned.still()), Dice::new(&[asked.seed, asked.room[0], asked.room[1]]));
+    let dream = match &asked.with_less {
+        Some(way) => ask_with_less(&mut player, &learned, asked, way, &mut dice)?,
+        None => ask_with_all(&mut player, &learned, asked, &mut dice)?,
+    };
+    Ok(Dream { room: asked.room, asked_at: asked.at, frames: player.frames, seed: asked.seed, ..dream })
+}
+
+fn ask_with_all(player: &mut Dreamer, learned: &Learned, asked: &Asked, dice: &mut Dice) -> Result<Dream> {
+    let mut moves = Moves { names: asked.names.clone(), again: asked.names.keys().map(|&name| (name, [0, 0])).collect(), ..Moves::default() };
+    let mut its = OwnWorld::new(player, learned, asked.room, &asked.origins, learned.things, dice)?;
+    let (mut ends, mut played): (Vec<End>, u64) = (Vec::new(), 0);
+    while !its.is_empty() && (played < SHORTEST || played < asked.frames && ends.is_empty()) {
+        let mut watched = Watched::new(asked.room);
+        let whereabouts = player.whereabouts;
+        let is_new = |room| !learned.rooms.contains(&room) && ends.iter().all(|end| end.room != room);
+        let (segment, lines) = its.goes_on(player, learned, is_new, dice, |console, camera, now| watched.see(console, whereabouts, camera, now))?;
+        played += segment.tried.frames;
+        for line in lines {
+            ends.extend(its.took(player, learned.things, &line).map(|took| End { room: line.room, took, at: played.div_ceil(A_TRY), through: line.through }));
         }
-        winner = moves.next_news(&mut lender, asked.room, &mut dice);
-        if winner.is_none() {
+        moves.see(player, watched, segment.presses[1..].iter().map(|&press| buttons(press)).collect(), learned.things, dice);
+    }
+    moves.ask(player, dice);
+    let again = moves.again.into_iter().map(|(number, [held, failed])| Again { number, held, failed }).collect();
+    Ok(Dream { ends, found: moves.found.into_values().collect(), again, tries: Some(played.div_ceil(A_TRY)), ..Dream::default() })
+}
+
+/// Whether half of something is enough: if she comes there NO_LUCK times, each time in a new world, before the frames are over.
+fn ask_with_less(player: &mut Dreamer, learned: &Learned, asked: &Asked, way: &End, dice: &mut Dice) -> Result<Dream> {
+    let less = lend::halved(&way.took.iter().filter(|took| learned.things.iter().any(|thing| (thing.byte, thing.bits) == (took.byte, took.bits))).copied().collect::<Vec<_>>(), dice);
+    let (mut came, mut played) = (Vec::new(), 0);
+    while came.len() < NO_LUCK && played < asked.frames {
+        let mut its = OwnWorld::new(player, learned, asked.room, &asked.origins, &less, dice)?;
+        if its.is_empty() {
             break;
         }
+        let times = came.len();
+        while came.len() == times && played < asked.frames {
+            let (segment, lines) = its.goes_on(player, learned, |room| room == way.room, dice, |_, _, _| ())?;
+            played += segment.tried.frames;
+            came.extend(lines.into_iter().next());
+        }
     }
-    let Lender { player, tries, ends, .. } = lender;
-    let again = moves.again.into_iter().map(|(number, [held, failed])| Again { number, held, failed }).collect();
-    Dream { room: asked.room, asked_at: asked.at, ends, found: moves.found.into_values().collect(), again, tries: Some(tries), frames: player.frames, seed: asked.seed }
+    let is_enough = came.len() == NO_LUCK;
+    let ends = came.pop().filter(|_| is_enough).map(|line| End { room: way.room, took: less.clone(), at: played.div_ceil(NO_LUCK as u64 * A_TRY), through: line.through });
+    Ok(Dream { ends: ends.into_iter().collect(), tries: Some(played.div_ceil(A_TRY)), lent: Some(less), ..Dream::default() })
 }
 
 /// A try, step by step.
 pub(crate) struct Watched {
     room: Point,
-    /// At the start and after each step
+    /// After each step: the first shows where she begins
     moments: Vec<Rc<Moment>>,
 }
 
-#[derive(Clone)]
 struct Moment {
     state: Vec<u8>,
-    position: Point,
     /// Whether she was in the room for sure
     here: bool,
 }
 
-/// What the step of a question won once its number was moved on before it.
-pub(crate) struct Won {
-    /// The bits that this left; of a number with a name those that it is known to leave, for goals know nothing of others
-    pub things: Vec<Thing>,
-    /// What the step made of it
-    pub now: Vec<u8>,
-    pub now_at: Point,
-}
-
 impl Watched {
-    pub fn new(room: Point, line: &Line) -> Self {
-        Watched { room, moments: vec![Rc::new(Moment { state: line.now.clone(), position: line.now_at, here: line.room == Some(room) })] }
+    pub fn new(room: Point) -> Self {
+        Watched { room, moments: Vec::new() }
     }
 
     pub fn see(&mut self, console: &Console, whereabouts: &Whereabouts, camera: &Camera, now: &[u8]) {
-        self.moments.push(Rc::new(moment(self.room, console, whereabouts, camera, now)));
+        let place = whereabouts.place(camera.position, camera.scroll, &console.whole_memory(now), &[]);
+        self.moments.push(Rc::new(Moment { state: now.to_vec(), here: camera.sure() && place.room() == Some(self.room) }));
     }
 
     /// Of each byte the steps that moved it up, and those that moved it down. Not while another room comes in: that moves everything.
@@ -286,22 +333,11 @@ impl Watched {
     }
 }
 
-fn moment(room: Point, console: &Console, whereabouts: &Whereabouts, camera: &Camera, now: &[u8]) -> Moment {
-    let place = whereabouts.place(camera.position, camera.scroll, &console.whole_memory(now), &[]);
-    Moment { state: now.to_vec(), position: camera.position, here: camera.sure() && place.room() == Some(room) }
-}
-
-pub(crate) struct Try {
-    line: Line,
-    /// From there
-    buttons: Vec<u16>,
-}
-
-/// A step of a try that moved a number: what if that went on?
+/// A step that moved a number: what if that went on?
 struct Question {
-    of: Rc<Try>,
+    /// Where its try began, and what was pressed from there
+    of: Rc<(Rc<Moment>, Vec<u16>)>,
     step: usize,
-    room: Point,
     before: Rc<Moment>,
     /// The number as the try began
     began: u8,
@@ -309,14 +345,7 @@ struct Question {
 
 impl Question {
     fn button(&self) -> u16 {
-        self.of.buttons[self.step]
-    }
-
-    /// The step once a number was moved on before it. The picture may not have scrolled as far as in the try: by the try's position she would be a room off.
-    fn moved_on(&self, console: &Console, whereabouts: &Whereabouts, now: &[u8]) -> Moment {
-        let mut camera = Camera::new(console, &self.before.state, self.before.position);
-        camera.step(console, now);
-        moment(self.room, console, whereabouts, &camera, now)
+        self.of.1[self.step]
     }
 }
 
@@ -338,76 +367,79 @@ pub(crate) struct Moves {
 
 impl Moves {
     /// What moved in a try, but no supply: she has the most of it; nor a name whose wins leave what she holds: she can win nothing there, which says nothing against the name.
-    pub fn see(&mut self, player: &Dreamer, watched: Watched, of: Rc<Try>, things: &[Thing], dice: &mut Dice) {
-        let start = &watched.moments[0].state;
-        let (stack, memory) = (player.console.stack(start), player.memory_of(start));
+    pub fn see(&mut self, player: &Dreamer, watched: Watched, buttons: Vec<u16>, things: &[Thing], dice: &mut Dice) {
+        let Some(start) = watched.moments.first().cloned() else { return };
+        let (stack, memory) = (player.console.stack(&start.state), player.memory_of(&start.state));
         let is_supply = |byte: usize| things.iter().any(|thing| thing.is_amount() && thing.byte == byte);
+        let of = Rc::new((start, buttons));
         for (way, steps) in watched.moved(player.console) {
             if !stack.contains(&way.byte) && !is_supply(way.byte) && self.names.get(&way).is_none_or(|leaves| can_win(leaves, &memory)) {
                 let step = steps[dice.below(steps.len() as u64) as usize];
                 *self.seen.entry(way).or_default() += 1;
                 let its = self.questions.entry(way).or_default();
-                if !self.names.contains_key(&way) {
+                if !self.names.contains_key(&way) || its.len() == ORIGINS {
                     its.clear(); // or each thread holds the states of all steps, some 50 MB
                 }
-                its.push(Question { of: of.clone(), step, room: watched.room, before: watched.moments[step].clone(), began: memory[way.byte] });
+                its.push(Question { of: of.clone(), step, before: watched.moments[step].clone(), began: memory[way.byte] });
             }
         }
     }
 
-    /// Begun anew from the first win that is news, for what else moved may win from there too, and only a line that won both comes behind both.
-    fn next_news(&mut self, lender: &mut Lender, room: Point, dice: &mut Dice) -> Option<Line> {
-        loop {
-            let (Question { of, step, .. }, won) = self.ask(&mut lender.player, dice)?;
-            if lender.is_news(&won.things) {
-                return Some(lender.after(&of.line, &of.buttons[..=step], &won, room));
-            }
-        }
-    }
-
-    /// Asks about numbers that moved, up and down apart, until one wins something: whoever was asked least first, of those what has a name, then the ones that seldom move, for the
-    /// others will come again; until asking in vain has cost as much as all else.
-    fn ask(&mut self, player: &mut Dreamer, dice: &mut Dice) -> Option<(Question, Won)> {
+    /// Asks about numbers that moved, up and down apart: whoever was asked least first, of those what has a name, then the ones that seldom move; until asking in vain has cost as
+    /// much as all else.
+    fn ask(&mut self, player: &mut Dreamer, dice: &mut Dice) {
         while 2 * self.in_vain < player.frames {
             let mut waiting: Vec<Move> = self.questions.iter().filter(|(way, its)| !its.is_empty() && self.again.get(way).is_none_or(|[held, _]| *held == 0)).map(|(&way, _)| way).collect();
             dice.shuffle(&mut waiting);
-            let way = waiting.into_iter().min_by_key(|way| (self.asked.get(way).copied(), !self.names.contains_key(way), self.seen[way]))?;
-            let question = self.questions.get_mut(&way)?.pop()?;
+            let Some(way) = waiting.into_iter().min_by_key(|way| (self.asked.get(way).copied(), !self.names.contains_key(way), self.seen[way])) else { return };
+            let question = self.questions.get_mut(&way).and_then(Vec::pop).expect("it waits");
             let before = player.frames;
             *self.asked.entry(way).or_default() += 1;
             let found = player.goes_on(&question, way, dice);
             if self.names.contains_key(&way) {
                 self.again.entry(way).or_default()[usize::from(found.is_none())] += 1;
             }
-            let Some((found, now)) = found else {
-                self.in_vain += player.frames - before;
-                continue;
-            };
-            let of_the_name = |mark: &&Mark| self.names.get(&way).is_none_or(|leaves| leaves.contains(mark));
-            let things: Vec<Thing> = found.marks.iter().filter(of_the_name).flat_map(lend::things).collect();
-            self.names.entry(way).or_insert_with(|| found.marks.clone());
-            self.found.entry(way).and_modify(|before| before.marks.extend(without(&found.marks, &before.marks))).or_insert(found);
-            let now = question.moved_on(player.console, player.whereabouts, &now);
-            if !things.is_empty() && now.here {
-                return Some((question, Won { things, now: now.state, now_at: now.position }));
+            match found {
+                Some(found) => { self.found.insert(way, found); }
+                None => self.in_vain += player.frames - before,
             }
         }
-        None
     }
 }
 
 /// Plays throwaway copies.
 pub(crate) struct Dreamer<'a> {
     pub console: &'a mut Console,
+    pub packer: &'a mut Packer,
     pub whereabouts: &'a Whereabouts,
+    pub waits_end: WaitsEnd,
     /// The bits that never changed in the whole run
     pub still: Vec<u8>,
     pub frames: u64,
 }
 
 impl<'a> Dreamer<'a> {
-    pub fn new(console: &'a mut Console, whereabouts: &'a Whereabouts, still: Vec<u8>) -> Self {
-        Dreamer { console, whereabouts, still, frames: 0 }
+    pub fn new(console: &'a mut Console, packer: &'a mut Packer, whereabouts: &'a Whereabouts, still: Vec<u8>) -> Self {
+        Dreamer { console, packer, whereabouts, waits_end: WaitsEnd::default(), still, frames: 0 }
+    }
+
+    /// The rooms she is in for sure after each of these presses, and where they end.
+    pub fn play(&mut self, state: &[u8], position: Point, presses: &[u8]) -> (FxHashSet<Point>, Vec<u8>, Camera) {
+        let (mut now, mut camera, mut rooms) = (state.to_vec(), Camera::new(self.console, state, position), FxHashSet::default());
+        self.load(state);
+        for &press in presses {
+            self.press(buttons(press));
+            now = self.now();
+            camera.step(self.console, &now);
+            rooms.extend(self.whereabouts.place(camera.position, camera.scroll, &self.memory_of(&now), &[]).room().filter(|_| camera.sure()));
+        }
+        (rooms, now, camera)
+    }
+
+    /// Whether she outlives some 10 s of any buttons there.
+    pub fn outlives_coming_to(&mut self, state: &[u8]) -> bool {
+        self.load(state);
+        self.outlives(Vec::new(), &[], &mut Dice::new(&[0])).is_some()
     }
 
     pub fn load(&mut self, state: &[u8]) {
@@ -463,11 +495,11 @@ impl<'a> Dreamer<'a> {
     }
 
     /// What comes of it if the step's move of this byte goes on and on: found if it surely leaves something for good that neither the step as it was nor the number by itself does.
-    fn goes_on(&mut self, step: &Question, way: Move, dice: &mut Dice) -> Option<(Found, Vec<u8>)> {
+    fn goes_on(&mut self, step: &Question, way: Move, dice: &mut Dice) -> Option<Found> {
         let mut lost = 0;
         for (number, then) in self.turns(step, way.byte) {
             match self.surely_won(step, (way, number, then), dice) {
-                Ok(found) => return Some((found, self.after(&self.poked(&step.before.state, [(way.byte, number)]), step.button()))),
+                Ok(found) => return Some(found),
                 Err(losses) => lost += losses,
             }
             if !is_luck(lost, 0, COIN) {
@@ -531,9 +563,9 @@ impl<'a> Dreamer<'a> {
     /// Whether the byte goes from the same number to the same though nothing is pressed from where the try began on: then it is a clock.
     fn comes_by_itself(&mut self, step: &Question, byte: usize) -> bool {
         let its = [step.before.state.clone(), self.after(&step.before.state, step.button())].map(|state| self.memory_of(&state)[byte]);
-        self.load(&step.of.line.now);
+        self.load(&step.of.0.state);
         let mut number = self.memory()[byte];
-        (0..step.of.buttons.len()).any(|_| {
+        (0..step.of.1.len()).any(|_| {
             self.press(0);
             [std::mem::replace(&mut number, self.memory()[byte]), number] == its
         })
@@ -771,53 +803,40 @@ mod tests {
 
     const TINY: Whereabouts = Whereabouts { bytes: [Some(771), Some(772)], scrolled: [true, false] };
 
-    /// tiny/'s console, 12 steps up from its first room, whose picture scrolls 16 px in each of them, and a line from the first.
-    fn up_from_the_first_room() -> (Console, Vec<Vec<u8>>, Line) {
+    /// tiny/'s console, and where it comes to 12 steps up from its first room.
+    fn up_from_the_first_room() -> (Console, Packer, Vec<Vec<u8>>) {
         let [core, rom] = ["QUICKNES_CORE", "TINY_ROM"].map(|name| std::env::var_os(name).expect("run in the flake's shell"));
         let mut console = Console::open(core.as_ref(), rom.as_ref(), None).unwrap();
         for (buttons, frames) in [(0, 90), (START, 5), (0, 20), (UP, 70)] {
             console.hold(buttons, frames);
         }
         let states: Vec<Vec<u8>> = (0..12).map(|_| { console.hold(0, 4); console.now().unwrap() }).collect();
-        let start = Rc::new(Origin { state: states[0].clone(), position: [0, 100], way_in: Vec::new() });
-        let line = Lender::new(Dreamer::new(&mut console, &TINY, Vec::new()), Vec::new(), &FxHashSet::default(), &[]).copy(&start, HERE, &mut Dice::new(&[0])).unwrap();
-        (console, states, line)
+        (console, Packer::new(&states[0]).unwrap(), states)
     }
 
-    fn at(state: &[u8], position: Point) -> Rc<Moment> {
-        Rc::new(Moment { state: state.to_vec(), position, here: true })
-    }
-
-    #[test]
-    fn who_goes_on_from_a_number_stands_where_its_picture_is_and_not_in_another_room_or_where_it_jumped() {
-        let (console, states, line) = up_from_the_first_room();
-        let of = Rc::new(Try { line, buttons: vec![0] });
-        let from = |room| Question { of: of.clone(), step: 0, room, before: at(&states[0], [0, 100]), began: 0 };
-        let held_up = |room| from(room).moved_on(&console, &TINY, &states[1]);
-        assert_eq!((held_up([0, 0]).position, held_up([0, 0]).here, held_up([0, -1]).here), ([0, 84], true, false));
-        assert!(held_up([0, 0]).state == states[1]);
-        assert!([[0, 0], [0, -1]].iter().all(|&room| !from(room).moved_on(&console, &TINY, &states[9]).here));
+    fn at(state: &[u8]) -> Rc<Moment> {
+        Rc::new(Moment { state: state.to_vec(), here: true })
     }
 
     /// A red door of Metroid was hit in one try of 500, and mostly after what moves in every try had used up the frames for asking.
     #[test]
     fn whoever_was_asked_least_comes_first_then_a_name_then_what_moved_in_the_fewest_of_all_the_tries() {
         let [often, sometimes, once] = [1200, 1201, 1202].map(|byte| Move { byte, rises: true }); // tiny leaves them alone
-        let (mut console, states, line) = up_from_the_first_room();
-        let mut player = Dreamer::new(&mut console, &TINY, Vec::new());
+        let (mut console, mut packer, states) = up_from_the_first_room();
+        let mut player = Dreamer::new(&mut console, &mut packer, &TINY, Vec::new());
         for (name, asked, first, wait) in [(None, None, once, 2), (Some(often), None, often, 3 + 2), (None, Some(once), sometimes, 2)] {
             let mut moves = Moves { names: name.map(|name| (name, Vec::new())).into_iter().collect(), asked: asked.map(|asked| (asked, 1)).into_iter().collect(), ..Moves::default() };
             let mut dice = Dice::new(&[0]);
             for moved in [&[often, sometimes][..], &[often, sometimes], &[often, once], &[often]] {
                 let then = player.poked(&states[0], moved.iter().map(|way| (way.byte, player.memory_of(&states[0])[way.byte] + 1)));
-                let watched = Watched { room: HERE, moments: vec![at(&states[0], [0, 100]), at(&then, [0, 100])] };
-                moves.see(&player, watched, Rc::new(Try { line: line.clone(), buttons: vec![0] }), &[], &mut dice);
+                let watched = Watched { room: HERE, moments: vec![at(&states[0]), at(&then)] };
+                moves.see(&player, watched, vec![0], &[], &mut dice);
             }
             player.frames = 1; // so the first question uses up what may be asked in vain
-            assert!(moves.ask(&mut player, &mut dice).is_none());
+            moves.ask(&mut player, &mut dice);
             let is_asked = moves.asked.keys().copied().filter(|&way| Some(way) != asked);
             assert_eq!(is_asked.collect::<Vec<_>>(), [first]);
-            assert_eq!(moves.questions.values().map(Vec::len).sum::<usize>(), wait, "the others wait for tries from what this one won");
+            assert_eq!(moves.questions.values().map(Vec::len).sum::<usize>(), wait, "no more frames for the others");
         }
     }
 
@@ -825,35 +844,18 @@ mod tests {
     fn nobody_asks_about_the_stack_a_supply_a_name_that_held_or_one_she_can_win_nothing_by() {
         const SHE_HAS: usize = 1200;
         let [supply, held, no_use, other] = [1201, 1202, 1203, 1204].map(|byte| Move { byte, rises: true });
-        let (mut console, states, line) = up_from_the_first_room();
-        let mut player = Dreamer::new(&mut console, &TINY, Vec::new());
+        let (mut console, mut packer, states) = up_from_the_first_room();
+        let mut player = Dreamer::new(&mut console, &mut packer, &TINY, Vec::new());
         let start = player.poked(&states[0], [(SHE_HAS, 1)]);
         let stack = Move { byte: player.console.stack(&start).start, rises: true };
         let then = player.poked(&start, [stack, supply, held, no_use, other].iter().map(|way| (way.byte, player.memory_of(&start)[way.byte] + 1)));
         let mut moves = Moves { names: Leaves::from([(held, Vec::new()), (no_use, vec![(SHE_HAS, 1, 1)])]), again: [(held, [1, 0])].into(), ..Moves::default() };
         let mut dice = Dice::new(&[0]);
-        let watched = Watched { room: HERE, moments: vec![at(&start, [0, 100]), at(&then, [0, 100])] };
-        moves.see(&player, watched, Rc::new(Try { line, buttons: vec![0] }), &[Thing { byte: supply.byte, bits: 255, least: 1 }], &mut dice);
+        let watched = Watched { room: HERE, moments: vec![at(&start), at(&then)] };
+        moves.see(&player, watched, vec![0], &[Thing { byte: supply.byte, bits: 255, least: 1 }], &mut dice);
         player.frames = 1_000_000;
-        assert!(moves.ask(&mut player, &mut dice).is_none());
+        moves.ask(&mut player, &mut dice);
         assert_eq!(moves.asked.into_keys().collect::<Vec<_>>(), [other]);
-    }
-
-    /// Of 16 copies only the last was just hurt: that runs off by itself.
-    #[test]
-    fn what_moves_in_the_last_try_alone_is_asked_about_too() {
-        const SAFE: Move = Move { byte: 776, rises: false };
-        let (mut console, states, _) = up_from_the_first_room();
-        let origins: Vec<Origin> = (1..=TRIES).map(|copy| {
-            let mut state = states[0].clone();
-            state[console.offset(SAFE.byte)] = if copy == TRIES { 200 } else { 0 };
-            Origin { state, position: [0, 100], way_in: Vec::new() }
-        }).collect();
-        let nothing_can_be_won = vec![0; console.whole_memory(&states[0]).len()];
-        let rooms = FxHashSet::default();
-        let learned = || Learned { never_changed: &nothing_can_be_won, lasting: &[], things: &[], rooms: &rooms };
-        let asked: Vec<u32> = (0..8).map(|seed| ask(&mut console, &TINY, learned(), &Asked { room: [0, 0], origins: origins.clone(), names: Leaves::from([(SAFE, Vec::new())]), at: 0, seed }).again[0].failed).collect();
-        assert_eq!(asked, [1; 8]);
     }
 
     /// Kraid dead in one line and Ridley in another switched both off for everybody.

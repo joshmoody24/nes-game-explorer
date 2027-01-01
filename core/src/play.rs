@@ -249,7 +249,8 @@ fn changes(was: &[u8], now: &[u8]) -> Vec<usize> {
     blocks.flat_map(|(k, (was, now))| was.iter().zip(now).enumerate().filter(|(_, (was, now))| was != now).map(move |(byte, _)| k * BLOCK + byte)).collect()
 }
 
-pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut WaitsEnd, learned: &Learned, start: &Start, dice: &mut Dice) -> Result<Segment> {
+/// saw is shown each step, and the state after it.
+pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut WaitsEnd, learned: &Learned, start: &Start, dice: &mut Dice, mut saw: impl FnMut(&Console, &Camera, &[u8])) -> Result<Segment> {
     let (Learned { hoard, pushed }, start_state) = (learned, &start.state);
     console.load(start_state)?;
     let before = console.whole_memory(start_state);
@@ -300,6 +301,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
         (memory, changed) = (now, changed_now);
         let view = camera.position;
         camera.step(console, &state);
+        saw(console, &camera, &state);
         if changed.iter().any(|&byte| is_held[byte]) {
             held = hoard.held(&memory);
         }

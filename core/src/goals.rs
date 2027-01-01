@@ -14,7 +14,7 @@ use crate::archive::Save;
 use crate::counts::{fullness, level, most_of, Entry, Held, Hoard, Kind};
 use crate::dreams::{Dream, Pushed, Win, A_TRY, NO_LUCK};
 use crate::fights::{fight, fights, line, to_go, to_its_end, won_next_door};
-use crate::lend::Thing;
+use crate::lend::{End, Thing};
 use crate::place::Point;
 use crate::roads::{Far, Gave, Holding, InDreams, LastStep, LastSteps, Passages, Roads, Step, To, Ways};
 use crate::world::World;
@@ -343,6 +343,15 @@ pub fn fronts(world: &World, rooms: &[Point]) -> Vec<Point> {
     let has_goal = wanted.keys().any(|room| !world.rooms.contains_key(room));
     let newest = rooms.iter().max_by_key(|&room| world.rooms.get(room));
     rooms.iter().filter(|&room| !has_goal && (wanted.contains_key(room) || Some(room) == newest)).copied().collect()
+}
+
+/// Of each new room that is a goal, the way that took the fewest items, and the room that dream was of: whether she comes there with less is still to be asked. The last of them,
+/// for it began with what those before it took.
+pub fn come_to(world: &World) -> Vec<(Point, End)> {
+    let items = |end: &End| end.took.iter().filter(|thing| !thing.is_amount()).count();
+    let ways = |room: Point| world.dreams.iter().rev().filter_map(move |dream| Some((dream.room, world.came_to(room, dream)?))).filter(|(_, end)| !end.took.is_empty());
+    let wanted = rooms_wanted(world).into_keys().filter(|room| !world.rooms.contains_key(room));
+    wanted.filter_map(|room| ways(room).min_by_key(|(_, end)| items(end)).map(|(from, end)| (from, end.clone()))).collect()
 }
 
 /// As told by the hoard of today

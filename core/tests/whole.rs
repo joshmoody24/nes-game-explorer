@@ -16,7 +16,7 @@ use explorer_core::console::{Console, Press, A, B, DOWN, LEFT, RIGHT, START, UP}
 use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Diary, Entry};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::{ask, names, Asked, Pushed, Dream, Learned, Leaves, Mark, Move, Origin};
+use explorer_core::dreams::{ask, names, Asked, Pushed, Dream, Learned, Leaves, Mark, Move, Origin, SHORTEST};
 use explorer_core::file::{self, Stored};
 use explorer_core::fights;
 use explorer_core::game::{buttons as buttons_of, enter, PRESSES};
@@ -142,9 +142,9 @@ fn never_changed(memories: &[Vec<u8>]) -> Vec<u8> {
 
 /// As many askings as are worth half a million frames, in one, each told the names that those before gave.
 fn asked_often(console: &mut Console, learned: Learned, mut asked: Asked) -> Dream {
-    let (mut all, seed) = (Dream { room: asked.room, ..Dream::default() }, asked.seed);
+    let (mut all, seed, mut packer) = (Dream { room: asked.room, ..Dream::default() }, asked.seed, Packer::new(&asked.origins[0].state).unwrap());
     while all.frames < 500_000 {
-        let dream = ask(console, &whereabouts(), learned, &asked);
+        let dream = ask(console, &mut packer, &whereabouts(), learned, &asked).unwrap();
         all.frames += dream.frames;
         all.found.extend(dream.found);
         all.again.extend(dream.again);
@@ -172,52 +172,99 @@ fn the_stack_holds_the_places_in_the_code_to_go_back_to() {
     }
 }
 
-/// What so many seeds dream of a room of tiny/, all rooms but one stood in, from the states that the written win passes there until done, with these bytes set in them.
-fn asked_there(rom: &str, [room, new]: [u8; 2], done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)], things: &[Thing], names: Leaves, seeds: i64) -> Vec<Dream> {
-    const ROOM: usize = 770;
-    let at = |room: u8| [i64::from(room % 4), i64::from(room / 4)];
-    let rooms = (0..12).filter(|room| *room != new).map(at).collect();
-    let mut console = game_of(rom).console().unwrap();
-    let (mut seen, mut states, mut there_for) = (Vec::new(), Vec::new(), 0);
-    for (buttons, frames) in almost_home() {
-        for _ in 0..frames.div_ceil(16) {
-            console.hold(buttons, 16.min(frames));
-            let state = console.now().unwrap();
-            let memory = console.whole_memory(&state);
-            if done(&memory) {
-                break;
-            }
-            seen.push(memory.clone());
-            there_for = if memory[ROOM] == room { there_for + 1 } else { 0 };
-            if there_for > 6 {
-                states.push(poked(&console, &state, set)); // before, the picture is still scrolling and she'd be counted a room off
+/// A room of tiny/, all rooms but one stood in, and the states that the written win passes there until done, with these bytes set in them.
+struct AtADoor {
+    rom: &'static str,
+    asked: Asked,
+    never_changed: Vec<u8>,
+    rooms: FxHashSet<Point>,
+}
+
+impl AtADoor {
+    fn new(rom: &'static str, [room, new]: [u8; 2], done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)]) -> Self {
+        let at = |room: u8| [i64::from(room % 4), i64::from(room / 4)];
+        let mut console = game_of(rom).console().unwrap();
+        let (mut seen, mut states, mut there_for) = (Vec::new(), Vec::new(), 0);
+        for (buttons, frames) in almost_home() {
+            for _ in 0..frames.div_ceil(16) {
+                console.hold(buttons, 16.min(frames));
+                let state = console.now().unwrap();
+                let memory = console.whole_memory(&state);
+                if done(&memory) {
+                    break;
+                }
+                seen.push(memory.clone());
+                there_for = if memory[ROOM] == room { there_for + 1 } else { 0 };
+                if there_for > 6 {
+                    states.push(poked(&console, &state, set)); // before, the picture is still scrolling and she'd be counted a room off
+                }
             }
         }
+        states.truncate(20); // later ones may have shot at the door
+        let position = [256 * at(room)[0], 240 * at(room)[1]];
+        let origins = states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect();
+        let asked = Asked { room: at(room), origins, names: Leaves::new(), at: 0, frames: SHORTEST, with_less: None, seed: 0 };
+        AtADoor { rom, asked, never_changed: never_changed(&seen), rooms: (0..12).filter(|room| *room != new).map(at).collect() }
     }
-    states.truncate(20); // later ones may have shot at the door
-    let position = [256 * at(room)[0], 240 * at(room)[1]];
-    let asked = Asked { room: at(room), origins: states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect(), names, at: 0, seed: 0 };
-    let never_changed = &never_changed(&seen);
-    std::thread::scope(|scope| {
-        let askings: Vec<_> = (0..seeds).map(|seed| {
-            let (asked, learned) = (&asked, Learned { never_changed, lasting: &[], things, rooms: &rooms });
-            scope.spawn(move || asked_often(&mut game_of(rom).console().unwrap(), learned, Asked { seed, ..asked.clone() }))
-        }).collect();
-        askings.into_iter().map(|asking| asking.join().unwrap()).collect()
-    })
+
+    /// What each of so many seeds dreams there. known: numbers that have a name, and how many count
+    fn dreams(&self, things: &[Thing], known: &Listed, seeds: i64, dream: impl Fn(&mut Console, Learned, Asked) -> Dream + Sync) -> Vec<Dream> {
+        let learned = Learned { never_changed: &self.never_changed, lasting: &[], things, rooms: &self.rooms, play: known };
+        std::thread::scope(|scope| {
+            let askings: Vec<_> = (0..seeds).map(|seed| {
+                let (asked, dream) = (Asked { seed, ..self.asked.clone() }, &dream);
+                scope.spawn(move || dream(&mut game_of(self.rom).console().unwrap(), learned, asked))
+            }).collect();
+            askings.into_iter().map(|asking| asking.join().unwrap()).collect()
+        })
+    }
+}
+
+const SHOTS: Thing = Thing { byte: AMMO, bits: 255, least: 12 };
+
+fn with_shots(numbers: &[(usize, usize)], room: Point) -> Listed {
+    let pushed = numbers.iter().map(|&(hits, open)| Pushed { room, number: Move { byte: hits, rises: true }, leaves: vec![(open, 1, 1)], signs: vec![(open, 1, 1)], at: None, from: None }).collect();
+    Listed { hoard: Hoard(vec![Listing { byte: AMMO, mask: 255, kind: Kind::Proven }]), pushed }
+}
+
+/// Each door takes 20 shots, more than any try has time for: she saves in between.
+#[test]
+fn a_room_behind_two_doors_takes_the_shots_for_both() {
+    const HITS: [(usize, usize); 2] = [(780, DOOR_OPEN), (796, 795)];
+    let there = AtADoor::new("TINY_TWO_DOORS_ROM", [5, 1], |memory| memory[795] != 0, &[]);
+    let long = |console: &mut Console, learned: Learned, asked: Asked| ask(console, &mut Packer::new(&asked.origins[0].state).unwrap(), &whereabouts(), learned, &Asked { frames: 2_000_000, ..asked }).unwrap();
+    let dreams = there.dreams(&[Thing { least: 60, ..SHOTS }], &with_shots(&HITS, [1, 1]), 4, long);
+    let took: Vec<&[Thing]> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).map(|end| &end.took[..]).collect();
+    println!("{took:?}, {:?}", dreams.iter().map(|dream| (dream.tries, dream.frames)).collect::<Vec<_>>());
+    assert!(took.len() >= 3 && took.iter().all(|took| matches!(took, [Thing { byte: AMMO, least: 40.., .. }])), "{took:?}");
+}
+
+/// The door takes five.
+#[test]
+fn half_of_her_shots_is_told_to_be_enough_only_where_it_is() {
+    let there = AtADoor::new("TINY_ROM", [5, 1], |memory| memory[DOOR_OPEN] != 0, &[]);
+    let told = [12, 8].map(|least| {
+        let with_less = Some(End { room: [1, 0], took: vec![Thing { least, ..SHOTS }], at: 20, through: vec![[1, 1]] });
+        let half = |console: &mut Console, learned: Learned, asked: Asked| ask(console, &mut Packer::new(&asked.origins[0].state).unwrap(), &whereabouts(), learned, &Asked { frames: 400_000, with_less: with_less.clone(), ..asked }).unwrap();
+        let dreams = there.dreams(&[SHOTS], &with_shots(&[(780, DOOR_OPEN)], [1, 1]), 4, half);
+        println!("{dreams:?}");
+        assert!(dreams.iter().all(|dream| dream.lent == Some(vec![Thing { least: least / 2, ..SHOTS }]) && dream.ends.iter().all(|end| Some(&end.took) == dream.lent.as_ref())), "{dreams:?}");
+        dreams.iter().filter(|dream| !dream.ends.is_empty()).count()
+    });
+    assert!(told[0] >= 3 && told[1] == 0, "{told:?}");
 }
 
 #[test]
 fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
-    let (kill, ammo) = (Thing { byte: DEAD, bits: 1, least: 1 }, Thing { byte: AMMO, bits: 255, least: 12 });
-    let dreams = asked_there("TINY_ROM", [5, 1], |memory| memory[DOOR_OPEN] != 0, &[(AMMO, 0)], &[ammo, kill], Leaves::new(), 4);
+    let kill = Thing { byte: DEAD, bits: 1, least: 1 };
+    let dreams = AtADoor::new("TINY_ROM", [5, 1], |memory| memory[DOOR_OPEN] != 0, &[(AMMO, 0)]).dreams(&[SHOTS, kill], &with_shots(&[], [1, 1]), 4, asked_often);
     let behind: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).collect();
     let walks = |end: &End| end.through.first() == Some(&[1, 1]) && [&end.through[..], &[end.room]].concat().windows(2).all(|two| (0..2).map(|k| (two[0][k] - two[1][k]).abs()).sum::<i64>() == 1);
     assert!(behind.iter().all(|end| walks(end)), "from room to room beside it: {behind:?}");
     let of = |byte: usize| behind.iter().filter(|end| end.took.iter().any(|took| took.byte == byte)).count();
-    let shots: Vec<u8> = behind.iter().flat_map(|end| &end.took).filter(|took| took.byte == ammo.byte).map(|took| took.least).collect();
+    let shots: Vec<u8> = behind.iter().flat_map(|end| &end.took).filter(|took| took.byte == AMMO).map(|took| took.least).collect();
     println!("{behind:?}");
-    assert!(shots.len() > of(DOOR_OPEN) && shots.iter().all(|&shots| shots >= 5), "the door takes 5 shots, or to be open, and there is a way around it: {behind:?}");
+    assert!(!shots.is_empty() && shots.iter().all(|&shots| shots >= 5), "the door takes 5 shots, and there is a way around it: {behind:?}");
     assert_eq!(of(kill.byte), 0, "{behind:?}");
 }
 
@@ -522,7 +569,7 @@ fn a_try_tells_every_room_it_came_to_and_all_it_won() {
     let (mut other_rooms, mut came_from_another, mut wins, mut nowhere) = (0, 0, 0, 0);
     for (_, save) in world.archive.saves() {
         let from = From { place: save.place, position: save.position, before: save.before, length: save.visit.length, state: packer.unpack(&save.state).unwrap(), by: By::Random, way: Vec::new() };
-        let segment = explore(&mut console, &began.whereabouts, &mut waits_end, &listed, &from, &mut dice).unwrap();
+        let segment = explore(&mut console, &began.whereabouts, &mut waits_end, &listed, &from, &mut dice, |_, _, _| ()).unwrap();
         assert!(segment.finds.iter().filter_map(|(place, _)| place.room()).all(|room| segment.tried.came.contains(&room)));
         assert_eq!(segment.tried.came.first().copied(), save.place.room());
         assert_eq!(segment.tried.came.iter().collect::<HashSet<_>>().len(), segment.tried.came.len(), "each room once");
@@ -595,7 +642,7 @@ fn a_try_that_goes_over_a_game_over_tells_what_that_undid() {
         let [dying, ..] = great_moments(&mut console).map(|state| poked(&console, &state, &[(ENERGY, 0)]));
         let start = From { place: Place::Scroll { room: [2, 2], cell: [0, 0], pushed: None }, position: [512, 480], before: None, length: 0, state: dying, by: By::Random, way: Vec::new() };
         let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
-        let tries = (0..200).map(|_| explore(&mut console, &whereabouts(), &mut waits_end, &Default::default(), &start, &mut dice).unwrap());
+        let tries = (0..200).map(|_| explore(&mut console, &whereabouts(), &mut waits_end, &Default::default(), &start, &mut dice, |_, _, _| ()).unwrap());
         let told = tries.filter_map(|segment| segment.tried.memories).filter(|memories| memories.after[ENERGY] > 0);
         told.map(|memories| { assert_eq!(memories.room, None); memories.after[BOOTS] }).collect()
     };
@@ -657,7 +704,7 @@ fn in_a_room_that_never_taught_her_hands_come_to_more_places_than_random_presses
     let (mut console, mut packer, mut waits_end, mut dice) = (game().console().unwrap(), Packer::new(&began.first).unwrap(), WaitsEnd::default(), Dice::new(&[1]));
     let mut goes = |save: &Save, hands: Option<Arc<Hands>>| {
         let from = From { place: save.place, position: save.position, before: save.before, length: save.visit.length, state: packer.unpack(&save.state).unwrap(), by: hands.map_or(By::Random, By::Hands), way: Vec::new() };
-        explore(&mut console, &began.whereabouts, &mut waits_end, &Default::default(), &from, &mut dice).unwrap()
+        explore(&mut console, &began.whereabouts, &mut waits_end, &Default::default(), &from, &mut dice, |_, _, _| ()).unwrap()
     };
     let mut rooms: BTreeMap<Point, Vec<&Save>> = BTreeMap::new();
     world.archive.saves().for_each(|(_, save)| rooms.entry(save.place.room().unwrap()).or_default().push(save));
@@ -689,7 +736,7 @@ fn half_the_tries_hold_one_button_and_the_others_change_theirs() {
     let start = From { place: Place::Scroll { room: [0, 0], cell: [0, 0], pushed: None }, position: [0, 0], before: None, length: 0, state, by: By::Random, way: Vec::new() };
     let start_button = PRESSES.len() - 1;
     let drawn: Vec<usize> = (0..60).map(|_| {
-        let tried = explore(&mut console, &whereabouts(), &mut waits_end, &Default::default(), &start, &mut dice).unwrap();
+        let tried = explore(&mut console, &whereabouts(), &mut waits_end, &Default::default(), &start, &mut dice, |_, _, _| ()).unwrap();
         tried.presses.into_iter().filter(|&press| usize::from(press) != start_button).collect::<HashSet<u8>>().len()
     }).collect();
     let held = drawn.iter().filter(|&&buttons| buttons == 1).count();
@@ -718,7 +765,7 @@ fn who_walks_out_of_his_room_has_not_wounded_him() {
     let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
     let (mut wounds, mut left) = (0, 0);
     for _ in 0..1_000 {
-        let segment = explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice).unwrap();
+        let segment = explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice, |_, _, _| ()).unwrap();
         console.load(&before_him).unwrap();
         let lives: Vec<Option<u8>> = segment.presses.iter().map(|&press| {
             console.hold(buttons_of(press), FRAMES_PER_STEP);
@@ -749,7 +796,7 @@ fn a_false_number_named_first_does_not_hide_the_true_one() {
     let start = From { place: Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: Some((Move::down(X), 1)) }, position: [256, 0], before: None, length: 0, state: before_him, by: By::Random, way: Vec::new() };
     let (mut waits_end, mut dice) = (WaitsEnd::default(), Dice::new(&[1]));
     let shown: Vec<BTreeSet<usize>> = (0..60).map(|_| {
-        let segment = explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice).unwrap();
+        let segment = explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice, |_, _, _| ()).unwrap();
         let memories = segment.tried.memories.unwrap();
         assert_eq!(memories.before, console.whole_memory(&start.state));
         for (place, find) in segment.finds.iter().flat_map(|(place, finds)| finds.iter().map(move |find| (place, find))).filter(|(_, find)| find.length == segment.presses.len() as u64) {
@@ -776,7 +823,7 @@ fn presses_that_wounded_him_wound_him_oftener_and_only_random_ones_are_remembere
     let mut tries = |by: By| {
         let place = Place::Scroll { room: HIS_ROOM, cell: [16, 0], pushed: None };
         let start = From { place, position: [256, 0], before: None, length: 0, state: before_him.clone(), by, way: Vec::new() };
-        explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice).unwrap()
+        explore(&mut console, &whereabouts(), &mut waits_end, &listed, &start, &mut dice, |_, _, _| ()).unwrap()
     };
     let learned = |world: &World| fights::known(world, HIS_ROOM, &[0]).next().map(|(_, presses)| presses.iter().copied().collect::<Vec<_>>());
     let known = (0..5_000).find_map(|_| {
