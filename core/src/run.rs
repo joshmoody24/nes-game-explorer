@@ -314,6 +314,7 @@ impl Round {
                 saves.push(Made { id, place, steps });
             }
         }
+        crate::by_hand::tried(world, &from, &aim, &came, &saves.iter().map(|made| made.id).collect::<Vec<_>>());
         let count = |told: &mut ByHow, came| told[how as usize].iter_mut().zip([1, came]).for_each(|(sum, more)| *sum += more);
         match (moved_on, &aim) {
             (Some(moved_on), _) => count(&mut run.fought, moved_on.into()),

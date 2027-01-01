@@ -8,6 +8,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
+use crate::by_hand;
 use crate::counts::{learned, Hoard, Memories, Tally};
 use crate::dreams::{ever_won, once_sure, pushed, Dream, Move, Origin, Pushed};
 use crate::dice::Dice;
@@ -55,16 +56,6 @@ pub struct World {
     pub programs: Vec<(u64, String)>,
     /// The run's frames when it last learned, and what was dreamt since
     learned_at: u64,
-}
-
-/// DIAGNOSTIC, NEVER TO LAND: in Metroid, the room that [3, -3] leads to
-const BEHIND_THE_CORRIDOR: Point = [2, -3];
-
-/// DIAGNOSTIC, NEVER TO LAND: what coming there truly takes, as new play found it: energy alone, $NEED_ENERGY of it. Who goes reads this in place of what the dreams took
-fn need_typed_by_hand() -> Vec<Thing> {
-    let energy: u32 = std::env::var("NEED_ENERGY").map_or(590, |told| told.parse().expect("NEED_ENERGY is a number"));
-    let tens = u8::from_str_radix(&(energy / 10).to_string(), 16).expect("two digits at most"); // the game keeps a digit in each half of a byte
-    vec![Thing { byte: 263, bits: 255, least: tens }]
 }
 
 impl World {
@@ -195,6 +186,7 @@ impl World {
             return None;
         }
         let (id, save) = self.line_goes_on(from, presses, save);
+        by_hand::made(self, id, from, &save);
         self.keep(id, save, memory);
         Some(id)
     }
@@ -268,8 +260,7 @@ impl World {
     /// A copy of as much of it as turns::who_goes looks at.
     pub fn for_who_goes(&self) -> World {
         let World { archive, tally, evidence, pushed, roads, costs, rooms, frames, dreamt, tries, .. } = self;
-        let need = need_typed_by_hand();
-        let as_typed = |end: &End| if end.room == BEHIND_THE_CORRIDOR && self.is_way(end) { End { took: need.clone(), ..end.clone() } } else { end.clone() };
+        let as_typed = |end: &End| if self.is_way(end) { by_hand::as_typed(end) } else { end.clone() };
         let dreams = self.dreams.iter().map(|dream| Dream { again: Vec::new(), ends: dream.ends.iter().map(as_typed).collect(), ..dream.clone() }).collect();
         let (archive, pushed, roads) = (archive.clone(), pushed.clone(), roads.clone());
         World { archive, tally: tally.clone(), evidence: evidence.clone(), pushed, roads, costs: costs.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
@@ -337,16 +328,6 @@ mod tests {
 
     fn cell(at: u64) -> Place {
         Place::Scroll { room: [0, 0], cell: [at as i64, 0], pushed: None }
-    }
-
-    #[test]
-    fn who_goes_behind_the_corridor_reads_the_typed_need_and_nothing_else_changes() {
-        let took = vec![Thing { byte: 4216, bits: 32, least: 32 }];
-        let ends = [BEHIND_THE_CORRIDOR, [9, 9]].map(|room| End { room, took: took.clone(), at: 1, through: Vec::new() }).to_vec();
-        let world = World { dreams: vec![Dream { ends, ..Dream::default() }], ..World::new(Vec::new(), &[], 0) };
-        let read = |world: &World| world.dreams[0].ends.iter().map(|end| end.took.clone()).collect::<Vec<_>>();
-        assert_eq!(read(&world.for_who_goes()), [vec![Thing { byte: 263, bits: 255, least: 0x59 }], took.clone()]);
-        assert_eq!(read(&world), [took.clone(), took]);
     }
 
     #[test]

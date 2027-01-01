@@ -11,6 +11,7 @@ use std::thread::JoinHandle;
 use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
+use crate::by_hand;
 use crate::choice::{cumulative, rarely_tried};
 use crate::counts::{fullness, least, level, Hoard};
 use crate::dice::Dice;
@@ -26,7 +27,7 @@ use crate::world::World;
 pub fn who_goes(world: &World) -> Vec<Toward> {
     searches(world).into_iter().map(|(end, search)| {
         let fuller = world.rooms.get(&end).filter(|room| !search.is_last(**room)).map(|&room| Fuller::than_who_came_to(room, world, &search.asks.most));
-        let mut toward = Toward { end, search: search.into(), fuller, ..Toward::default() };
+        let mut toward = Toward { end, search: search.into(), fuller, is_insisted: by_hand::insists(world, end), ..Toward::default() };
         toward.send(world, world.archive.saves());
         toward
     }).collect()
@@ -97,6 +98,8 @@ pub struct Toward {
     pub search: Arc<Search>,
     /// Of a room that somebody stood in already, who still goes there
     fuller: Option<Fuller>,
+    /// Only who holds what by_hand.rs types goes
+    is_insisted: bool,
     /// How many more know no way
     pub lost: usize,
     teams: BTreeMap<Means, Team>,
@@ -211,7 +214,7 @@ impl Toward {
     fn alike<'a>(&self, world: &World, savers: impl Iterator<Item = (Id, &'a Save)>) -> Vec<Alike<'a>> {
         let mut by_held = FxHashMap::<_, Vec<_>>::default(); // saves are many, what they hold is mostly the same
         for (id, save) in savers {
-            if world.room_of(&save.place).is_some_and(|room| self.fuller.as_ref().is_none_or(|fuller| fuller.room != room)) {
+            if world.room_of(&save.place).is_some_and(|room| self.fuller.as_ref().is_none_or(|fuller| fuller.room != room)) && (!self.is_insisted || by_hand::may_go(world, save)) {
                 by_held.entry((&save.visit.held, &save.gave)).or_default().push((id, save));
             }
         }
