@@ -18,7 +18,7 @@ use crate::play::How;
 use crate::progress::Progress;
 
 /// Raised when an Entry changes. Some diaries of format 7 are from branches of Dec 30: `halvings` is another number there (FINDINGS, "Few groups, the nearest first").
-const FORMAT: u64 = 14;
+const FORMAT: u64 = 15;
 const LEVEL: i32 = 9; // of zstd
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

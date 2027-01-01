@@ -379,7 +379,7 @@ mod tests {
     #[test]
     fn toward_a_number_goes_whoever_lasts_for_what_is_left_of_it() {
         let world = world(&[KEY], &[(1, DOOR, [0, 9], Some(10), 0), (2, DOOR, [0, 4], Some(8), 1)]);
-        let number = Goal::Hold { what: Entry { byte: 9, mask: 255, kind: Kind::Down }, least: 9, only_in: Some([DOOR, 0]) };
+        let number = Goal::Hold { what: Entry { byte: 9, mask: 255, kind: Kind::Down }, least: 9, only_in: Some([DOOR, 0]), from: None };
         let savers: Vec<_> = world.archive.saves().map(|one| vec![one]).collect();
         let mut plans = Plans::of(&world, &Asks::default(), [DOOR, 0], number, &savers);
         let (mut dice, mut first) = (Dice::new(&[1]), 0);

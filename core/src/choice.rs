@@ -213,7 +213,7 @@ impl Choice {
     }
 }
 
-/// Next door comes before filling up: it is there for when the reckoning is wrong, and that she needs more is reckoned too. While nobody stands there, all is as without it.
+/// Plans come before filling up, which rests on the same reckoning as the prices. While nobody may go by them, all is as without them.
 fn who_is_sent(toward: &mut Toward, walk: &mut Walk, world: &World, supplies: &BTreeSet<usize>, dice: &mut Dice) -> Option<(Id, Aim)> {
     if let Some(sent) = dice.chance(BY_PLANS).then(|| toward.by_a_plan(world, dice)).flatten() {
         return Some(sent);
