@@ -17167,3 +17167,33 @@ Long form with its tests: ~/metroid-work/audits/review-jan01-0113.md. 1 to 5 con
 6. Possible: a dream's try begun before an open door switches the clock's mend off (dreams.rs 678).
 
 Still open from before: halvings (4) and units (5; roads.rs 180, goals.rs 203: this file called it mended, wrongly); tanks and capacity are never lent; an item that one game over empties falls off the list for good. Play never asks whether who it starts from still plays (play.rs 320); `Dreamer::outlives` is a general test for it. "Does she hold it" is written five times.
+
+## Dreams go on in all dead ends, each next one half as much (Jan 01 2027, 14:20)
+
+Status: landed after fresh-reader review. Raced on two walls.
+
+- **The case** (`last-door-10B`, a copy of a game at 10 billion frames): the wall is [6,-7]. A side room, [12,-12], was found after it, and all long dreams went there: [6,-7] had 117 askings, 5.4M frames dreamt of 36M played. No goal lay behind it, so nobody was sent through. 0 of 5 plays of 400M frames on main came through.
+- **Long dreams show the way on five times as often a frame:** asked with up to 400K frames, [6,-7] told of [7,-7] in 12 of 38 dreams, once in 1.4M frames (job 11388). With the shortest dreams it was 4 of 600, once in 7.5M (jobs 11262, 11265).
+- **Now** the dead ends are fronts, newest first. The first is dreamt in until dreams took as much there as play did, the next up to half of what was played there, the next up to a quarter, and so on. While no unvisited goal is open the last end reached comes first, as before.
+- **Why halves:** with a full share for each, 459M frames would be dreamt at once in that copy, more than the whole play. With halves it is 17M. At the other eleven starts of the wall set: 1M to 242M, main under 1M to 177M (reckoned from the files).
+- **Why the last end reached stays:** the plan had been dead ends in place of both. Then [0,-7] in `last-door-4B`, which is no dead end, would lose the 35M frames that main dreams there, and [3,-3] in `corridor-12B` its 9M.
+
+| start, dice | [7,-7] is a goal | first save in [7,-7] | rooms | saves gone for want of room |
+|---|---|---|---|---|
+| 10B, main (`21b5fbc8` ×3, `3b5a8c77` ×2; 4 threads), 5 plays (dice 2, 2, 3, 3, 4) | never | never | 454 | 0 |
+| 10B, now (`1f762162` + patch, 6 threads), 2 (job 11407) | by 51M | never by 400M | 454 | 228K |
+| 10B, now, 3 (job 11412) | by 51M | 111M | 465 | 0 |
+| 10B, now, 4 (job 11408) | by 51M | 176M | 462 | 0 |
+| 10B, now, 5 (job 11421) | by 51M | 177M | 465 | 82K |
+| 16B, main (`3b5a8c77`, 4 threads), 2 (job 11091) | known at the start | with the suit at 596M | 463 | 0 |
+| 16B, now (`1f762162` + patch, 6 threads), 2 (job 11417) | known at the start | with the suit at 388M | 463 | 0 |
+
+- **Weak:**
+  - More memory on 10B: peaks of 7.4 to 10.6 GB, before 5.5 (two of four plays dropped saves at 11 and 12 GB, and die 5 was killed at 11 GB in job 11415). Cause unknown: main's 7.4 GB on 16B is explained by more live saves (2.05M vs 1.35M at 10B), typed-goal 10B runs stayed at 5.4–5.5 GB (jobs 11317, 11318), die 2 stayed at 454 rooms and still peaked at 10.6 GB, and replaying die 2's saved file takes 5.7 GB both with and without the rule (jobs 11429, 11430). Possibly an in-run spike while searching over 22-thing dream goals; give 10B runs headroom until understood.
+  - What the dreams took is mostly what they happened to hold: up to 22 things, where one dream shows that 5 missiles do. In the play that never came through more than half of the turns toward [7,-7] went to fetch items first.
+  - The suit's savers had fewer missiles in the 10B plays, at most 87, 81, 4 and 111 where main had 116 to 140: turns go to the door now.
+  - No fresh game was played with this rule yet, so early dead-end dream share is unmeasured.
+  - Halving slows the old problem rather than ending it: ten newer side rooms still leave a wall a thousandth of its share (though `to_ask` still asks it).
+  - A newest room that is no dead end is no front any more unless it is the last end reached: [11,2] in `barriers-26B`, 52M frames on main.
+  - One dice at 16B shows no harm, not a gain.
+- Scripts: ~/explorer/work/walk-diag on the unit (dice.sh, lane.sh, sent.rs, marks.py).
