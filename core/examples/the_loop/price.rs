@@ -1,7 +1,7 @@
 //! What a goal still costs her: the program's own price, in tries, for who stands there with that.
-use std::{collections::{BTreeMap, BTreeSet}, sync::{Arc, Mutex}};
+use std::{collections::{BTreeMap, BTreeSet}, iter::repeat_n, sync::{Arc, Mutex}};
 
-use explorer_core::{archive::Save, counts::{least, level}, dreams::{Level, Move}, goals::{Goal, Search}, keep::Visit, lend::{End, Thing}, place::{Place, Point}, roads::{Far, Holding, To}, turns::Means, world::World};
+use explorer_core::{archive::Save, counts::{least, level}, dreams::{Dream, Level, Move, NO_LUCK}, goals::{Goal, Search}, keep::Visit, lend::Thing, place::{Place, Point}, roads::{Far, Holding, To}, turns::Means, world::World};
 use rustc_hash::FxHashMap;
 
 use crate::dream::told_things;
@@ -66,13 +66,20 @@ impl Price {
 }
 
 impl Need {
-    /// The least known to be enough, and from where: of the ways with the fewest items the last that lent less, for each lent less than the one before.
+    /// The items of the way that took the fewest; of each amount the least with which NO_LUCK came, as a dream that lent less did by itself.
     fn of(goal: Goal, world: &World) -> Self {
         let Goal::Stand(end) = goal else { return Need::default() };
-        let items = |end: &End| end.took.iter().filter(|thing| !thing.is_amount()).count();
-        let ways = world.dreams.iter().rev().filter_map(|dream| Some((dream, world.came_to(end, dream)?)));
-        let Some((dream, way)) = ways.min_by_key(|(dream, way)| (items(way), dream.less.is_none())) else { return Need::default() };
-        let (from, took) = (dream.room, way.took.clone());
+        let ways: Vec<(&Dream, &[Thing])> = world.dreams.iter().rev().filter_map(|dream| Some((dream, &*world.came_to(end, dream)?.took))).collect();
+        let items = |took: &[Thing]| took.iter().filter(|thing| !thing.is_amount()).copied().collect::<Vec<_>>();
+        let Some((dream, way)) = ways.iter().min_by_key(|(dream, way)| (items(way).len(), dream.less.is_none())) else { return Need::default() };
+        let supplies: BTreeSet<usize> = ways.iter().flat_map(|(_, way)| *way).filter(|thing| thing.is_amount()).map(|thing| thing.byte).collect();
+        let amounts = supplies.into_iter().filter_map(|byte| {
+            let its = |way: &[Thing]| way.iter().find(|thing| thing.is_amount() && thing.byte == byte).map_or(0, |thing| thing.least);
+            let mut all: Vec<u8> = ways.iter().flat_map(|(dream, way)| repeat_n(its(way), if dream.less.is_some() { NO_LUCK } else { 1 })).collect();
+            all.sort_unstable();
+            all.get(NO_LUCK - 1).filter(|least| **least > 0).map(|&least| Thing { byte, bits: 255, least })
+        });
+        let (from, took) = (dream.room, items(way).into_iter().chain(amounts).collect());
         let mut times: BTreeMap<Move, BTreeMap<u8, usize>> = BTreeMap::new();
         let came_in = world.archive.saves().filter(|(id, save)| save.place.room() == Some(from) && save.came_in.as_ref().is_some_and(|entrance| entrance.by == *id));
         came_in.filter_map(|(_, save)| level_of(save)).for_each(|(number, left)| *times.entry(number).or_default().entry(left).or_default() += 1);
