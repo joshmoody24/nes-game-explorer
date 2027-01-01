@@ -16872,6 +16872,29 @@ Byte 79 is one up in each room further down. Dreams see something follow when it
   - Tries count as if each were by itself. Seven in a row from one save could take a fight out in a game that hardly crossed a screen before.
 - Scripts: ~/metroid-work/place-not-fight/s (told.rs counts it in any file).
 
+## Half of a goal's turns go to anybody next door (Dec 31, branch half-next-door)
+At the first red door of fresh game 9702 the prices sent nobody in 200,000 draws who could open it. Who can stands beside it with missiles; full ones without were priced nearer. A price is a guess, so every second turn toward a goal now goes to whoever stands in one of the last rooms before it, whatever she holds, evenly over spots.
+
+The bench of who gets through, at its four moments with known answers: 200,000 draws by `Choice::pick` on each side, the same program but for this rule (main 8b844fcc). Share: her chance of getting through, on average, as part of the best group's.
+
+| moment | main | half next door |
+|---|---|---|
+| tiny, water | 0.81 | 0.41 |
+| tiny, wall | 0.40 | 0.40 |
+| first red door, 9702 | 0.00 | 0.03 |
+| door [1,13], 9702 | 0.02 | 0.07 |
+| time over all four, best 4 (middle nine tenths) | at least 188 (129-251) | 52 (41-67) |
+
+- **The price:** where the prices were right, a goal takes twice as long. That is the bargain: at most twice as long, against never.
+- **For a number of a room** (a boss's health) the last room is that room.
+- **A room somebody came to already** stays a goal only for who comes fuller (`Fuller`), and next door too only they are sent. So at the tiny wall nothing changes. `Fuller` looks at supplies only: who comes with an item that nobody had there, but with less of a supply, gets no turn next door either (older than this rule, open).
+- **It comes before filling up.** Filling up rests on the reckoning that she needs more, and this is there for when the reckoning is wrong. So where fights use something up, a goal's turns go half next door, a quarter to filling up, a quarter by the prices; while nobody stands there, as before. Where nobody knows a way, the half that isn't next door goes to other goals or free turns, as before.
+- **Whether filling up is needless now, the bench can't say:** at none of the four does `FILL_UP` have a turn, for no fight there is known to use anything up.
+- **The diary** tells who sent her: `NextDoor`, `FillsUp` or `Nearest` with price and halvings (format 13). Diary, log and `explorer show` also tell with each goal how many stand next door.
+- **Cost:** none seen (who goes 1.6 to 1.8 s on both sides at 153,000 savers, a draw 1 to 2 µs).
+- **Weak:** the rule was made on two of these moments, and few wins stand behind each answer. Many saves in a last room can still hide the few who can: at the red door 0.03 is one in thirty. Nothing here was played.
+- Scripts: ~/metroid-work/half-next-door/s (draws.rs, score.py).
+
 ## Code review (Dec 31, 13:13; main 4e4359cb, what changed since d8fdaf69)
 Read above all for what goes wrong where landings meet: some twenty changes of play in twelve hours. Each claim has a test that fails; none was counted in a stored game. Being mended, each by its own commit:
 
@@ -16901,7 +16924,7 @@ Every fresh game stood for some 100M frames or more before its first red door, a
 
 - **The same win at another place each time.** The game writes the note into the next free place of a list. Four dreams came through and took it at three places, none of them three times, so no fight was known next door and nothing was asked for. In game 9701 eight of ten dreams happened to take the same place. Now the dreams are counted that took anything only this number leaves, and the thing most of them took is asked for.
 - **The end that lies behind the beginning.** Hits bring the number from 5 to 1, and the one that opens the door sets it to 80. Dreams noted 80 as the value where it wins. Falling towards 80, a door with nothing in it is past its end, so play saw no hit, learned neither what one takes nor which press lands it, and told nobody apart who had hit already. All 21 such notes in 9702 say 80, and those of all four door numbers in 9701. Now a dream notes the value before the winning step too, and a win that set the number against its way counts as one step past that.
-- **What a hit takes isn't told by dreams, and needn't be:** with both links mended play finds out by itself (HITS).
+- **What a hit takes isn't told by dreams, and needn't be:** with both links mended play finds out by itself (by 1140M 85 and 87 steps in that room, at 1.2 and 1.3 missiles each).
 
 Whom the end's turns go to in that game, 200,000 draws, reckoned, not played (its notes of 80 set to 0, as dreams would tell now):
 
@@ -16911,14 +16934,16 @@ Whom the end's turns go to in that game, 200,000 draws, reckoned, not played (it
 | now | 64% | 16% | 39 |
 | now, with what a hit takes known | 45% | 1% | 36 |
 
-Played, a first look: from that moment (1,000.7M) to 1140M, two dice each (jobs 10475, 10488). No gain is shown from there:
+That is the half of the turns that goes by prices. Since today the other half goes to anybody next door, whatever he holds (19 by the same bench). The two halves together: main 39, this 26.
+
+Played, a first look: from that moment (1,000.7M) to 1140M, two dice each (jobs 10475, 10504), before main sent half of a goal's turns next door. No gain is shown from there:
 
 | | first through the door at | rooms at 1140M |
 |---|---|---|
 | main 8b844fcc | 1010.1M, 1036.0M | 173, 189 |
-| this | 1008.0M, 1007.1M | 171, 191 |
+| this | 1003.6M, 1007.1M | 170, 163 |
 
-Four plays of earlier forms of main came through at 1001M to 1014M, five of earlier forms of this branch at 1005M to 1010M. So whoever is before the door by then gets in soon either way. Whether a game from switching on comes there and through sooner is still to be played.
+Four plays of earlier forms of main came through at 1001M to 1014M, seven of earlier forms of this branch at 1005M to 1010M. So whoever is before the door by then gets in soon either way. Whether a game from switching on comes there and through sooner is still to be played.
 
 - **Old files:** their notes of 80 count till the first win that a dream sees under this program; then only wins that say what was before count. A program of before reads the new files and ignores the new field. A diary of before is set aside, and a new one begun.
 - **Once the door is open its number is a clock.** It runs from 80 down to 1 in some 40 steps, whatever she does. With the end at 0 each tick would have counted as a hit that took no missile, an opened door stayed the goal (1,378 of 5,000 draws in one stored game), and the fight seemed 80 steps long instead of 5. Now dreams note where the number stood when they first saw it move too. Where a win sets it further off than any of them began, whoever stands further off than that has nothing left to do there, and what the number does in her try is no step. One function says how many steps are left, for who goes, for what a try did and for which presses hit. Of the 12 such notes that dreams made in the two games below 10 began at 5, two at 4 (the start file's 21 older notes were given 80, 1 and 5 by hand). Old notes don't say where it began: they go on as before until a new dream does.

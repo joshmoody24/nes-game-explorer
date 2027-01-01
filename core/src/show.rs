@@ -57,7 +57,7 @@ fn at([x, y]: Point) -> String {
 }
 
 /// How far she is with a goal and what stands in the way.
-pub fn say(Progress { goal, ways, needs, going, lost, left_out, foremost, fullest }: &Progress, names: &Names) -> [String; 6] {
+pub fn say(Progress { goal, ways, needs, going, next_door, lost, left_out, foremost, fullest }: &Progress, names: &Names) -> [String; 6] {
     let (amounts, items): (Vec<&Need>, Vec<&Need>) = needs.iter().partition(|need| need.goal.is_amount());
     let the_most: BTreeMap<_, _> = amounts.into_iter().map(|need| (need.goal.wins(), need)).collect(); // that is asked for: they come in order
     let held_by = |need: &&Need| format!("{} (held by {})", names.goal(&need.goal), need.held_by);
@@ -92,7 +92,7 @@ pub fn say(Progress { goal, ways, needs, going, lost, left_out, foremost, fulles
     });
     let takes = if takes.is_empty() { "nothing that is known".into() } else { takes.join(", ") };
     let left_out = left_out.map_or(String::new(), |many| format!(", {many} are left out, for they are there already or hold no more than the fullest who came"));
-    [names.goal(goal), format!("in the way: {in_the_way}"), format!("{going} go there, {lost} know no way{left_out}"), format!("foremost: {}", saver(foremost)), format!("fullest: {}", saver(fullest)), format!("takes {takes}")]
+    [names.goal(goal), format!("in the way: {in_the_way}"), format!("{going} go there, {lost} know no way, {next_door} stand next door{left_out}"), format!("foremost: {}", saver(foremost)), format!("fullest: {}", saver(fullest)), format!("takes {takes}")]
 }
 
 /// The highest value of something that any of some saves has, how many have it, and the shortest way to one.
@@ -182,12 +182,12 @@ mod tests {
             let ways = vec![KnownWay { room: [1, 0], moves: None, took }];
             let needs = [(his, held_by[0]), (hers, held_by[1]), (hold(2, 255, Kind::Proven, 4, None), 9), (hold(2, 255, Kind::Proven, 8, None), 5)].map(|(goal, held_by)| Need { goal, held_by, ways: Vec::new() });
             let foremost = Some(Saver { id: Id(7), room: [1, 0], price: 30, lacks: [his].into() });
-            say(&Progress { goal, ways, needs: needs.to_vec(), going: 3, lost: 2, left_out, foremost, fullest: None }, &names).join("; ")
+            say(&Progress { goal, ways, needs: needs.to_vec(), going: 3, next_door: 1, lost: 2, left_out, foremost, fullest: None }, &names).join("; ")
         };
         let told = |goal, took, held_by| told_if(None, goal, took, held_by);
         let both = |held_by| vec![took(&[his, hers], held_by)];
         let one = told(Goal::Stand([-1, 9]), both(0), [2, 1]);
-        assert_eq!(one, "to stand in -1,9; in the way: each item is held by somebody, but nobody holds all that one dream took; 3 go there, 2 know no way; foremost: save 7 in 1,0, some 30 tries away, without kraid killed; fullest: nobody; takes kraid killed (held by 2), 3&4 (held by 1), 8 missiles (held by 5)");
+        assert_eq!(one, "to stand in -1,9; in the way: each item is held by somebody, but nobody holds all that one dream took; 3 go there, 2 know no way, 1 stand next door; foremost: save 7 in 1,0, some 30 tries away, without kraid killed; fullest: nobody; takes kraid killed (held by 2), 3&4 (held by 1), 8 missiles (held by 5)");
         assert!(told(Goal::Stand([0, 0]), both(0), [0, 1]).contains("in the way: nobody has kraid killed;"));
         assert!(told(Goal::Stand([0, 0]), vec![took(&[his, hers], 0), took(&[hers], 6)], [0, 6]).contains("in the way: only the way, for 6 saves hold all items of some dream; fewer hold the most that is asked for of a supply: 8 missiles (held by 5);"));
         assert!(told(Goal::Stand([0, 0]), vec![took(&[hers], 4)], [0, 4]).contains("4 saves hold all items of some dream; 3 go there"));
@@ -195,7 +195,7 @@ mod tests {
         assert!(told(hold(5, 255, Kind::Down, 255, Some([1, 2])), Vec::new(), [0, 0]).starts_with("to move byte 5 down to 0 in 1,2;"));
         let reached = told_if(Some(50), Goal::Stand([0, 0]), both(4), [4, 4]);
         assert!(reached.contains("in the way: somebody stood there, and no dream showed a way on from there that anybody could go, for 4 saves hold all"), "{reached}");
-        assert!(reached.contains("3 go there, 2 know no way, 50 are left out, for they are there already or hold no more than the fullest who came;"), "{reached}");
+        assert!(reached.contains("3 go there, 2 know no way, 1 stand next door, 50 are left out, for they are there already or hold no more than the fullest who came;"), "{reached}");
         assert!(told(hold(5, 255, Kind::Up, 7, Some([1, 2])), both(4), [4, 4]).contains("in the way: only to move it on, for 4 saves hold all"));
         assert!(told(Goal::Stand([0, 0]), Vec::new(), [4, 4]).contains("in the way: no dream tells what it takes; 3 go there"));
         assert!(told(hold(5, 255, Kind::Up, 7, Some([1, 2])), Vec::new(), [0, 0]).starts_with("to move byte 5 up to 7 in 1,2;"));
