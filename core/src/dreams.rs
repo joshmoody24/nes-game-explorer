@@ -675,7 +675,7 @@ fn found_there(dreams: &[Dream], room: Point, number: Move) -> impl Iterator<Ite
 /// Halfway from where dreams began to where wins set it: who is fresh may be further off than any dream was. None: wins don't set it further off than dreams began.
 fn begins_at(dreams: &[Dream], room: Point, number: Move) -> Option<u8> {
     let left = |value: fn(&Found) -> Option<u8>| found_there(dreams, room, number).filter_map(value).map(|value| number.left(value));
-    let (began, set) = (left(|found| found.began).max()?, middle(left(|found| found.at.filter(|_| found.before.is_some())).collect())?);
+    let (began, set) = (middle(left(|found| found.began).collect())?, middle(left(|found| found.at.filter(|_| found.before.is_some())).collect())?);
     (set > began).then(|| !(began + (set - began) / 2))
 }
 
@@ -1038,5 +1038,13 @@ pub(crate) mod tests {
     #[test]
     fn seven_wins_to_none_are_sure_and_seven_to_two_are_luck() {
         assert_eq!([(6, 0), (7, 0), (9, 1), (10, 1), (7, 2), (0, 7)].map(|(ups, downs)| is_luck(ups, downs, COIN)), [true, false, true, false, true, true]);
+    }
+
+    #[test]
+    fn a_freak_began_reading_does_not_disable_open_door_clock() {
+        let found = |began| Found { number: NUMBER, marks: vec![KRAID], wins: 7, tries: 7, at: Some(80), before: Some(1), began: Some(began) };
+        let from = |began: &[u8]| begins_at(&[Dream { room: HERE, found: began.iter().map(|&one| found(one)).collect(), ..Dream::default() }], HERE, NUMBER).map(|from| !from);
+        assert_eq!(from(&[5, 5, 5]), Some(42));
+        assert_eq!(from(&[5, 5, 5, 80]), Some(42), "one dream begun in front of an open door does not turn off the clock guard");
     }
 }

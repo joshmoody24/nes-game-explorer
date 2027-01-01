@@ -22,8 +22,6 @@ pub struct Progress {
     pub needs: Vec<Need>,
     /// Who has a price
     pub going: usize,
-    /// Who may be sent by one of the plans (plans.rs)
-    pub by_plans: usize,
     /// How many more know no way
     pub lost: usize,
     /// Where the goal is to stand in a room that somebody came to: how many are left out, for they stand there already or hold no more than the fullest who came. None: nobody is
@@ -121,7 +119,7 @@ pub fn progress(world: &World, going: &[Toward]) -> Vec<Progress> {
         let (going, lost) = (toward.going(), toward.lost);
         let goal = toward.goal();
         let left_out = matches!(goal, Goal::Stand(room) if world.rooms.contains_key(&room)).then(|| world.archive.len() - going - lost);
-        Progress { goal, ways: asks.last.iter().map(|way| known(way, &holders)).collect(), needs: needs.iter().map(need).collect(), going, by_plans: toward.going_by_plans(), lost, left_out, foremost, fullest }
+        Progress { goal, ways: asks.last.iter().map(|way| known(way, &holders)).collect(), needs: needs.iter().map(need).collect(), going, lost, left_out, foremost, fullest }
     }).collect()
 }
 

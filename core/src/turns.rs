@@ -1,7 +1,6 @@
-//! Who goes toward an end, and who of them has the next turn. How much of each amount is enough for the way, nobody knows. So one basket is for who holds as much as anybody
-//! does, or as much as a fight there was seen to use up, one for who holds half of it, one for a quarter, and so on, and all have as many turns. In each the foremost go: half
-//! of its turns are the nearest ones', half of the others the next ones'. That turns were in vain is seen when who goes is found anew (choice.rs), by the prices.
-//! Every other turn goes by a few plans instead (plans.rs).
+//! Who goes toward an end, and who of them has the next turn. Saves are grouped by their tier: missing required items first, then supply halvings below the best held.
+//! Only tiers that get strictly nearer form baskets, weighted 2x toward the best-prepared tier so fuller item-holders always get at least half the turns while closer
+//! partial saves still get tried. Within a room, fresher spots and saves are preferred via rarely_tried so dead or stuck saves fade out.
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,13 +11,12 @@ use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::choice::{cumulative, rarely_tried};
-use crate::counts::{fullness, least, level, Hoard};
+use crate::counts::{fullness, least, shortfall, Hoard};
 use crate::dice::Dice;
 use crate::dreams::Win;
 use crate::goals::{holding, searches, supplies, Aim, Asks, Goal, Search, Sent};
 use crate::lines::Id;
 use crate::place::{Place, Point};
-use crate::plans::Plans;
 use crate::roads::{Far, Holding, To};
 use crate::world::World;
 
@@ -32,16 +30,21 @@ pub fn who_goes(world: &World) -> Vec<Toward> {
     }).collect()
 }
 
+/// Readiness tier: fewest missing required items first, then fewest supply halvings.
+type Tier = (u8, u8);
+
 /// What she has to go with: who has the same is of one team. What dreams took changes the chance, nobody knows how much,
 /// until one came through without it or many failed.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Means {
     /// The items she hasn't, of those that dreams took: of an amount too little only makes it less likely
     pub lacks: BTreeSet<Goal>,
+    /// Fewest required items she lacks from any dream way to this goal
+    pub missing: u8,
     /// Of what tells passages apart
     pub holding: Holding,
     /// How often what is wanted of each amount is to be halved, until she holds as much. Wanted is the most that anybody holds, of what the end asks for; what each fight on the
-    /// way uses up; and while a fight isn't known to use any up, the most of all supplies together
+    /// way uses up; and for reached rooms or fights without known supply costs, the most of all supplies together
     pub halvings: u8,
 }
 
@@ -49,12 +52,17 @@ impl Means {
     pub fn of(asks: &Asks, hoard: &Hoard, save: &Save) -> Self {
         let held = &asks.goes_with(hoard, save);
         let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| !item.is_held(hoard, held)).copied().collect();
+        let missing = asks.last.iter().flat_map(|way| &way.took).map(|took| took.intersection(&lacks).count()).min().unwrap_or(lacks.len()) as u8;
         let much = |byte| hoard.of_byte(held, byte);
         let the_most = asks.amounts.iter().map(|&byte| (byte, asks.most.get(&byte).copied().unwrap_or(0)));
         let used_up = asks.fights.iter().flat_map(|fight| fight.needs(&asks.most)).filter_map(|need| Some((need.wins()?.0, need.least())));
-        let halvings = the_most.chain(used_up).map(|(byte, wanted)| level(wanted).saturating_sub(level(much(byte))));
+        let halvings = the_most.chain(used_up).map(|(byte, wanted)| shortfall(u64::from(much(byte)), u64::from(wanted)));
         let halvings = halvings.chain(asks.halvings_of_all(much)).max().unwrap_or(0);
-        Means { holding: holding(&asks.things, hoard, held), halvings, lacks }
+        Means { holding: holding(&asks.things, hoard, held), halvings, missing, lacks }
+    }
+
+    fn tier(&self) -> Tier {
+        (self.missing, self.halvings)
     }
 
     fn ways(&self, search: &Search) -> Ways {
@@ -100,7 +108,6 @@ pub struct Toward {
     /// How many more know no way
     pub lost: usize,
     teams: BTreeMap<Means, Team>,
-    plans: Plans,
     /// Those of teams whose ways aren't found yet
     waiting: BTreeMap<Means, Vec<Id>>,
     finding: Option<JoinHandle<Vec<(Ways, Means)>>>,
@@ -139,27 +146,33 @@ fn next_room(world: &World, far: &Far, room: Point, end: Point) -> Option<Point>
     }
 }
 
-/// Any spot, and on it more often who was rarely tried. None: all are gone.
+/// Pick a spot weighted by its least-tried live save, then a live save on it weighted by rarely_tried. None: all are gone.
 fn any_of(spots: &mut Spots, archive: &Archive, dice: &mut Dice) -> Option<Id> {
     let tries = |id: &Id| archive.find(*id).map(|save| save.tries);
-    while !spots.is_empty() {
-        let at = dice.below(spots.len() as u64) as usize;
-        let (&spot, those) = spots.iter_mut().nth(at)?;
+    let mut live: Vec<(Place, u64)> = Vec::new();
+    spots.retain(|&spot, those| {
         those.retain(|id| tries(id).is_some());
-        if !those.is_empty() {
-            let turns: Vec<u64> = cumulative(those.iter().filter_map(tries).map(rarely_tried).collect()).collect();
-            return Some(those[dice.drawn(&turns)]);
+        if let Some(least) = those.iter().filter_map(tries).min() {
+            live.push((spot, rarely_tried(least)));
+            true
+        } else {
+            false
         }
-        spots.remove(&spot);
+    });
+    if live.is_empty() {
+        return None;
     }
-    None
+    let spot_weights: Vec<u64> = cumulative(live.iter().map(|&(_, weight)| weight).collect()).collect();
+    let spot = live[dice.drawn(&spot_weights)].0;
+    let those = spots.get(&spot)?;
+    let turns: Vec<u64> = cumulative(those.iter().filter_map(tries).map(rarely_tried).collect()).collect();
+    Some(those[dice.drawn(&turns)])
 }
 
 impl Toward {
     /// Each to her team: all savers, as who goes is found.
     pub fn send<'a>(&mut self, world: &World, savers: impl Iterator<Item = (Id, &'a Save)>) {
         let alike = self.alike(world, savers);
-        self.plans = Plans::of(world, &self.search.asks, self.end, self.goal(), &alike);
         let all = self.by_means(world, alike);
         for means in all.keys().filter(|means| !self.teams.contains_key(means)).cloned().collect::<Vec<_>>() {
             let ways = means.ways(&self.search);
@@ -172,7 +185,6 @@ impl Toward {
     pub fn join(&mut self, world: &World, newcomers: &[Id], waits: bool) {
         let alike = |toward: &Self, ids: &[Id]| toward.alike(world, ids.iter().filter_map(|&id| Some((id, world.archive.find(id)?))));
         let mut all = alike(self, newcomers);
-        self.plans.join(world, &self.search.asks, &all);
         if let Some(found) = self.finding.take_if(|finding| waits || finding.is_finished()) {
             for (ways, means) in found.join().expect("finding ways failed") {
                 let waited = self.waiting.remove(&means).expect("they wait");
@@ -224,30 +236,30 @@ impl Toward {
         all
     }
 
-    /// Each by the halvings that it allows. One that lets nobody nearer in is none.
-    fn baskets(&self) -> Vec<u8> {
-        let mut nearest: BTreeMap<u8, u64> = BTreeMap::new();
-        for (halvings, tries) in self.teams.iter().filter_map(|(means, team)| Some((means.halvings, team.rooms.first_key_value()?.0.0))) {
-            nearest.entry(halvings).and_modify(|least| *least = tries.min(*least)).or_insert(tries);
+    /// Each tier that lets someone strictly nearer in than every better-prepared tier.
+    fn baskets(&self) -> Vec<Tier> {
+        let mut nearest: BTreeMap<Tier, u64> = BTreeMap::new();
+        for (tier, tries) in self.teams.iter().filter_map(|(means, team)| Some((means.tier(), team.rooms.first_key_value()?.0.0))) {
+            nearest.entry(tier).and_modify(|least| *least = tries.min(*least)).or_insert(tries);
         }
         let mut least = u64::MAX;
-        nearest.into_iter().filter(|(_, tries)| { let is_nearer = *tries < least; least = least.min(*tries); is_nearer }).map(|(halvings, _)| halvings).collect()
+        nearest.into_iter().filter(|(_, tries)| { let is_nearer = *tries < least; least = least.min(*tries); is_nearer }).map(|(tier, _)| tier).collect()
     }
 
-    /// None: nobody goes by them.
-    pub fn by_a_plan(&mut self, world: &World, dice: &mut Dice) -> Option<(Id, Aim)> {
-        let (id, next) = self.plans.pick(world, dice)?;
-        Some((id, Aim { end: self.end, next, first: None, sent: Sent::ByPlan }))
+    /// Lowest estimated tries of any live team toward this goal.
+    pub fn foremost_price(&self) -> u64 {
+        self.teams.values().filter_map(|team| Some(team.rooms.first_key_value()?.0.0)).min().unwrap_or(u64::MAX)
     }
 
-    /// By the prices. None: nobody goes by them.
+    /// By the unified rule: pick a basket weighted 2x toward the best-prepared tier, then nearest-first inside it, then freshest spot/save.
     pub fn pick(&mut self, world: &World, dice: &mut Dice) -> Option<(Id, Aim)> {
         loop {
             let baskets = self.baskets();
             if baskets.is_empty() { return None; }
-            let halvings = baskets[dice.below(baskets.len() as u64) as usize];
+            let weights: Vec<u64> = (0..baskets.len()).map(|k| 1u64 << (baskets.len() - 1 - k).min(30)).collect();
+            let tier = baskets[dice.drawn(&cumulative(weights).collect::<Vec<_>>())];
             let nearer = std::iter::repeat_with(|| dice.chance(0.5)).take_while(|passes| *passes).count();
-            let mut theirs: Vec<_> = self.teams.iter_mut().filter(|(means, _)| means.halvings <= halvings).map(|(_, team)| (&team.ways, &mut team.rooms)).collect();
+            let mut theirs: Vec<_> = self.teams.iter_mut().filter(|(means, _)| means.tier() <= tier).map(|(_, team)| (&team.ways, &mut team.rooms)).collect();
             let foremost: BTreeSet<Stand> = theirs.iter().flat_map(|(_, rooms)| rooms.keys().take(nearer + 1)).copied().collect();
             let stand = *foremost.iter().take(nearer + 1).next_back()?;
             theirs.retain(|(_, rooms)| rooms.contains_key(&stand));
@@ -257,14 +269,14 @@ impl Toward {
                 let (price, way, room) = stand;
                 let first = world.rooms.get(&room).and_then(|room| ways[way].get(room)?.last.wins);
                 let next = next_room(world, &ways[way], room, self.end);
-                return Some((id, Aim { end: self.end, next, first, sent: Sent::Nearest { price, halvings: halvings.into() } }));
+                return Some((id, Aim { end: self.end, next, first, sent: Sent::Nearest { price, halvings: tier.1.into() } }));
             }
             rooms.remove(&stand);
         }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.plans.is_empty() && !self.is_priced()
+        !self.is_priced()
     }
 
     /// Whether somebody knows a way.
@@ -279,10 +291,6 @@ impl Toward {
 
     pub fn going(&self) -> usize {
         self.teams.values().flat_map(|team| team.rooms.values()).flat_map(|spots| spots.values()).map(Vec::len).sum()
-    }
-
-    pub fn going_by_plans(&self) -> usize {
-        self.plans.going()
     }
 
     /// The nearest of all, and the nearest of those who hold the most of what any way takes of supplies, all together
@@ -360,7 +368,7 @@ mod tests {
     }
 
     fn means(team: u8) -> Means {
-        Means { holding: Holding::new([((0, 255), team)]), lacks: BTreeSet::new(), halvings: team }
+        Means { holding: Holding::new([((0, 255), team)]), lacks: BTreeSet::new(), missing: 0, halvings: team }
     }
 
     /// Of each saver her team, her room, and how far she has to go from there
@@ -395,7 +403,7 @@ mod tests {
         assert!((1..=4).zip([0.5, 0.25, 0.125, 0.125]).all(|(id, part)| is_near(parts[&id], part)), "{parts:?}");
     }
 
-    /// The first holds as much as anybody, the second half as much, and so on.
+    /// The first holds as much as anybody, the second half as much, and so on. Fuller baskets get 2x the weight of the next poorer one.
     #[test]
     fn who_holds_half_as_much_has_a_basket_of_her_own_only_if_she_is_nearer() {
         let saves = four();
@@ -404,9 +412,9 @@ mod tests {
             (toward.baskets(), parts(&mut toward, &world(&saves), 4000))
         };
         let (each, parts) = baskets([400, 300, 200, 100]);
-        assert_eq!(each, [0, 1, 2, 3]);
-        assert!((1..=4).zip([0.47, 0.22, 0.19, 0.12]).all(|(id, part)| is_near(parts[&id], part)), "{parts:?}");
-        assert_eq!([baskets([100, 200, 300, 400]).0, baskets([200, 300, 200, 100]).0], [vec![0], vec![0, 3]]);
+        assert_eq!(each, [(0, 0), (0, 1), (0, 2), (0, 3)]);
+        assert!(parts[&1] > 0.50 && parts[&1] > parts[&2] && parts[&2] > parts[&3] && parts[&3] > parts[&4], "{parts:?}");
+        assert_eq!([baskets([100, 200, 300, 400]).0, baskets([200, 300, 200, 100]).0], [vec![(0, 0)], vec![(0, 0), (0, 3)]]);
     }
 
     #[test]
@@ -414,7 +422,32 @@ mod tests {
         let saves: Vec<(u64, Save)> = (1..100).map(|cell| (cell as u64, save(cell, [0, 0]))).collect();
         let mut toward = toward(saves.iter().map(|save| (save, if save.0 == 99 { 0 } else { 5 }, save.0 as i64, save.0)));
         let part = parts(&mut toward, &world(&saves), 4000)[&99];
-        assert!(is_near(part, 0.5), "{part}");
+        assert!(part > 0.60, "{part}");
+    }
+
+    #[test]
+    fn heavily_tried_dead_spots_fade_out_against_fresh_spots() {
+        let saves = [(1, save(1, [0, 0])), (2, save(2, [0, 0]))];
+        let mut world = world(&saves);
+        (0..10_000).for_each(|_| world.archive.tried(Id(1), None, 1));
+        let mut toward = toward(saves.iter().map(|save| (save, 0, 0, 5)));
+        let turns = parts(&mut toward, &world, 4000);
+        assert!(turns.get(&1).copied().unwrap_or(0.0) < 0.05 && turns[&2] > 0.95, "{turns:?}");
+    }
+
+    #[test]
+    fn item_holders_outweigh_closer_savers_missing_required_items() {
+        let saves = [(1, save(1, [1, 0])), (2, save(2, [0, 0]))];
+        let world = world(&saves);
+        let mut toward = Toward::default();
+        let with_item = Means { holding: Holding::default(), lacks: BTreeSet::new(), missing: 0, halvings: 0 };
+        let without_item = Means { holding: Holding::default(), lacks: BTreeSet::new(), missing: 1, halvings: 0 };
+        for (means, (id, save), price) in [(with_item, &saves[0], 100), (without_item, &saves[1], 10)] {
+            let team = toward.teams.entry(means).or_insert_with(|| Team::by(vec![Far::default()]));
+            team.rooms.entry((price, 0, [0, 0])).or_default().entry(save.place).or_default().push(Id(*id));
+        }
+        let turns = parts(&mut toward, &world, 4000);
+        assert!(turns[&1] > 0.60, "{turns:?}");
     }
 
     #[test]
@@ -462,6 +495,7 @@ mod tests {
         let hoard = Hoard([2, 3].map(|byte| Entry { byte, mask: 255, kind: Kind::Proven }).to_vec());
         let asks = Asks { amounts: [2, 3].into(), most: [(2, 40), (3, 200)].into(), ..Asks::default() };
         let halvings = |held: [u8; 2]| Means::of(&asks, &hoard, &save(0, held)).halvings;
-        assert_eq!([[40, 200], [40, 100], [20, 200], [40, 50], [40, 0]].map(halvings), [0, 1, 1, 2, 8]);
+        assert_eq!([[40, 200], [40, 100], [20, 200], [40, 50], [40, 0]].map(halvings), [0, 2, 2, 4, 10]);
+        assert!(halvings([40, 200]) < halvings([40, 160]) && halvings([40, 160]) < halvings([40, 100]));
     }
 }

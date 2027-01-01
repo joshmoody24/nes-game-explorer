@@ -86,6 +86,25 @@ pub fn fullness(supplies: impl Iterator<Item = (u8, u8)>) -> u64 {
     supplies.map(|(hers, most)| (u64::from(hers) << 32) / u64::from(most.max(1))).sum()
 }
 
+/// How far hers falls short of wanted in powers of two: 0 if >= 7/8, 1 if >= 3/4, 2 if >= 1/2, else 2 + halvings below half.
+/// Separates near-full loadouts (e.g. 600 vs 400 energy, 160 vs 128 missiles) without exploding into dozens of tiers.
+pub fn shortfall(hers: u64, wanted: u64) -> u8 {
+    if wanted == 0 || hers >= wanted {
+        return 0;
+    }
+    let (missing, target) = (u128::from(wanted - hers), u128::from(wanted));
+    if missing * 8 <= target {
+        0
+    } else if missing * 4 <= target {
+        1
+    } else if missing * 2 <= target {
+        2
+    } else {
+        let gap = wanted.ilog2().saturating_sub(hers.max(1).ilog2()) as u8;
+        2 + if hers == 0 { gap + 1 } else { gap.max(1) }
+    }
+}
+
 impl Hoard {
     pub fn held(&self, memory: &[u8]) -> Held {
         self.0.iter().map(|entry| entry.read(memory)).collect()
@@ -547,5 +566,16 @@ mod tests {
         let mut tally = Tally::new(vec![5, 1], &[]);
         [[5, 1], [5, 2], [5, 1]].iter().for_each(|memory| tally.see(memory));
         assert_eq!(tally.never_changed(), [255, !3]);
+    }
+
+    #[test]
+    fn shortfall_is_monotonic_and_separates_near_full_supplies() {
+        for wanted in [1u64, 5, 6, 10, 165, 255] {
+            let tiers: Vec<u8> = (0..=wanted).map(|hers| shortfall(hers, wanted)).collect();
+            assert!(tiers.windows(2).all(|pair| pair[0] >= pair[1]), "wanted={wanted}: {tiers:?}");
+            assert_eq!(shortfall(wanted, wanted), 0);
+        }
+        assert!(shortfall(6, 6) < shortfall(5, 6) && shortfall(5, 6) < shortfall(4, 6));
+        assert!(shortfall(165, 165) < shortfall(128, 165) && shortfall(128, 165) < shortfall(85, 165));
     }
 }

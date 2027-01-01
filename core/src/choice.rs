@@ -19,9 +19,6 @@ const NEWS: u64 = 50; // the saves are weighed anew once one in so many is new o
 
 const TOWARD_GOALS: f64 = 0.5; // of the tries while there are goals (Josh, Dec 25)
 
-/// Of the turns toward an end; the others go by the prices. Nobody knows which of the two is better at a wall, so both have as many.
-const BY_PLANS: f64 = 0.5;
-
 const BY_ROOM: f64 = 0.5; // of the free turns: if all went by room, old rooms that need many tries would get too few; if none did, the newest would
 
 /// The newest save that was asked about, who goes and how far they are, and the run's tries up to then
@@ -159,8 +156,9 @@ impl Choice {
         let mut toward: Vec<&mut Toward> = self.toward.iter_mut().filter(|toward| !toward.is_empty()).collect();
         let is_for_a_goal = !toward.is_empty() && dice.chance(TOWARD_GOALS);
         while is_for_a_goal && !toward.is_empty() {
-            let turn = dice.below(toward.len() as u64) as usize;
-            if let Some((id, aim)) = who_is_sent(toward[turn], world, dice) {
+            let weights: Vec<u64> = cumulative(toward.iter().map(|one| rarely_tried(one.foremost_price()).max(1)).collect()).collect();
+            let turn = dice.drawn(&weights);
+            if let Some((id, aim)) = toward[turn].pick(world, dice) {
                 self.turns[1] += 1;
                 return (id, Some(aim));
             }
@@ -198,10 +196,6 @@ impl Choice {
         self.rooms = rooms.into_values().map(|those| Drawn::of(those.into_iter())).collect();
         (self.weighed_at, self.gone) = (Some((world.made, world.rooms.len())), 0);
     }
-}
-
-fn who_is_sent(toward: &mut Toward, world: &World, dice: &mut Dice) -> Option<(Id, Aim)> {
-    dice.chance(BY_PLANS).then(|| toward.by_a_plan(world, dice)).flatten().or_else(|| toward.pick(world, dice))
 }
 
 /// Running sums of 1, 1/2, 1/3 ...
@@ -298,10 +292,8 @@ mod tests {
         let (world, mut dice) = (world(true), Dice::new(&[1]));
         let mut choice = choice(&world);
         let mut aims: Vec<Aim> = (0..99).filter_map(|_| choice.pick(&world, &mut dice).1).collect();
-        aims.sort_by_key(|aim| aim.sent == Sent::ByPlan);
         aims.dedup();
-        let aim = |sent| Aim { end: [2, 0], next: Some([1, 0]), first: None, sent };
-        assert_eq!(aims, [aim(Sent::Nearest { price: 2, halvings: 0 }), aim(Sent::ByPlan)], "one try to come through, one to win");
+        assert_eq!(aims, [Aim { end: [2, 0], next: Some([1, 0]), first: None, sent: Sent::Nearest { price: 2, halvings: 0 } }], "one try to come through, one to win");
     }
 
     /// Of who holds so much and stands next door.
@@ -318,7 +310,7 @@ mod tests {
 
     /// Whom they send in so many turns, each with hers
     fn by_the_prices(choice: &mut Choice, world: &World, dice: &mut Dice) -> BTreeMap<Id, u64> {
-        (0..999).filter_map(|_| { let (id, aim) = choice.pick(world, dice); if let Sent::Nearest { price, .. } = aim?.sent { Some((id, price)) } else { None } }).collect()
+        (0..999).filter_map(|_| { let (id, aim) = choice.pick(world, dice); let Sent::Nearest { price, .. } = aim?.sent; Some((id, price)) }).collect()
     }
 
     const ITEM: Thing = Thing { byte: 0, bits: 1, least: 1 };
@@ -344,18 +336,18 @@ mod tests {
         assert_eq!(by_the_prices(&mut choice, &world, &mut dice), after, "found anew it is the same");
     }
 
-    /// She holds what dreams took, as many who failed there did; who holds more is still a room away.
     #[test]
-    fn whoever_a_plan_sends_has_half_the_turns_though_she_is_priced_dearer() {
-        let mut world = world_of_a_door();
-        (0..99).for_each(|_| world.roads.tried(1, &holds(1, 3)));
-        let hers = next_door(&world, 3, [1, 1, 5]);
-        world.archive.offer(Id(3), hers);
-        let (mut choice, mut dice) = (choice(&world), Dice::new(&[1]));
-        assert_eq!(nearest(&choice), [2]);
-        let sent: Vec<u64> = (0..4000).filter_map(|_| { let (id, aim) = choice.pick(&world, &mut dice); aim.map(|_| id.0) }).collect();
-        let part = sent.iter().filter(|id| **id == 3).count() as f64 / sent.len() as f64;
-        assert!((0.47..0.53).contains(&part), "{part}");
+    fn harder_goals_get_rarer_turns_but_are_never_given_up() {
+        let world = world(true);
+        let mut choice = choice(&world);
+        let mut hard = Toward::by(vec![crate::roads::Far::from_iter([(0, 10_000.into())])]);
+        hard.end = [9, 9];
+        hard.send(&world, world.archive.saves());
+        choice.toward.push(hard);
+        let mut dice = Dice::new(&[1]);
+        let ends: Vec<Point> = (0..20_000).filter_map(|_| Some(choice.pick(&world, &mut dice).1?.end)).collect();
+        let hard_share = ends.iter().filter(|end| **end == [9, 9]).count() as f64 / ends.len() as f64;
+        assert!(hard_share > 0.005 && hard_share < 0.05, "{hard_share}");
     }
 
     /// Ten of the supply can be won, and then it is fifty tries to the end.
@@ -412,7 +404,7 @@ mod tests {
         choice.pick(&world, &mut Dice::new(&[1]));
         assert_eq!(nearest(&choice), [3, 4], "next door it is worth a try without what it takes, and 5 wasn't kept");
         let mut dice = Dice::new(&[1]);
-        assert_eq!(by_the_prices(&mut choice, &world, &mut dice), [(1, 2), (2, 2), (3, 1), (4, 1)].map(|(id, price)| (Id(id), price)).into());
+        assert_eq!(by_the_prices(&mut choice, &world, &mut dice), [(1, 2), (2, 2), (3, 1)].map(|(id, price)| (Id(id), price)).into(), "who holds the item at the door outranks who lacks it at the same price");
         found(&mut world, &mut choice, 6, Save { visit: Visit { held: [1, 2, 9].into(), length: 1 }, ..near });
         assert!(world.archive.find(Id(3)).is_none());
         (0..99).for_each(|_| { choice.pick(&world, &mut dice); });
@@ -433,7 +425,7 @@ mod tests {
         assert_eq!(nearest(&choice).len(), 100, "undrawn");
         let mut dice = Dice::new(&[1]);
         let hers = (0..99).filter(|_| choice.pick(&world, &mut dice).0 == Id(102)).count();
-        assert!(world.archive.find(Id(101)).is_none() && hers > 15, "{hers}: a quarter, half of the goal's");
+        assert!(world.archive.find(Id(101)).is_none() && hers > 30, "{hers}: half of all turns go toward the goal");
         assert_eq!(nearest(&choice), [102]);
     }
 
