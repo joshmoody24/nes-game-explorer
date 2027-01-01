@@ -253,7 +253,7 @@ mod tests {
         let dream = Dream { room: [-1, 2], asked_at: 3, ends, found, again: vec![Again { number: numbers[0], held: 5, failed: 6 }], tries: Some(16), frames: 9, seed: -5 };
         let there = Place::Scroll { room: [1, 2], cell: [3, 4], pushed: Some((numbers[1], 5)) };
         let saves = [(1, there), (3, Place::Beaten)].map(|(id, place)| Made { id: Id(id), place, steps: 1 }).to_vec();
-        let aim = Some(Aim { end: [7, 8], next: Some([6, 8]), first: Some((300, 2)), sent: Sent::Nearest { price: 400, halvings: 5 } });
+        let aim = Some(Aim { end: [7, 8], next: Some([6, 8]), first: Some((300, 2)), sent: Sent::Nearest { price: 400, missing: 1, halvings: 5 } });
         let number = Goal::Hold { what: counts::Entry { byte: 300, mask: 255, kind: Kind::Down }, least: 9, only_in: Some([1, 2]), from: None };
         let way = KnownWay { room: [7, 7], moves: Some(number), took: vec![Took { items: [number].into(), dreams: 3, held_by: 400 }] };
         let saver = Saver { id: Id(3), room: [6, 7], price: 400, lacks: [number].into() };
@@ -265,7 +265,7 @@ mod tests {
     fn diaries_hold_what_this_format_says() {
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &postcard::to_stdvec(&entries()).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 683512035, "what a diary holds changed, and it is read by position, whatever a field's default: raise FORMAT, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 625039120, "what a diary holds changed, and it is read by position, whatever a field's default: raise FORMAT, and then put this number here");
     }
 
     #[test]

@@ -320,7 +320,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
         if camera.sure() && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, &state, &held, hoard)? {
             judged = Some((place, held.clone()));
             if place.room().is_some() {
-                hoard.0.iter().zip(&held).zip(&mut most).for_each(|((entry, now), most)| *most = if entry.is_amount() { *now.max(most) } else { *most | now });
+                hoard.0.iter().zip(&held).zip(&mut most).for_each(|((entry, now), most)| *most = if entry.is_counted() { *now.max(most) } else { *most | now });
             }
             numbers.iter().filter(|_| place.room() == start.place.room()).for_each(|&k| landed.see(k, &began, &held, step + 1));
             let visit = Visit { held: held[..].into(), length };

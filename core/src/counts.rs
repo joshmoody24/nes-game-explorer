@@ -53,9 +53,14 @@ impl Entry {
         matches!(self.kind, Kind::Up | Kind::Down) && self.mask == 255
     }
 
-    /// Whether it is so much of something.
+    /// Whether it is so much of a proven supply.
     pub fn is_amount(&self) -> bool {
         self.kind == Kind::Proven
+    }
+
+    /// Whether it holds a whole-byte numeric count: a proven supply or a counted item.
+    pub fn is_counted(&self) -> bool {
+        self.is_amount() || (self.kind == Kind::Item && self.mask == 255)
     }
 }
 
