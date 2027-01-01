@@ -16974,3 +16974,24 @@ Read only, six hours after the last one.
 5. **Toward the game that counts:** choose who goes; varia and full into the last hall with nothing lent (never done); both bosses in one saver with a second dice; freeze.
 
 Acted on: new games to 500M frames, ten dice, each version with the same ones, prices alone as the partner, read by when the first red door is passed (written before they played). Closed: the search over all plans, the whole way's use, next door, the coach, links back, steps from the need.
+
+## A room is no goal while every dream that came there took something struck off the list (Dec 31, branch no-ghosts)
+
+In ten fresh games 42% of the goal turns went to rooms nobody can come to, in the eight that were 500M frames long a third. [19,-4] took 984,744 turns in four of them; two others took 2.1 million each, in one game. [19,-4] is solid rock: 815, which way the lift goes, passed for an item for a while, and lent at the top it carried her out through the roof. Later 815 was struck off the list, and from then on those dreams read as if they had taken nothing at all: a goal that anybody can go to.
+
+The check for that was there already: a room is a goal only if somebody could go as one of its dreams did. But it asked whether anybody had EVER held what the dream took. Now it also asks whether the list still tells of it, or a known number wins it. That is the whole change.
+
+Asked of twelve stored games, of each room as if nobody had stood there yet, by the list at the file's end (reckoned, not played; job 10730, b8bb6273 beside ef7a8ef7):
+
+| | goals with turns before | no longer goals | their turns |
+|---|---|---|---|
+| somebody came there later | 172 | 3 | 800 of 5,778,865 |
+| nobody ever came | 32 | 6 | 3,332,797 of 9,907,391 |
+
+Two thirds of the turns saved are one room in one game ([7,-4]). The three real ones are all in one game too ([7,0], [20,-7], [22,1]), and a clean dream brings each back. In the natural game at 26B and its twin at 15B the goals, what they take and who goes are the same.
+
+- **All dreams still count toward the three that a goal needs, and toward what it takes.** A dream that took an item and some junk does say that the item is needed. Tried, and not taken: leaving such dreams out there as well. In the ten fresh games seven of the 164 goals that were reached would have lost an item, for too few other dreams told of it ([14,-11] the bits 4216&1 and &16, in two games; job 10664). Leaving them out of the three would have dropped 24 of the 172, and on Dec 29 a goal lost that way cost the big game 1.27 billion frames.
+- **The list alone won't do** (found by the review). It tells of some wins, such as those that may go again, only while a goal behind them is open. Once somebody came there, another goal behind the same win would have ended, or come and gone at each learning. So what a known number wins counts as well. In the twelve files it changes nothing: with and without it the goals stayed the same when the list was made anew four times.
+- **Weak:** in a goal with clean and struck-off dreams the latter still read as if they had taken nothing else, so whoever lacks what it takes is priced too cheaply. A thing that goes off the list by mistake, as a supply that is doubted for a while, takes its goals with it until it's back or a clean dream comes; how often that happens during a game isn't counted, only how it was at the files' ends. Not caught: what byte 255 does (rooms behind a door, garbled), and [27,-6] (one dream that took nothing; 2.1 million turns).
+- **Two tests said the opposite** (Dec 28 and 29: the goal stays whatever becomes of what its dreams took). They now say what they were made for: what was won on the way isn't asked for, and a thing is asked for whatever it is listed as.
+- Scripts: ~/metroid-work/no-ghosts/s. How the false goals were found: ~/metroid-work/false-goal/MARKS.md.
