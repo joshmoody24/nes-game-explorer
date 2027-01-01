@@ -170,21 +170,19 @@ impl Toward {
 
     /// As send, for who was made since. Only the ways for who has what nobody had are found meanwhile, for the world stands still for whoever waits here.
     pub fn join(&mut self, world: &World, newcomers: &[Id], waits: bool) {
-        let find = |ids: Vec<Id>| ids.into_iter().filter_map(|id| Some((id, world.archive.find(id)?)));
-        if !newcomers.is_empty() {
-            self.plans.join(world, &self.search.asks, &self.alike(world, find(newcomers.to_vec())));
-        }
-        let mut ids = newcomers.to_vec();
+        let alike = |toward: &Self, ids: &[Id]| toward.alike(world, ids.iter().filter_map(|&id| Some((id, world.archive.find(id)?))));
+        let mut all = alike(self, newcomers);
+        self.plans.join(world, &self.search.asks, &all);
         if let Some(found) = self.finding.take_if(|finding| waits || finding.is_finished()) {
             for (ways, means) in found.join().expect("finding ways failed") {
-                ids.extend(self.waiting.remove(&means).expect("they wait"));
+                let waited = self.waiting.remove(&means).expect("they wait");
+                all.extend(alike(self, &waited));
                 self.teams.insert(means, Team::by(ways));
             }
         }
-        if !ids.is_empty() {
+        if !all.is_empty() {
             // Also who waited may be of yet another team: what the hoard tells of can have changed meanwhile
-            let all = self.by_means(world, self.alike(world, find(ids)));
-            let (known, new): (BTreeMap<_, _>, BTreeMap<_, _>) = all.into_iter().partition(|(means, _)| self.teams.contains_key(means));
+            let (known, new): (BTreeMap<_, _>, BTreeMap<_, _>) = self.by_means(world, all).into_iter().partition(|(means, _)| self.teams.contains_key(means));
             new.into_iter().for_each(|(means, alike)| self.waiting.entry(means).or_default().extend(alike.into_iter().map(|(id, _)| id)));
             self.place(world, known);
         }
