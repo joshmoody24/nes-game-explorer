@@ -316,19 +316,22 @@ pub fn last_reached(world: &World, where_numbers_win: impl IntoIterator<Item = P
     dreamt.chain(where_numbers_win).filter_map(|room| Some((*world.rooms.get(&room)?, room))).max().map(|(_, room)| room)
 }
 
-/// Whether somebody could go as any of the dreams that came there did. What nobody ever held, a dream won on its way by moving a number on: if no number there is known to win
-/// any of what it took, that was luck. Any, though somebody holds that already, for a true win leaves this and that beside what is known of it.
-fn can_be_reached(world: &World, end: Point) -> bool {
-    let was_held = |thing: &Thing| world.tally.was_held((thing.byte, thing.bits));
+/// Of the dreams that came to a room those that somebody could go as; None: there are none. What nobody ever held, a dream won on its way by moving a number on: if no number there is
+/// known to win any of what it took, that was luck. Any, though somebody holds that already, for a true win leaves this and that beside what is known of it. What was held and is no longer
+/// told of isn't lent any more either: it says no more where somebody can come than what was luck.
+fn can_be_followed(world: &World, mut dreamt: Dreamt) -> Option<Dreamt> {
+    let can_be_held = |thing: &Thing| world.tally.was_held((thing.byte, thing.bits)) && tells(&world.archive.hoard, thing);
     let wins_there = |room, took: &[Thing]| world.pushed.iter().any(|one| one.room == room && one.wins().any(|won| took.contains(&won)));
-    world.dreams.iter().filter_map(|dream| Some((dream.room, &world.came_to(end, dream)?.took))).any(|(from, took)| took.iter().all(was_held) || wins_there(from, took))
+    dreamt.from.iter_mut().for_each(|(from, dreams)| dreams.retain(|came| came.took.iter().all(can_be_held) || wins_there(*from, &came.took)));
+    dreamt.from.retain(|_, dreams| !dreams.is_empty());
+    (!dreamt.from.is_empty()).then_some(dreamt)
 }
 
 /// The rooms that something is wished for in: those of which dreams surely showed what coming there takes, and nobody stood there, though somebody could. While there is none, the last that somebody
 /// reached: what is behind that, nobody knows yet, and whoever comes there fuller may do what she couldn't.
 pub fn rooms_wanted(world: &World) -> Ends {
     let (reached, open): (Ends, Ends) = ends_of(world).into_iter().filter(|(_, dreamt)| dreamt.is_sure()).partition(|(room, _)| world.rooms.contains_key(room));
-    let open: Ends = open.into_iter().filter(|(room, _)| can_be_reached(world, *room)).collect();
+    let open: Ends = open.into_iter().filter_map(|(room, dreamt)| Some((room, can_be_followed(world, dreamt)?))).collect();
     if !open.is_empty() {
         return open;
     }
@@ -869,6 +872,21 @@ mod tests {
         world.pushed.pop();
         world.tally.see(&[0, 0, 0, 4, 0, 0, 0, 0, 0, 0]);
         assert_eq!(goals(&world), [BEHIND], "somebody held it");
+    }
+
+    /// Which way Metroid's lift goes passed for an item for a while. Lent, it took her through the roof into solid rock, and four in ten of the turns for goals went there.
+    #[test]
+    fn a_room_that_only_dreams_came_to_that_took_what_was_struck_off_since_is_no_goal() {
+        let mut world = world(&[[1, 2, 0]]);
+        let switch = HIS;
+        dream(&mut world, &[switch], 3);
+        let wanted = |world: &World| ends_wanted(world).map(|(end, dreamt)| (end, dreamt.all().cloned().collect())).collect::<Vec<(Point, Vec<_>)>>();
+        assert_eq!(wanted(&world), [(BEHIND, vec![vec![switch]; 3])]);
+        let held = world.archive.saves().map(|(_, save)| save.visit.held[1..].into()).collect();
+        world.archive.rehoard(Hoard(world.archive.hoard.0[1..].to_vec()), held);
+        assert_eq!(wanted(&world), [], "nobody can bring it");
+        dream(&mut world, &[HERS], 1);
+        assert_eq!(wanted(&world), [(BEHIND, vec![vec![HERS]])], "one shows a way, and the others don't say that it takes nothing");
     }
 
     #[test]
