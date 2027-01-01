@@ -19,6 +19,9 @@ use crate::player::Whereabouts;
 use crate::pool::{Player, Pool};
 use crate::world::World;
 
+/// COUNT ONLY: byte, held, least, most, spends, less_is, both listen, at the end with least, with most
+pub static LOG: std::sync::Mutex<Vec<(usize, u8, u8, u8, bool, i64, [bool; 2], u8, u8)>> = std::sync::Mutex::new(Vec::new());
+
 const PAIRS: usize = 20_000; // live saves compared with the live save they came from, to find falls
 const TRIES: usize = 600; // tries at even odds from any live save, to find more
 const TRY_STEPS: usize = 50;
@@ -76,6 +79,14 @@ impl Evidence {
             judged.is_where = 2 * same.iter().filter(|same| **same).count() > same.len() && rooms_differ(&judged.by_room);
         }
         judged.asked_at = made;
+    }
+
+    pub fn strike(&mut self, bytes: &[usize]) {
+        bytes.iter().for_each(|byte| { self.0.remove(byte); });
+    }
+
+    pub fn told(&self, byte: usize) -> String {
+        self.0.get(&byte).map_or("never asked".into(), |judged| format!("{:?} asked_at {} is_where {}", judged.odds, judged.asked_at, judged.is_where))
     }
 
     /// One question is sure of it, and it doesn't say where she is.
@@ -223,21 +234,23 @@ fn spends_alone(switch: u16, held: u8, left: &[(u16, [u8; 2])]) -> bool {
 fn answer(player: &mut Player, whereabouts: &Whereabouts, byte: usize, (least, most): (u8, u8), moment: &Moment, seed: i64) -> Result<Odds> {
     let spends = spends(&mut player.console, byte, moment)?;
     let presses = [&moment.presses[..moment.presses.len().min(AFTER)], &even_odds(&mut Dice::new(&[seed]), AFTER)].concat();
-    let mut far = |amount: u8| -> Result<(bool, usize)> {
+    let mut far = |amount: u8| -> Result<((bool, usize), u8)> {
         let mut state = moment.state.clone();
         state[player.console.offset(byte)] = amount;
-        reach(player, whereabouts, state, &presses)
+        reach(player, whereabouts, state, &presses, byte)
     };
-    let less_is = match far(least)?.cmp(&far(most.max(moment.held))?) {
+    let ((little, left), (much, left_of_much)) = (far(least)?, far(most.max(moment.held))?);
+    let less_is = match little.cmp(&much) {
         std::cmp::Ordering::Less => LESS_IS_WORSE,
         std::cmp::Ordering::Greater => LESS_IS_BETTER,
         std::cmp::Ordering::Equal => LESS_IS_THE_SAME,
     };
+    LOG.lock().unwrap().push((byte, moment.held, least, most.max(moment.held), spends.iter().any(|s| *s), less_is, [little.0, much.0], left, left_of_much));
     Ok(std::array::from_fn(|k| spends.get(k).map_or(less_is, |&spends| if spends { SPENDS_IT } else { DOES_NOT })))
 }
 
 /// How far presses get: whether the game still listens at the end, and how many places they saw.
-fn reach(player: &mut Player, whereabouts: &Whereabouts, mut state: Vec<u8>, presses: &[u8]) -> Result<(bool, usize)> {
+fn reach(player: &mut Player, whereabouts: &Whereabouts, mut state: Vec<u8>, presses: &[u8], byte: usize) -> Result<((bool, usize), u8)> {
     let console = &mut player.console;
     console.load(&state)?;
     let start: Point = console.scroll(&state);
@@ -250,7 +263,8 @@ fn reach(player: &mut Player, whereabouts: &Whereabouts, mut state: Vec<u8>, pre
         camera.step(console, &state);
         places.insert(whereabouts.place(camera.position, camera.scroll, &memory, &[]));
     }
-    Ok((listens(console, &state)?, places.len()))
+    let left = console.byte(&state, byte);
+    Ok(((listens(console, &state)?, places.len()), left))
 }
 
 #[cfg(test)]
