@@ -44,8 +44,9 @@ impl Way {
     /// None: it's a goal no longer
     pub fn price_of(&self, goal: Goal) -> Option<Arc<Price>> {
         let search = goals::searches(&self.world()).into_iter().find(|(end, search)| wished(*end, search) == goal)?.1;
-        self.say(&format!("GOAL {goal:?}. Each dream of it took {:?}", search.asks.last.iter().map(|way| &way.took).collect::<Vec<_>>()));
-        Some(Arc::new(Price::new(goal, search, &self.world())))
+        let price = Price::new(goal, search, &self.world());
+        self.say(&format!("GOAL {goal:?}. It takes {}", price.told_need()));
+        Some(Arc::new(price))
     }
 
     /// What does this goal take, or a way on from the newest room, if there is none? Of what is enough, half is asked for next, until that came to nothing often.
@@ -56,7 +57,7 @@ impl Way {
         self.wake(goal, dreams);
         let Some(Goal::Stand(end)) = goal else { return Ok(()) };
         loop {
-            let dreams = self.dreamers().with_less(end, frames)?;
+            let dreams = self.dreamers().with_less(end, frames * FEW as u64)?; // no longer than all of the few together
             if dreams.is_empty() { return Ok(()) }
             self.say(&format!("  DREAM, with less: {}", dream::told(&dreams)));
             self.wake(goal, dreams);
@@ -161,10 +162,12 @@ impl Way {
     /// Where each stands, what she holds of what the goal takes, what the rest costs, and what she does next
     fn told(&self, price: &Price, few: &[Saver]) -> String {
         let world = self.world();
+        let mut alike: BTreeMap<String, usize> = BTreeMap::new();
         few.iter().map(|Saver { save, .. }| {
             let held: Vec<String> = price.supplies().iter().map(|&byte| format!("{byte}:{}", world.archive.hoard.of_byte(&save.visit.held, byte))).collect();
             format!("{:?} {} price {} {}", save.place.room().unwrap_or([99, 99]), held.join(" "), price.of(&world, save).map_or("-".into(), |its| its.to_string()), price::told(&world, price.next(&world, save)))
-        }).collect::<Vec<_>>().join(" | ")
+        }).for_each(|one| *alike.entry(one).or_default() += 1);
+        alike.iter().map(|(one, times)| format!("{times}x {one}")).collect::<Vec<_>>().join(" | ")
     }
 
     /// x,y byte=amount,byte=amount ..: the price of each goal for who comes into that room, were she to hold so much

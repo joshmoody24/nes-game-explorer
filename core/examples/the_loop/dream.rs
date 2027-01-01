@@ -2,7 +2,7 @@
 use std::{collections::{BTreeMap, BTreeSet}, sync::{Arc, RwLock}};
 
 use anyhow::Result;
-use explorer_core::{dice::Dice, dreams::{self, Asked, Coming, Dream, Learned}, goals, lines::Id, packed::Packed, place::Point, play, player::Whereabouts, pool::Pool, world::World};
+use explorer_core::{dice::Dice, dreams::{self, Asked, Coming, Dream, Learned}, goals, lend::Thing, lines::Id, packed::Packed, place::Point, play, player::Whereabouts, pool::Pool, world::World};
 use rustc_hash::FxHashSet;
 
 pub struct Dreamers<'a> {
@@ -67,8 +67,12 @@ fn by_room(world: &World) -> Saves {
 pub fn told(dreams: &[Dream]) -> String {
     let came: Vec<&Dream> = dreams.iter().filter(|dream| !dream.ends.is_empty()).collect();
     let takes: BTreeSet<String> = came.iter().flat_map(|dream| &dream.ends).map(|end| {
-        let things: Vec<String> = end.took.iter().map(|thing| if thing.is_amount() { format!("{} of {}", thing.least, thing.byte) } else { format!("{}&{}", thing.byte, thing.bits) }).collect();
-        format!("{:?} with {} after {}", end.room, if things.is_empty() { "nothing".into() } else { things.join(" and ") }, end.at)
+        format!("{:?} with {} after {}", end.room, told_things(&end.took), end.at)
     }).collect();
     format!("{} of {} dreams came through: {}", came.len(), dreams.len(), takes.into_iter().collect::<Vec<_>>().join("; "))
+}
+
+pub fn told_things(things: &[Thing]) -> String {
+    let each: Vec<String> = things.iter().map(|thing| if thing.is_amount() { format!("{} of {}", thing.least, thing.byte) } else { format!("{}&{}", thing.byte, thing.bits) }).collect();
+    if each.is_empty() { "nothing".into() } else { each.join(" and ") }
 }

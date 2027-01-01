@@ -615,11 +615,14 @@ impl<'a> Known<'a> {
 }
 
 impl Search {
-    /// The same for who knows by now how much of each supply, by its byte, is enough for the last step: who holds less fetches the rest first.
-    pub fn which_takes(mut self, enough: &BTreeMap<usize, u8>) -> Self {
-        let no_more_than_there_is = |(&byte, &least): (&usize, &u8)| Thing { byte, bits: 255, least: least.min(self.asks.most.get(&byte).copied().unwrap_or(0)) };
-        self.asks.enough = enough.iter().map(no_more_than_there_is).map(Goal::from).collect();
+    /// The same for who knows by now that this is enough for the last step: nothing else is asked for, and who holds less of an amount fetches the rest first.
+    pub fn which_takes(mut self, enough: &[Thing]) -> Self {
+        let no_more_than_there_is = |thing: &Thing| Thing { least: thing.least.min(self.asks.most.get(&thing.byte).copied().unwrap_or(0)), ..*thing };
+        self.asks.enough = enough.iter().filter(|thing| thing.is_amount()).map(no_more_than_there_is).map(Goal::from).collect();
         self.amounts.extend(&self.asks.enough);
+        let items: BTreeSet<Goal> = enough.iter().filter(|thing| !thing.is_amount()).copied().map(Goal::from).collect();
+        self.asks.items.retain(|item| items.contains(item));
+        self.asks.last.iter_mut().flat_map(|way| &mut way.took).for_each(|took| took.retain(|item| items.contains(item)));
         self
     }
 

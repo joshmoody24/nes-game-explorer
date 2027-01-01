@@ -1,8 +1,10 @@
 //! What a goal still costs her: the program's own price, in tries, for who stands there with that.
 use std::{collections::{BTreeMap, BTreeSet}, sync::{Arc, Mutex}};
 
-use explorer_core::{archive::Save, counts::{least, level}, dreams::{Level, Move}, goals::{self, Goal, Search}, keep::Visit, place::{Place, Point}, roads::{Far, Holding, To}, turns::Means, world::World};
+use explorer_core::{archive::Save, counts::{least, level}, dreams::{Level, Move}, goals::{Goal, Search}, keep::Visit, lend::{End, Thing}, place::{Place, Point}, roads::{Far, Holding, To}, turns::Means, world::World};
 use rustc_hash::FxHashMap;
+
+use crate::dream::told_things;
 
 pub struct Price {
     pub goal: Goal,
@@ -11,11 +13,10 @@ pub struct Price {
     ways: Mutex<FxHashMap<(Holding, BTreeSet<Goal>), Arc<Vec<Far>>>>,
 }
 
-/// What dreams that were lent less came to the goal with
+/// What is enough to come to the goal from the room before it
 #[derive(Default)]
 struct Need {
-    /// By the supply's byte
-    amounts: BTreeMap<usize, u8>,
+    took: Vec<Thing>,
     /// Where they began
     from: Option<Point>,
     /// How far the numbers of that room are from their end for who comes in
@@ -25,7 +26,7 @@ struct Need {
 impl Price {
     pub fn new(goal: Goal, search: Search, world: &World) -> Self {
         let need = Need::of(goal, world);
-        Price { goal, search: search.which_takes(&need.amounts).into(), need, ways: Mutex::default() }
+        Price { goal, search: if need.from.is_some() { search.which_takes(&need.took) } else { search }.into(), need, ways: Mutex::default() }
     }
 
     pub fn is_reached(&self, world: &World, save: &Save) -> bool {
@@ -33,6 +34,10 @@ impl Price {
             Goal::Stand(room) => save.place.room() == Some(room),
             _ => self.goal.lacks(&world.archive.hoard, save) == 0,
         }
+    }
+
+    pub fn told_need(&self) -> String {
+        told_things(&self.need.took)
     }
 
     fn ways(&self, world: &World, save: &Save) -> Arc<Vec<Far>> {
@@ -61,13 +66,18 @@ impl Price {
 }
 
 impl Need {
+    /// The least known to be enough, and from where: of the ways with the fewest items the last that lent less, for each lent less than the one before.
     fn of(goal: Goal, world: &World) -> Self {
-        let Some((from, coming)) = goals::come_to(world, &goals::to_lend(world)).into_iter().find(|(_, coming)| goal == Goal::Stand(coming.end)) else { return Need::default() };
+        let Goal::Stand(end) = goal else { return Need::default() };
+        let items = |end: &End| end.took.iter().filter(|thing| !thing.is_amount()).count();
+        let ways = world.dreams.iter().rev().filter_map(|dream| Some((dream, world.came_to(end, dream)?)));
+        let Some((dream, way)) = ways.min_by_key(|(dream, way)| (items(way), dream.less.is_none())) else { return Need::default() };
+        let (from, took) = (dream.room, way.took.clone());
         let mut times: BTreeMap<Move, BTreeMap<u8, usize>> = BTreeMap::new();
         let came_in = world.archive.saves().filter(|(id, save)| save.place.room() == Some(from) && save.came_in.as_ref().is_some_and(|entrance| entrance.by == *id));
         came_in.filter_map(|(_, save)| level_of(save)).for_each(|(number, left)| *times.entry(number).or_default().entry(left).or_default() += 1);
         let whole = times.into_iter().filter_map(|(number, times)| Some((number, times.into_iter().max_by_key(|(_, times)| *times)?.0))).collect();
-        Need { amounts: coming.took.iter().filter(|thing| thing.is_amount()).map(|thing| (thing.byte, thing.least)).collect(), from: Some(from), whole }
+        Need { took, from: Some(from), whole }
     }
 
     /// How much of it is left: whoever brought a number there half the way needs half.
@@ -78,9 +88,9 @@ impl Need {
 
     /// The program reckons amounts by doublings, where 4 is as good as 5. Here who has enough counts as holding what is needed, and who hasn't as of the doubling below.
     fn counts(&self, world: &World, save: &Save) -> Save {
-        let held = world.archive.hoard.0.iter().zip(&*save.visit.held).map(|(entry, &held)| match self.amounts.get(&entry.byte).filter(|_| entry.is_amount()) {
-            Some(&need) if held >= self.left(need, save) => held.max(need),
-            Some(&need) => held.min(least(level(need)).saturating_sub(1)),
+        let held = world.archive.hoard.0.iter().zip(&*save.visit.held).map(|(entry, &held)| match self.took.iter().find(|thing| entry.is_amount() && thing.is_amount() && thing.byte == entry.byte).map(|thing| thing.least) {
+            Some(need) if held >= self.left(need, save) => held.max(need),
+            Some(need) => held.min(least(level(need)).saturating_sub(1)),
             None => held,
         }).collect();
         Save { visit: Visit { held, ..save.visit.clone() }, ..save.clone() }
