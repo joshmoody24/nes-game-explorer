@@ -16964,9 +16964,20 @@ Played, a first look: from that moment (1,000.7M) to 1140M, two dice each, befor
 
 **Two fresh games, 500M frames (dice 9824, 9825; 30d4d3aa beside main 25fb44fa, one game a side): no clear gain.** First red door passed at 227M and 393M frames, main 214M and not by 500M; rooms 180 and 112, main 207 and 105. In both of main's games a goal that nobody has reached took four in ten goal turns (see "Half of a goal's turns"); whether it did here isn't counted. The change stays as the mend of two faults, not as a gain.
 
+## Audit (Dec 31, 18:56)
+Read only, six hours after the last one.
+
+1. **Tonight's short fresh games couldn't give their reading:** at 300M frames nearly all games stand before the first red door, so harm can't show, and "twice as many through" comes by luck in 11 to 22 of 100. Main was the wrong partner: it holds the next-door rule, which had done harm.
+2. **Half plans, half prices is a fair hedge, not proven best:** over the four moments its makers hadn't used, prices alone have 0.23 and the mixture 0.16, with ranges that overlap. Its lead comes from two red doors of one game. The bench judged it without the filling half.
+3. **Too many threads.** One question is left: arriving with enough. Carry on who goes (mixture without the walk, no ghosts) and the few savers who count a pass only if enough is left.
+4. **Told better than it was:** ghosts take a third of the goal turns in the eight games of 500M (42% counted one game twice as long as all others); the red door "in 12M frames" wasn't a gain.
+5. **Toward the game that counts:** choose who goes; varia and full into the last hall with nothing lent (never done); both bosses in one saver with a second dice; freeze.
+
+Acted on: new games to 500M frames, ten dice, each version with the same ones, prices alone as the partner, read by when the first red door is passed (written before they played). Closed: the search over all plans, the whole way's use, next door, the coach, links back, steps from the need.
+
 ## A room is no goal while every dream that came there took something struck off the list (Dec 31, branch no-ghosts)
 
-In ten fresh games 42% of the goal turns went to rooms nobody can come to. [19,-4] took 984,744 turns in four of them; two others took 2.1 million each, in one game. [19,-4] is solid rock: 815, which way the lift goes, passed for an item for a while, and lent at the top it carried her out through the roof. Later 815 was struck off the list, and from then on those dreams read as if they had taken nothing at all: a goal that anybody can go to.
+In ten fresh games 42% of the goal turns went to rooms nobody can come to, in the eight that were 500M frames long a third. [19,-4] took 984,744 turns in four of them; two others took 2.1 million each, in one game. [19,-4] is solid rock: 815, which way the lift goes, passed for an item for a while, and lent at the top it carried her out through the roof. Later 815 was struck off the list, and from then on those dreams read as if they had taken nothing at all: a goal that anybody can go to.
 
 The check for that was there already: a room is a goal only if somebody could go as one of its dreams did. But it asked whether anybody had EVER held what the dream took. Now it also asks whether the list still tells of it, or a known number wins it. That is the whole change.
 
