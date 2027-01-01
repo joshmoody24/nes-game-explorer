@@ -878,10 +878,9 @@ mod tests {
     #[test]
     fn a_room_that_only_dreams_came_to_that_took_what_was_struck_off_since_is_no_goal() {
         let mut world = world(&[[1, 2, 0]]);
-        let switch = HIS;
-        dream(&mut world, &[switch], 3);
+        dream(&mut world, &[HIS], 3);
         let wanted = |world: &World| ends_wanted(world).map(|(end, dreamt)| (end, dreamt.all().cloned().collect())).collect::<Vec<(Point, Vec<_>)>>();
-        assert_eq!(wanted(&world), [(BEHIND, vec![vec![switch]; 3])]);
+        assert_eq!(wanted(&world), [(BEHIND, vec![vec![HIS]; 3])]);
         let held = world.archive.saves().map(|(_, save)| save.visit.held[1..].into()).collect();
         world.archive.rehoard(Hoard(world.archive.hoard.0[1..].to_vec()), held);
         assert_eq!(wanted(&world), [], "nobody can bring it");
@@ -1945,12 +1944,11 @@ mod tests {
         assert_eq!(dream_more(&mut world, 1), BTreeMap::from([(1, TO_COME + 18), (2, TO_COME + 3)]));
     }
 
-    /// As a byte that seemed a supply for a while.
     #[test]
     fn what_was_won_on_the_way_and_nobody_can_be_seen_to_hold_isnt_asked_for() {
         let mut world = world(&[[1, 0, 1]]);
         let (amount, unseen) = (Thing { byte: 2, bits: 255, least: 1 }, Thing { byte: 5, bits: 4, least: 4 });
-        world.tally.see(&[0, 0, 0, 0, 0, 4, 0, 0, 0, 0]);
+        world.pushed.push(Pushed { room: STATUES, number: Move::down(8), leaves: vec![(5, 4, 4)], signs: Vec::new(), at: None, from: None });
         dream(&mut world, &[HIS, unseen, amount], 3);
         assert_eq!(takes(&world), [HIS, amount].map(win));
         world.roads.came(1, &nothing(), To::Won(2, 255));
@@ -1961,13 +1959,13 @@ mod tests {
     }
 
     #[test]
-    fn an_end_stays_whatever_becomes_of_what_its_dreams_took_and_takes_what_the_hoard_tells_of() {
+    fn an_end_goes_on_taking_a_thing_whatever_it_is_told_as() {
         let mut world = world(&[]);
         let his = Thing { byte: 1, bits: 2, least: 2 };
         dream(&mut world, &[his], 3);
-        for (mask, kind, took) in [(255, Kind::Item, vec![win(his)]), (2, Kind::Item, vec![win(his)]), (4, Kind::Item, vec![]), (2, Kind::Proven, vec![win(his)])] {
+        for (mask, kind) in [(255, Kind::Item), (2, Kind::Item), (2, Kind::Proven)] {
             world.archive.rehoard(Hoard(vec![Entry { byte: 1, mask, kind }]), Vec::new());
-            assert_eq!(takes(&world), took, "{mask} {kind:?}");
+            assert_eq!(takes(&world), [win(his)], "{mask} {kind:?}");
         }
     }
 
