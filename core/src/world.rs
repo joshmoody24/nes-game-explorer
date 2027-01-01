@@ -8,7 +8,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Entrance, Save};
-use crate::counts::{learned, Hoard, Memories, Tally};
+use crate::counts::{learned, Hoard, Memories, Tally, JUNK};
 use crate::dreams::{ever_won, once_sure, pushed, Dream, Move, Origin, Pushed};
 use crate::dice::Dice;
 use crate::fights::{fought, AllCosts};
@@ -136,6 +136,7 @@ impl World {
     /// Whether a number that dreams named can be a fight, whatever they say of it.
     pub fn may_count(&self) -> impl Fn(Move) -> bool + use<> {
         let mut bytes: BTreeSet<usize> = self.dreams.iter().flat_map(|dream| &dream.found).map(|found| found.number.byte).collect();
+        bytes.retain(|byte| !JUNK.contains(byte));
         bytes.retain(|&byte| !self.tally.is_clock(byte)); // its places would be as many as it has values
         bytes.retain(|&byte| !self.tally.goes_with_picture(byte)); // nobody can bring a map's number to an end
         move |number| bytes.contains(&number.byte)
@@ -158,6 +159,7 @@ impl World {
     pub fn worth_holding(&self, evidence: &Evidence) -> Hoard {
         let mut hoard = learned(&self.tally, &self.pushed, &evidence.proven());
         hoard.0.extend(goals::to_tell(self, &hoard));
+        hoard.0.retain(|entry| !JUNK.contains(&entry.byte));
         hoard.0.sort_by_key(|entry| (entry.byte, entry.mask));
         hoard
     }

@@ -9,6 +9,9 @@ use crate::dreams::{is_luck, Pushed, Win, COIN};
 use crate::packed::in_order;
 use crate::place::Point;
 
+/// DIAGNOSTIC, NEVER TO LAND: bytes of Metroid (the lift, and 812) struck off by hand, to see whether fresh games get on sooner without junk.
+pub const JUNK: [usize; 3] = [800, 812, 815];
+
 // General shapes with rough cutoffs, the same for every game.
 const RARE: f64 = 0.01; // an item changes on at most this share of the tries
 const ONE_WAY: f64 = 0.9; // ... with at least this share of its changes the same way

@@ -9,7 +9,7 @@ use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
 
 use crate::console::Console;
-use crate::counts::level;
+use crate::counts::{level, JUNK};
 use crate::dice::Dice;
 use crate::dreams::{Dreamer, Mark, Origin, Win, Won, LOOK};
 use crate::game::buttons;
@@ -57,7 +57,7 @@ impl Lent {
 
 /// What she holds who has these marks. A bit that a win cleared is nothing to hold.
 pub(crate) fn things(&(byte, bits, now): &Mark) -> impl Iterator<Item = Thing> {
-    (0..8).map(|bit| 1 << bit).filter(move |bit| bits & now & bit != 0).map(move |bit| Thing { byte, bits: bit, least: bit })
+    (0..8).map(|bit| 1 << bit).filter(move |bit| bits & now & bit != 0 && !JUNK.contains(&byte)).map(move |bit| Thing { byte, bits: bit, least: bit })
 }
 
 /// One line that came to a room nobody stood in.
