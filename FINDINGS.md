@@ -17085,9 +17085,16 @@ In play (one game for each of three dice, 4 threads, new beside main; not a proo
 
 The 1.0B start stands at the first red door, and all went through. No gain is seen: main had a few rooms more each time. All of these were played before plans came in, so they say nothing of the two together. In the fresh game 226 dreams asked for less, 22.5M frames, 112 said that was enough.
 
-Read from the diary of one more game (9834, stuck before that door at 300M, played on to 500M by 2d20d958, without a partner): 32M frames later a dream came through, 15M after that the room behind was a goal that took 5 missiles, 4 energy and no item, and within another 6M she stood in it. Dreams took 23% of the frames, the longest 1.6M. At the other red door met later 6 missiles were told to be enough and 3 not.
+Control, marks written before: two games stuck before that door at 300M, four dice each, to 500M, the branch (ec473ea7) beside main (386c08c5, plans in both). First frame behind the door:
 
-- **Weak:** halving is dear at a boss (an asking there is some 9M frames on one thread, and limits of time are only looked at between rounds of dreams). Of an easy room saves are no help: both doors of the little game with 16 shots each are opened by unbroken tries as fast. And what dreams of before today won on their way (`won_next_door`) still has its code.
+| start, dice | 9834, 1 | 2 | 3 | 4 | 9835, 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|---|---|---|
+| branch | 321M | 343M | 329M | 326M | never | never | never | never |
+| main | 325M | 313M | 333M | 324M | 417M | never | 500M | never |
+
+Sooner in 2 pairs, later in 4, no answer in 2: by the mark "can't say". **No gain is shown.** A first game of 9834 without a partner had looked like one; main gets through there as fast.
+
+- **Weak:** halving is dear at a boss (an asking there may take some 17M frames on one thread, six times what one coming took, and limits of time are only looked at between rounds of dreams). Of an easy room saves are no help: both doors of the little game with 16 shots each are opened by unbroken tries as fast. And what dreams of before today won on their way (`won_next_door`) still has its code.
 - Scripts: ~/metroid-work/saving-dreams/s, marks and readings in MARKS.md there.
 
 ## Forty fresh games: half next door does harm, the plans show no gain (Dec 31)
