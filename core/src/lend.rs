@@ -75,8 +75,8 @@ pub struct End {
 /// The saves of a dream
 pub(crate) struct OwnWorld {
     room: Point,
-    /// All she holds of what there is to lend, or nobody could say what coming out took
-    lent: Vec<Thing>,
+    /// All there is to lend, in an order by dice. She holds no more of these than she is lent, or nobody could say what coming out took
+    things: Vec<Thing>,
     archive: Archive,
     starts: Vec<Start>,
     /// Of each save, by its id: how she came there
@@ -109,16 +109,16 @@ pub(crate) struct Line {
 }
 
 impl OwnWorld {
-    /// Begun by all origins that come into the room though they were lent these things.
-    pub fn new(player: &mut Dreamer, learned: &Learned, room: Point, origins: &[Origin], lent: &[Thing], dice: &mut Dice) -> Result<Self> {
+    /// Begun by all origins that come into the room though they were lent everything.
+    pub fn new(player: &mut Dreamer, learned: &Learned, room: Point, origins: &[Origin], dice: &mut Dice) -> Result<Self> {
         let mut archive = Archive::new(usize::MAX);
         archive.hoard = learned.play.hoard.clone();
-        let mut lent = lent.to_vec();
-        dice.shuffle(&mut lent); // took finds the last of them needed first
-        let mut its = OwnWorld { room, lent, archive, starts: Vec::new(), legs: Vec::new() };
+        let mut things = learned.things.to_vec();
+        dice.shuffle(&mut things); // took finds the last of them needed first
+        let mut its = OwnWorld { room, things, archive, starts: Vec::new(), legs: Vec::new() };
         for Origin { state, position, way_in } in origins {
             let memory = player.memory_of(state);
-            let copy = player.poked(state, holding(learned.things, &memory, &its.lent));
+            let copy = player.poked(state, holding(&its.things, &memory, &its.things));
             let (_, now, camera) = player.play(&copy, *position, way_in);
             let memory = player.memory_of(&now);
             let place = player.whereabouts.place(camera.position, camera.scroll, &memory, &learned.play.pushed);
@@ -190,18 +190,18 @@ impl OwnWorld {
     }
 
     /// Delta debugging: the fewest things with which the whole line comes to its room; None: not even with all it had.
-    pub fn took(&self, player: &mut Dreamer, things: &[Thing], line: &Line) -> Option<Vec<Thing>> {
+    pub fn took(&self, player: &mut Dreamer, line: &Line) -> Option<Vec<Thing>> {
         let start = &self.starts[line.start];
         let memory = player.memory_of(&start.state);
         let mut comes = |held: &[Thing]| {
-            let copy = player.poked(&start.state, holding(things, &memory, held));
+            let copy = player.poked(&start.state, holding(&self.things, &memory, held));
             let (rooms, now, _) = player.play(&copy, start.position, &line.presses);
             rooms.contains(&line.room) && player.outlives_coming_to(&now)
         };
-        if !comes(&self.lent) {
+        if !comes(&self.things) {
             return None;
         }
-        let (mut took, mut rest) = (Vec::new(), self.lent.clone());
+        let (mut took, mut rest) = (Vec::new(), self.things.clone());
         // With took and rest it does, always: so the last thing of the shortest beginning of rest that is enough beside took is needed.
         while !comes(&took) {
             rest.truncate(least(rest.len(), |enough| comes(&[&took[..], &rest[..enough]].concat())));
@@ -250,7 +250,7 @@ mod tests {
     use rustc_hash::FxHashSet;
 
     use super::*;
-    use crate::dreams::tests::{up_from_the_first_room, TINY};
+    use crate::dreams::tests::{in_the_first_room, up_from_the_first_room, START_AT, TINY};
 
     #[test]
     fn there_is_more_to_lend_with_a_new_thing_or_a_higher_level_of_one_and_not_when_a_lost_one_is_back() {
@@ -268,13 +268,12 @@ mod tests {
         let (never_changed, rooms, play, mut dice) = (vec![0; 1 << 16], FxHashSet::default(), play::Learned::default(), Dice::new(&[0]));
         let learned = Learned { never_changed: &never_changed, lasting: &[], things: &[], rooms: &rooms, play: &play };
         let mut player = Dreamer::new(&mut console, &mut packer, &TINY, Vec::new());
-        let origin = Origin { state: states[0].clone(), position: [0, 240], way_in: Vec::new() };
-        let here = Camera::new(player.console, &states[0], [0, 240]);
-        let room = TINY.place(here.position, here.scroll, &player.memory_of(&states[0]), &[]).room().unwrap();
-        let mut its = OwnWorld::new(&mut player, &learned, room, &[origin], &[], &mut dice).unwrap();
+        let origin = Origin { state: states[0].clone(), position: START_AT, way_in: Vec::new() };
+        let room = in_the_first_room(&player, &states[0]);
+        let mut its = OwnWorld::new(&mut player, &learned, room, &[origin], &mut dice).unwrap();
         let lines: Vec<Line> = (0..40).flat_map(|_| its.goes_on(&mut player, &learned, |_| true, &mut dice, |_, _, _| ()).unwrap().1).collect();
         let begun_later = |leg: &Leg| matches!(leg.from, From::Save(id) if matches!(its.legs[id.0 as usize - 1].from, From::Save(_)));
         assert!(!lines.is_empty() && its.legs.iter().any(begun_later), "{} ways out, {} saves", lines.len(), its.legs.len());
-        assert!(lines.iter().all(|line| its.took(&mut player, &[], line) == Some(Vec::new())));
+        assert!(lines.iter().all(|line| its.took(&mut player, line) == Some(Vec::new())));
     }
 }

@@ -221,8 +221,8 @@ pub fn to_ask(rooms: &[Point], before: &[Dream], door: impl Fn(&Dream, &End) -> 
     due
 }
 
-/// How many dreams more a room gets at once that doesn't wait, and of how many frames each: as many frames as its dreams ever took, as far as they take no more in all than the tries
-/// begun there did. Nobody knows whether more dreams help or longer ones, so both grow alike.
+/// How many dreams more a room gets at once that doesn't wait, and of how many frames each: as many frames as its dreams ever took, until they took as many as the tries begun there did.
+/// These frames are played; what is asked about them comes on top, and counts the next time. Nobody knows whether more dreams help or longer ones, so both grow alike.
 pub fn more_of(room: Point, before: &[Dream], played_there: u64) -> (usize, u64) {
     let dreamt: u64 = before.iter().filter(|dream| dream.room == room).map(|dream| dream.frames).sum();
     let each = (dreamt * SHORTEST).isqrt().max(SHORTEST);
@@ -233,7 +233,7 @@ pub fn more_of(room: Point, before: &[Dream], played_there: u64) -> (usize, u64)
 pub fn ask(console: &mut Console, packer: &mut Packer, whereabouts: &Whereabouts, learned: Learned, asked: &Asked) -> Result<Dream> {
     let (mut player, mut dice) = (Dreamer::new(console, packer, whereabouts, learned.still()), Dice::new(&[asked.seed, asked.room[0], asked.room[1]]));
     let mut moves = Moves { names: asked.names.clone(), again: asked.names.keys().map(|&name| (name, [0, 0])).collect(), ..Moves::default() };
-    let mut its = OwnWorld::new(&mut player, &learned, asked.room, &asked.origins, learned.things, &mut dice)?;
+    let mut its = OwnWorld::new(&mut player, &learned, asked.room, &asked.origins, &mut dice)?;
     let (mut ends, mut played): (Vec<End>, u64) = (Vec::new(), 0);
     while !its.is_empty() && (played < SHORTEST || played < asked.frames && ends.is_empty()) {
         let mut watched = Watched::new(asked.room);
@@ -242,9 +242,9 @@ pub fn ask(console: &mut Console, packer: &mut Packer, whereabouts: &Whereabouts
         let (segment, lines) = its.goes_on(&mut player, &learned, is_new, &mut dice, |console, camera, now| watched.see(console, whereabouts, camera, now))?;
         played += segment.tried.frames;
         for line in lines {
-            ends.extend(its.took(&mut player, learned.things, &line).map(|took| End { room: line.room, took, at: played.div_ceil(A_TRY), through: line.through }));
+            ends.extend(its.took(&mut player, &line).map(|took| End { room: line.room, took, at: played.div_ceil(A_TRY), through: line.through }));
         }
-        moves.see(&player, watched, segment.presses[1..].iter().map(|&press| buttons(press)).collect(), learned.things, &mut dice);
+        moves.see(&player, watched, &segment.presses, learned.things, &mut dice);
     }
     moves.ask(&mut player, &mut dice);
     let again = moves.again.into_iter().map(|(number, [held, failed])| Again { number, held, failed }).collect();
@@ -312,7 +312,7 @@ pub(crate) struct Moves {
     asked: FxHashMap<Move, u32>,
     /// In how many tries each came
     seen: FxHashMap<Move, u32>,
-    /// Not asked yet: of a number with a name one of each try in which it moved, of others the last
+    /// Not asked yet: one of each try in which it moved, of a number with a name the last ORIGINS, of others the last
     questions: BTreeMap<Move, Vec<Question>>,
     /// Frames that asking cost where nothing came of it
     in_vain: u64,
@@ -320,18 +320,19 @@ pub(crate) struct Moves {
 
 impl Moves {
     /// What moved in a try, but no supply: she has the most of it; nor a name whose wins leave what she holds: she can win nothing there, which says nothing against the name.
-    pub fn see(&mut self, player: &Dreamer, watched: Watched, buttons: Vec<u16>, things: &[Thing], dice: &mut Dice) {
+    /// presses: the one before each moment.
+    pub fn see(&mut self, player: &Dreamer, watched: Watched, presses: &[u8], things: &[Thing], dice: &mut Dice) {
         let Some(start) = watched.moments.first().cloned() else { return };
         let (stack, memory) = (player.console.stack(&start.state), player.memory_of(&start.state));
         let is_supply = |byte: usize| things.iter().any(|thing| thing.is_amount() && thing.byte == byte);
-        let of = Rc::new((start, buttons));
+        let of = Rc::new((start, presses[1..].iter().map(|&press| buttons(press)).collect()));
         for (way, steps) in watched.moved(player.console) {
             if !stack.contains(&way.byte) && !is_supply(way.byte) && self.names.get(&way).is_none_or(|leaves| can_win(leaves, &memory)) {
                 let step = steps[dice.below(steps.len() as u64) as usize];
                 *self.seen.entry(way).or_default() += 1;
                 let its = self.questions.entry(way).or_default();
-                if !self.names.contains_key(&way) || its.len() == ORIGINS {
-                    its.clear(); // or each thread holds the states of all steps, some 50 MB
+                if its.len() == if self.names.contains_key(&way) { ORIGINS } else { 1 } {
+                    its.remove(0); // or each thread holds the states of all steps, some 50 MB
                 }
                 its.push(Question { of: of.clone(), step, before: watched.moments[step].clone(), began: memory[way.byte] });
             }
@@ -767,8 +768,34 @@ pub(crate) mod tests {
         (console, Packer::new(&states[0]).unwrap(), states)
     }
 
+    pub(crate) const START_AT: Point = [0, 240];
+
+    pub(crate) fn in_the_first_room(player: &Dreamer, state: &[u8]) -> Point {
+        let here = Camera::new(player.console, state, START_AT);
+        TINY.place(here.position, here.scroll, &player.memory_of(state), &[]).room().unwrap()
+    }
+
     fn at(state: &[u8]) -> Rc<Moment> {
         Rc::new(Moment { state: state.to_vec(), here: true })
+    }
+
+    #[test]
+    fn what_is_asked_about_a_number_is_the_press_that_moved_it() {
+        let (mut console, mut packer, states) = up_from_the_first_room();
+        let (never_changed, rooms, play, mut dice) = (vec![0; 1 << 16], FxHashSet::default(), play::Learned::default(), Dice::new(&[0]));
+        let learned = Learned { never_changed: &never_changed, lasting: &[], things: &[], rooms: &rooms, play: &play };
+        let mut player = Dreamer::new(&mut console, &mut packer, &TINY, Vec::new());
+        let room = in_the_first_room(&player, &states[0]);
+        let origin = Origin { state: states[0].clone(), position: START_AT, way_in: Vec::new() };
+        let mut its = OwnWorld::new(&mut player, &learned, room, &[origin], &mut dice).unwrap();
+        let (mut watched, mut moves) = (Watched::new(room), Moves::default());
+        let (segment, _) = its.goes_on(&mut player, &learned, |_| false, &mut dice, |console, camera, now| watched.see(console, &TINY, camera, now)).unwrap();
+        moves.see(&player, watched, &segment.presses, &[], &mut dice);
+        let goes = |(way, its): (&Move, &Vec<Question>)| {
+            let [before, after] = [its[0].before.state.clone(), player.after(&its[0].before.state, its[0].button())].map(|state| player.memory_of(&state)[way.byte]);
+            before != after && (after > before) == way.rises
+        };
+        assert!(moves.questions.len() > 9 && moves.questions.iter().all(goes), "{:?}", moves.questions.keys());
     }
 
     /// A red door of Metroid was hit in one try of 500, and mostly after what moves in every try had used up the frames for asking.
@@ -783,7 +810,7 @@ pub(crate) mod tests {
             for moved in [&[often, sometimes][..], &[often, sometimes], &[often, once], &[often]] {
                 let then = player.poked(&states[0], moved.iter().map(|way| (way.byte, player.memory_of(&states[0])[way.byte] + 1)));
                 let watched = Watched { room: HERE, moments: vec![at(&states[0]), at(&then)] };
-                moves.see(&player, watched, vec![0], &[], &mut dice);
+                moves.see(&player, watched, &[0, 0], &[], &mut dice);
             }
             player.frames = 1; // so the first question uses up what may be asked in vain
             moves.ask(&mut player, &mut dice);
@@ -805,7 +832,7 @@ pub(crate) mod tests {
         let mut moves = Moves { names: Leaves::from([(held, Vec::new()), (no_use, vec![(SHE_HAS, 1, 1)])]), again: [(held, [1, 0])].into(), ..Moves::default() };
         let mut dice = Dice::new(&[0]);
         let watched = Watched { room: HERE, moments: vec![at(&start), at(&then)] };
-        moves.see(&player, watched, vec![0], &[Thing { byte: supply.byte, bits: 255, least: 1 }], &mut dice);
+        moves.see(&player, watched, &[0, 0], &[Thing { byte: supply.byte, bits: 255, least: 1 }], &mut dice);
         player.frames = 1_000_000;
         moves.ask(&mut player, &mut dice);
         assert_eq!(moves.asked.into_keys().collect::<Vec<_>>(), [other]);

@@ -17084,7 +17084,7 @@ In play (one game for each of three dice, 4 threads, new beside main; not a proo
 | 1.0B, 2, to 1.25B | 261, 267 | 89M, 68M | 73K, 86K |
 | 1.0B, 3, to 1.25B | 245, 255 | 84M, 60M | 89K, 79K |
 
-The 1.0B start stands at the first red door, and all went through. No gain is seen: main had a few rooms more each time. All of these were played before plans came in, so they say nothing of the two together.
+The 1.0B start stands at the first red door, and all went through. No gain is seen: main had 1, some 59, 6 and 10 rooms more. All of these were played before plans came in, so they say nothing of the two together.
 
 Control, marks written before: two games stuck before that door at 300M, four dice each, to 500M, the branch (ec473ea7, still asking for less) beside main (386c08c5, plans in both). First frame behind the door:
 

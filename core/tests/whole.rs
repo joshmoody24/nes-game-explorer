@@ -235,7 +235,7 @@ fn a_room_behind_two_doors_takes_the_shots_for_both() {
     let long = |console: &mut Console, learned: Learned, asked: Asked| ask(console, &mut Packer::new(&asked.origins[0].state).unwrap(), &whereabouts(), learned, &Asked { frames: 1_000_000, ..asked }).unwrap();
     let dreams = there.dreams(&[Thing { least: 40, ..SHOTS }], &with_shots(&HITS, [1, 1]), 4, long);
     let took: Vec<&[Thing]> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).map(|end| &end.took[..]).collect();
-    println!("{took:?}, {:?}", dreams.iter().map(|dream| (dream.tries, dream.frames)).collect::<Vec<_>>());
+    assert!(dreams.iter().filter_map(|dream| Some((dream.ends.last()?, dream.tries?))).all(|(end, tries)| end.at == tries && tries < 500), "a long dream ends where she came somewhere: {dreams:?}");
     assert!(took.len() >= 3 && took.iter().all(|took| matches!(took, [Thing { byte: AMMO, least: 32.., .. }])), "{took:?}");
 }
 

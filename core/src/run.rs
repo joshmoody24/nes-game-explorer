@@ -386,8 +386,7 @@ pub fn go_on(path: &Path, game: &Game, limits: &Limits) -> Result<World> {
         let round = {
             let run_now = run.read().expect("a thread died");
             run_now.choice.lock().expect("a thread died").new_round(&run_now.world);
-            let learned = Learned { hoard: run_now.world.archive.hoard.clone(), pushed: run_now.world.pushed.clone() };
-            Round { run: run.clone(), whereabouts, learned, limits: limits.clone() }
+            Round { run: run.clone(), whereabouts, learned: learned(&run_now.world), limits: limits.clone() }
         };
         pool.each(move |player| round.play(player))?;
         if is_done(&run.read().expect("a thread died"), limits) {
@@ -537,13 +536,17 @@ fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) 
     }).collect()
 }
 
+fn learned(world: &World) -> Learned {
+    Learned { hoard: world.archive.hoard.clone(), pushed: world.pushed.clone() }
+}
+
 /// Asks them; false: nothing was played.
 fn dream(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &mut Dice) -> Result<bool> {
     let (tasks, never_changed, lasting, things, stood_in, play) = {
         let world = &run.read().expect("a thread died").world;
         let saves = by_room(world);
         let stood_in: FxHashSet<Point> = saves.keys().chain(world.rooms.keys()).copied().collect();
-        (askings(world, saves, dice)?, world.tally.never_changed(), world.tally.lasting(), goals::to_lend(world), stood_in, Learned { hoard: world.archive.hoard.clone(), pushed: world.pushed.clone() })
+        (askings(world, saves, dice)?, world.tally.never_changed(), world.tally.lasting(), goals::to_lend(world), stood_in, learned(world))
     };
     if tasks.is_empty() {
         return Ok(false);
