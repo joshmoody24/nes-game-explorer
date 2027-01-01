@@ -788,14 +788,16 @@ pub(crate) mod tests {
         let room = in_the_first_room(&player, &states[0]);
         let origin = Origin { state: states[0].clone(), position: START_AT, way_in: Vec::new() };
         let mut its = OwnWorld::new(&mut player, &learned, room, &[origin], &mut dice).unwrap();
-        let (mut watched, mut moves) = (Watched::new(room), Moves::default());
-        let (segment, _) = its.goes_on(&mut player, &learned, |_| false, &mut dice, |console, camera, now| watched.see(console, &TINY, camera, now)).unwrap();
-        moves.see(&player, watched, &segment.presses, &[], &mut dice);
-        let goes = |(way, its): (&Move, &Vec<Question>)| {
-            let [before, after] = [its[0].before.state.clone(), player.after(&its[0].before.state, its[0].button())].map(|state| player.memory_of(&state)[way.byte]);
-            before != after && (after > before) == way.rises
-        };
-        assert!(moves.questions.len() > 9 && moves.questions.iter().all(goes), "{:?}", moves.questions.keys());
+        let asked = (0..10).map(|_| {
+            let (mut states, mut watched, mut moves) = (Vec::new(), Watched::new(room), Moves::default());
+            let (segment, _) = its.goes_on(&mut player, &learned, |_| false, &mut dice, |console, camera, now| { states.push(now.to_vec()); watched.see(console, &TINY, camera, now) }).unwrap();
+            moves.see(&player, watched, &segment.presses, &[], &mut dice);
+            for question in moves.questions.values().flatten() {
+                assert!(player.after(&question.before.state, question.button()) == states[question.step + 1]);
+            }
+            moves.questions.len()
+        });
+        assert!(asked.sum::<usize>() > 100);
     }
 
     /// A red door of Metroid was hit in one try of 500, and mostly after what moves in every try had used up the frames for asking.
