@@ -17095,7 +17095,16 @@ Control, marks written before: two games stuck before that door at 300M, four di
 
 Sooner in 2 pairs, later in 4, no answer in 2: by the mark "can't say". **No gain is shown.** A first game of 9834 without a partner had looked like one; main gets through there as fast.
 
-- **Weak:** of an easy room saves are no help: both doors of the little game with 16 shots each are opened by unbroken tries as fast. And what dreams of before today won on their way (`won_next_door`) still has its code.
+What lands no longer asks for less. So 9835 again by it (5c90337e), six new dice, each pair on one machine; written before: no harm = through in at least as many games as main, less one.
+
+| 9835, dice | 5 | 6 | 7 | 8 | 9 | 10 | dreamt |
+|---|---|---|---|---|---|---|---|
+| branch | 499M | never | 495M | never | 455M | 433M | 9 to 14M |
+| main | never | never | 428M | never | 443M | 429M | 15 to 20M |
+
+Through in 4 games and in 3: **no harm by that mark, and no gain.** Where both got through main was sooner all three times, by 4 to 67M. One stored game is one situation.
+
+- **Weak:** numbers are asked about once, at the end of a dream, so a long one names hardly more than a short one: on the little game's door one long dream named it for 1 of 4 seeds, as many frames in short ones for 4 of 4 (a scratch test of the last reviewer). That could hurt at a boss nobody has named; asking after each 16 tries' worth of play mends it there. Of an easy room saves are no help: both doors of the little game with 16 shots each are opened by unbroken tries as fast. And what dreams of before today won on their way (`won_next_door`) still has its code.
 - Scripts: ~/metroid-work/saving-dreams/s, marks and readings in MARKS.md there.
 
 ## Forty fresh games: half next door does harm, the plans show no gain (Dec 31)
