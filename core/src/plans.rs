@@ -371,7 +371,8 @@ mod tests {
     /// Two amounts, so that with either forgotten the other is still asked for
     #[test]
     fn while_nobody_holds_any_of_it_whoever_is_nearest_goes_and_is_told() {
-        let world = world(&[Thing { byte: 0, bits: 255, least: 5 }, FIVE], &[(1, 2, [0, 0], None, 0), (2, 3, [0, 0], None, 0)]);
+        let mut world = world(&[Thing { byte: 0, bits: 255, least: 5 }, FIVE], &[(1, 2, [0, 0], None, 0), (2, 3, [0, 0], None, 0)]);
+        world.archive.hoard.0[0].mask = 255;
         assert!(are(&goes(&world), &[(1, 1.0)]));
         assert_eq!(who_goes(&world)[0].going_by_plans(), 1);
     }

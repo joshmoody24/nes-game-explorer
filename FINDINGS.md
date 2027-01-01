@@ -17010,9 +17010,9 @@ Played before the review's mends: since then, towards a number, what is left of 
 
 Sooner on five, later on five, one not won: no better, perhaps worse, the game can't tell. On dice 16 the last boss was dead at 6.8M, but to bring his number to its end stayed the only goal, for 24,000 turns by 25M. The first boss is in nobody's goal, so he falls to the free turns or not at all. Main has the same goal there.
 
-- **Filling up stays** (FILL_UP, walk.rs) and gets half of what plans leave where a fight is known to use something up: a quarter of the turns. The bench has none of it, so what it judged is the form without (branch no-walk).
+- **Filling up stayed in this form** (FILL_UP, walk.rs; out in the next entry, and both landed together) and got half of what plans leave where a fight is known to use something up: a quarter of the turns. The bench has none of it, so what it judged is the form without (branch no-walk).
 - **The diary** tells `ByPlan` where it said `NextDoor` (format 15). Diary, log and `explorer show` tell with each goal how many may go by plans. Run files are as before.
-- **Weak:** nothing played in Metroid. What a step uses is the median of the tries at the checkpoint, a second reckoning beside that of the prices (fights.rs). In one room it says 0.29 a step where fights.rs says 1.45, so plans send savers there who have too little. To a room's door the steps of all its numbers are mixed, as on the bench. A dream that names a supply the steps use too counts it twice. `explorer show` on a file leaves the steps out, as a file doesn't say which save came from which. The program is 290 lines longer without tests; without the filling up it would be 80.
+- **Weak:** in Metroid no gain shown ("Forty fresh games"). What a step uses is the median of the tries at the checkpoint, a second reckoning beside that of the prices (fights.rs). In one room it says 0.29 a step where fights.rs says 1.45, so plans send savers there who have too little. To a room's door the steps of all its numbers are mixed, as on the bench. A dream that names a supply the steps use too counts it twice. `explorer show` on a file leaves the steps out, as a file doesn't say which save came from which. The program is 290 lines longer without tests; without the filling up it would be 80.
 - Scripts: ~/metroid-work/plans-in-play/s.
 
 ## Without the filling walk (Dec 31, branch no-walk)
@@ -17023,3 +17023,41 @@ FILL_UP and walk.rs are out: half of a goal's turns go by plans, the others by t
 - **The hungry game** (60M frames, dice 9101 to 9104): lost by all. The most shots anybody had before the last boss, who takes 30: with the walk 14, 14, 8, 11, without 10, 10, 9, 8. A little fewer on three of four; neither comes near (job 10573).
 - **Fewer tries teach:** a try to fill up always pressed at random, and only those teach how she moves and what moves a number on. Its turns now go by hands and known presses too, as all others. So a game with it and one without differ in this as well.
 - **Diary** format 16: `FillsUp` is gone from who sent her. Run files are as before.
+
+## A room is no goal while every dream that came there took something struck off the list (Dec 31, branch no-ghosts)
+
+In ten fresh games 42% of the goal turns went to rooms nobody can come to, in the eight that were 500M frames long a third. [19,-4] took 984,744 turns in four of them; two others took 2.1 million each, in one game. [19,-4] is solid rock: 815, which way the lift goes, passed for an item for a while, and lent at the top it carried her out through the roof. Later 815 was struck off the list, and from then on those dreams read as if they had taken nothing at all: a goal that anybody can go to.
+
+The check for that was there already: a room is a goal only if somebody could go as one of its dreams did. But it asked whether anybody had EVER held what the dream took. Now it also asks whether the list still tells of it, or a known number wins it. That is the whole change.
+
+Asked of twelve stored games, of each room as if nobody had stood there yet, by the list at the file's end (reckoned, not played; job 10730, b8bb6273 beside ef7a8ef7):
+
+| | goals with turns before | no longer goals | their turns |
+|---|---|---|---|
+| somebody came there later | 172 | 3 | 800 of 5,778,865 |
+| nobody ever came | 32 | 6 | 3,332,797 of 9,907,391 |
+
+Two thirds of the turns saved are one room in one game ([7,-4]). The three real ones are all in one game too ([7,0], [20,-7], [22,1]), and a clean dream brings each back. In the natural game at 26B and its twin at 15B the goals, what they take and who goes are the same.
+
+- **All dreams still count toward the three that a goal needs, and toward what it takes.** A dream that took an item and some junk does say that the item is needed. Tried, and not taken: leaving such dreams out there as well. In the ten fresh games seven of the 164 goals that were reached would have lost an item, for too few other dreams told of it ([14,-11] the bits 4216&1 and &16, in two games; job 10664). Leaving them out of the three would have dropped 24 of the 172, and on Dec 29 a goal lost that way cost the big game 1.27 billion frames.
+- **The list alone won't do** (found by the review). It tells of some wins, such as those that may go again, only while a goal behind them is open. Once somebody came there, another goal behind the same win would have ended, or come and gone at each learning. So what a known number wins counts as well. In the twelve files it changes nothing: with and without it the goals stayed the same when the list was made anew four times.
+- **Weak:** in a goal with clean and struck-off dreams the latter still read as if they had taken nothing else, so whoever lacks what it takes is priced too cheaply. A thing that goes off the list by mistake, as a supply that is doubted for a while, takes its goals with it until it's back or a clean dream comes; how often that happens during a game isn't counted, only how it was at the files' ends. Not caught: what byte 255 does (rooms behind a door, garbled), and [27,-6] (one dream that took nothing; 2.1 million turns).
+- **Two tests said the opposite** (Dec 28 and 29: the goal stays whatever becomes of what its dreams took). They now say what they were made for: what was won on the way isn't asked for, and a thing is asked for whatever it is listed as.
+- Scripts: ~/metroid-work/no-ghosts/s. How the false goals were found: ~/metroid-work/false-goal/MARKS.md.
+
+## Forty fresh games: half next door does harm, the plans show no gain (Dec 31)
+
+Ten dice (9830 to 9839), each played from switching on to 500M frames by four versions, on one rented machine. Partner: prices alone. Written before they played: a gain is to be past the first red door sooner on 8 of 10 dice, or in 4 more games; harm the other way round; all else is "can't say".
+
+| who goes toward a goal | version | past the first red door by 500M | sooner / later / same as prices alone | rooms, all ten games | goal turns to rooms known as false goals | goal turns to rooms nobody ever reached |
+|---|---|---|---|---|---|---|
+| prices alone, and the filling walk | 2dc66476 | 7 of 10 | - | 1524 | 23% | 83% |
+| half plans, half prices, no filling walk | 16caaf85 | 7 | 4 / 6 / 0 | 1602 | 16% | 81% |
+| half plans, half prices, the filling walk, no-ghosts | f8734512 | 8 | 6 / 3 / 1 | 1486 | 8% | 60% |
+| half next door, half prices, the filling walk, no-ghosts | 97c602d6 | 3 | 1 / 7 / 2 | 1127 | 15% | 79% |
+
+- **Plans beside prices: no gain shown, and no harm either.** They come in as a hedge. Ten dice can't show less than a large difference: a small harm would look just like this.
+- **Half next door: harm by the mark, 4 games fewer.** So it goes out. The last two rows differ by the plans in its place alone: 8 against 3. The partner also lacks that day's mends of what dreams notice at a door, which the other three have.
+- **The mark as written read "past the door" as more than 110 rooms.** The table takes the first frame in a room behind it. By rooms it is 6, 6, 5 and 2 of 10 in the table's order, and the answers are the same.
+- **What landed is none of the four:** half plans without the filling walk AND no-ghosts. It is the third row's program less the walk, with no-ghosts as its review left it. The walk had 2% of the goal turns in the third row, so these games hardly tell what its going does.
+- Scripts and tables: ~/metroid-work/fresh-baseline (race-500.txt, insight-500.jsonl, MARKS.md).
