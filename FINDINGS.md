@@ -16892,8 +16892,20 @@ The bench of who gets through, at its four moments with known answers: 200,000 d
 - **Whether filling up is needless now, the bench can't say:** at none of the four does `FILL_UP` have a turn, for no fight there is known to use anything up.
 - **The diary** tells who sent her: `NextDoor`, `FillsUp` or `Nearest` with price and halvings (format 13). Diary, log and `explorer show` also tell with each goal how many stand next door.
 - **Cost:** none seen (who goes 1.6 to 1.8 s on both sides at 153,000 savers, a draw 1 to 2 µs).
-- **Weak:** the rule was made on two of these moments, and few wins stand behind each answer. Many saves in a last room can still hide the few who can: at the red door 0.03 is one in thirty. Nothing here was played.
+- **Weak:** the rule was made on two of these moments, and few wins stand behind each answer. Many saves in a last room can still hide the few who can: at the red door 0.03 is one in thirty.
 - Scripts: ~/metroid-work/half-next-door/s (draws.rs, score.py).
+
+**One look at play: harm by the mark written before it, but something else is mixed in.** Fresh games, 500M frames, thinkpad, 3 threads; main 2dc66476 beside 25fb44fa, which differs by this rule alone. One game a side and dice. The mark: fewer rooms with both dice, and together under 0.7 of them. It was 312 rooms against 452, 0.69.
+
+| dice | rooms, main | rooms, half next door | first past the red door, main | half next door |
+|---|---|---|---|---|
+| 9824 | 238 | 207 | 236M | 214M |
+| 9825 | 214 | 105 | 358M | never, 171,198 turns toward it |
+
+- **The rule does what it says:** 262,218 of 527,333 and 331,104 of 661,058 goal turns began next door.
+- **Mixed in:** in both games with the rule, and in neither without, room [19,-4] became a goal and took 246,760 and 256,852 goal turns, some four in ten. Three and four dreams came there; nobody has in any of eight games on these dice. A goal needs three such dreams, and they came by 38M frames.
+- **Two games of older mains without the rule had three such dreams as well** (jobs 10381, 10383). Over all eight, those with three or more have 105, 106, 155 and 207 rooms, those with fewer 164, 214, 233 and 238. That was seen afterwards, and the older games' turns weren't counted, so it's a guess and no proof.
+- **Open:** whether the rule harms. Next: is [19,-4] a place at all, and the same pair on dice where it is a goal on both sides or on neither.
 
 ## Code review (Dec 31, 13:13; main 4e4359cb, what changed since d8fdaf69)
 Read above all for what goes wrong where landings meet: some twenty changes of play in twelve hours. Each claim has a test that fails; none was counted in a stored game. Being mended, each by its own commit:
@@ -16917,3 +16929,37 @@ Read above all for what goes wrong where landings meet: some twenty changes of p
 - **An item that fell once.** Falls through a game over are what keeps junk off the list: while they went unseen, 7 of 11 games named junk, and 0 of 10 since. To forgive them, something else has to prove an item, such as a dream that opens a way with it.
 
 Its half page on the design: one search over states (room, what she holds) would do what ten functions in `goals.rs` do by hand, and filling up would be a step like any other. The size is the question. It goes into the research on who gets the next try, beside two fresh answers without prices.
+
+## The first red door: the chain was known and dropped twice (Dec 31, branch used-up)
+
+Every fresh game stood for some 100M frames or more before its first red door, at 105 rooms or so. The goal behind it asked for nothing but energy, and 97% of its turns went with no missile. By the design the chain should run by itself: standing there takes the game's note "open", the door's number leaves the note, and moving that takes missiles. Walked link by link in game 9702 at 1.0 billion frames:
+
+- **The same win at another place each time.** The game writes the note into the next free place of a list. Four dreams came through and took it at three places, none of them three times, so no fight was known next door and nothing was asked for. In game 9701 eight of ten dreams happened to take the same place. Now the dreams are counted that took anything only this number leaves, and the thing most of them took is asked for.
+- **The end that lies behind the beginning.** Hits bring the number from 5 to 1, and the one that opens the door sets it to 80. Dreams noted 80 as the value where it wins. Falling towards 80, a door with nothing in it is past its end, so play saw no hit, learned neither what one takes nor which press lands it, and told nobody apart who had hit already. All 21 such notes in 9702 say 80, and those of all four door numbers in 9701. Now a dream notes the value before the winning step too, and a win that set the number against its way counts as one step past that.
+- **What a hit takes isn't told by dreams, and needn't be:** with both links mended play finds out by itself (by 1140M 85 and 87 steps in that room, at 1.2 and 1.3 missiles each, in the two games below, whose dreams' notes were set by hand).
+
+Whom the end's turns go to in that game, 200,000 draws, reckoned, not played (its notes of 80 set to 0, as dreams would tell now):
+
+| | to who has hits in the door already | to who has no missile, before a whole door | time through, by the bench (the best possible: 1) |
+|---|---|---|---|
+| before | none | - | at least 139 |
+| now | 64% | 16% | 39 |
+| now, with what a hit takes known | 45% | 1% | 36 |
+
+That is the half of the turns that goes by prices. Since today the other half goes to anybody next door, whatever he holds (19 by the same bench). The two halves together: main 39, this 26.
+
+Played, a first look: from that moment (1,000.7M) to 1140M, two dice each, before main sent half of a goal's turns next door. **The branch was helped:** its start file's 21 notes of 80 were set by hand to what dreams would say now (1 before the win, 5 at the beginning), and main's weren't. At this door neither game dreamt a new one, so it shows what the mend does once such dreams are there, not that they come. No gain is shown even so:
+
+| | first through the door at | rooms at 1140M |
+|---|---|---|
+| main 8b844fcc (job 10475) | 1010.1M, 1036.0M | 173, 189 |
+| this, with the notes set by hand (job 10504) | 1003.6M, 1007.1M | 170, 163 |
+
+10504 is a form that took whoever stood further off than any dream began for a winner; now that is halfway to where the win sets the number. Four plays of earlier forms of main came through at 1001M to 1014M, seven of earlier forms of this branch at 1005M to 1010M. So whoever is before the door by then gets in soon either way. Whether a game from switching on comes there and through sooner is still to be played.
+
+- **Old files:** their notes of 80 count till the first win that a dream sees under this program; then only wins that say what was before count. A program of before reads the new files and ignores the new field. A diary of before is set aside, and a new one begun.
+- **Once the door is open its number is a clock.** It runs from 80 down to 1 in some 40 steps, whatever she does. With the end at 0 each tick would have counted as a hit that took no missile, an opened door stayed the goal (1,378 of 5,000 draws in one stored game), and the fight seemed 80 steps long instead of 5. Now dreams note where the number stood as their try began, too. Where wins set it further off than any of them began, whoever stands further off than halfway between the two has nothing left to do there, and what the number does in her try is no step. Not just further off than they began: dreams that began at 4 would take who is fresh, at 5, for a winner, and then none of 200,000 draws went to who has hits in. One function says how many steps are left, for who goes, for what a try did and for which presses hit. Old notes don't say where it began: they go on as before until a new dream does.
+- **Weak:** from halfway on, 42 to 1, the ticks of that clock still look like hits, in tries that begin while the door is open. Two games played with all ticks counted didn't show it (88 and 98 steps at 1.4 and 1.3 missiles). A number whose win sets it back to where it began tells nobody who has won. If it is set a little further than dreams happened to begin, who is fresh passes for a winner till a dream begins there. Once the door has closed behind her, who won and has it noted at another place than the one asked for counts as not having won, till she stands behind the door. **Tried and taken out again:** every place that a dream took counts as the win. In two games played past the door none of those marks was ever won at the door in play. They were won elsewhere, one of them 19 times at two other rooms, and 433 savers before the door held it from there: it would have believed those.
+- Scripts: ~/metroid-work/used-up/s.
+
+**Two fresh games, 500M frames (dice 9824, 9825; 30d4d3aa beside main 25fb44fa, one game a side): no clear gain.** First red door passed at 227M and 393M frames, main 214M and not by 500M; rooms 180 and 112, main 207 and 105. In both of main's games a goal that nobody has reached took four in ten goal turns (see "Half of a goal's turns"); whether it did here isn't counted. The change stays as the mend of two faults, not as a gain.
