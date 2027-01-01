@@ -1,10 +1,10 @@
 //! What play_on's words mean: the run's world, the threads that play in it, and the story told of it.
-use std::{collections::BTreeMap, path::PathBuf, sync::{Arc, Mutex, RwLock, RwLockReadGuard}, time::Instant};
+use std::{collections::{BTreeMap, BTreeSet}, path::PathBuf, sync::{Arc, Mutex, RwLock, RwLockReadGuard}, time::Instant};
 
-use anyhow::{ensure, Context, Result};
-use explorer_core::{archive::Save, dice::Dice, file::Began, goals::{self, Goal}, place::Point, play::Learned, player::Whereabouts, pool::{Game, Pool}, world::World};
+use anyhow::{Context, Result};
+use explorer_core::{archive::Save, counts::Kind, dice::Dice, dreams::{self, Dream}, file::Began, goals::{self, Goal}, keep::Visit, lines::Id, place::Point, play::Learned, player::Whereabouts, pool::{Game, Pool}, world::World};
 
-use crate::{dream, few::{self, FEW}, price::{self, Price}, tree::{Arrived, Saver, Tree}};
+use crate::{dream::{self, Dreamers}, few::{self, FEW}, price::{self, Price}, tree::{Arrived, Saver, Tree}};
 
 const FEWEST_TRIES: usize = 64; // before a cut, so that no single lucky first decides
 const AT_ONCE: usize = 8; // tries of a tree before all look at each other's
@@ -17,6 +17,8 @@ pub struct Way {
     dice: Dice,
     out: PathBuf,
     began: Instant,
+    /// How many dreams the file told of
+    dreamt_before: usize,
     pub frames: u64,
 }
 
@@ -24,7 +26,7 @@ impl Way {
     pub fn new(game: &Game, threads: usize, began: &Began, world: World, seed: i64, out: PathBuf) -> Result<Self> {
         let pool = Pool::new(game, threads, &began.first)?;
         pool.begin_anew([seed, 0])?;
-        Ok(Way { pool, threads, whereabouts: began.whereabouts, world: Arc::new(RwLock::new(world)), dice: Dice::new(&[seed]), out, began: Instant::now(), frames: 0 })
+        Ok(Way { pool, threads, whereabouts: began.whereabouts, dreamt_before: world.dreams.len(), world: Arc::new(RwLock::new(world)), dice: Dice::new(&[seed]), out, began: Instant::now(), frames: 0 })
     }
 
     fn world(&self) -> RwLockReadGuard<'_, World> {
@@ -39,19 +41,46 @@ impl Way {
         goals::searches(&self.world()).into_iter().map(|(end, search)| wished(end, &search)).min_by_key(|goal| rounds.get(goal).copied().unwrap_or(0))
     }
 
-    pub fn price_of(&self, goal: Goal) -> Arc<Price> {
-        let search = goals::searches(&self.world()).into_iter().find(|(end, search)| wished(*end, search) == goal).expect("it is a goal").1;
-        self.say(&format!("GOAL {goal:?}. It takes {:?}, and uses up {:?}", search.asks.last.iter().map(|way| &way.took).collect::<Vec<_>>(), search.asks.use_up().collect::<Vec<_>>()));
-        Arc::new(Price::new(goal, Arc::new(search)))
+    /// None: it's a goal no longer
+    pub fn price_of(&self, goal: Goal) -> Option<Arc<Price>> {
+        let search = goals::searches(&self.world()).into_iter().find(|(end, search)| wished(*end, search) == goal)?.1;
+        self.say(&format!("GOAL {goal:?}. Each dream of it took {:?}", search.asks.last.iter().map(|way| &way.took).collect::<Vec<_>>()));
+        Some(Arc::new(Price::new(goal, Arc::new(search))))
     }
 
+    /// What does this goal take, or a way on from the newest room, if there is none? As long as half of something is enough, half of that is asked for next.
     pub fn dream(&mut self, goal: Option<Goal>, frames: u64) -> Result<()> {
-        let end = goal.and_then(|goal| goal.room());
-        let dreams = dream::dream(&self.pool, self.threads, self.whereabouts, &self.world.read().expect("a thread died"), end, frames, &mut self.dice)?;
+        let rooms = goal.map_or(Vec::new(), |goal| rooms_before(&self.world(), goal));
+        let dreams = self.dreamers().with_all(&rooms, frames)?;
+        self.say(&format!("  DREAM, all lent: {}", dream::told(&dreams)));
+        self.wake(goal, dreams);
+        let Some(Goal::Stand(end)) = goal else { return Ok(()) };
+        loop {
+            let dreams = self.dreamers().with_less(end, frames)?;
+            if dreams.is_empty() { return Ok(()) }
+            self.say(&format!("  DREAM, with less: {}", dream::told(&dreams)));
+            let is_enough = dreams.iter().any(|dream| !dream.ends.is_empty());
+            self.wake(goal, dreams);
+            if !is_enough { return Ok(()) }
+        }
+    }
+
+    fn dreamers(&mut self) -> Dreamers<'_> {
+        Dreamers { pool: &self.pool, threads: self.threads, whereabouts: self.whereabouts, world: self.world.clone(), dice: &mut self.dice }
+    }
+
+    /// The world keeps what they tell. Once they surely tell how she comes to the goal, what was dreamt of it before this program began says nothing any more: that lent notes of doors opened elsewhere.
+    fn wake(&mut self, goal: Option<Goal>, dreams: Vec<Dream>) {
         self.frames += dreams.iter().map(|dream| dream.frames).sum::<u64>();
-        if !dreams.is_empty() { self.say(&format!("  DREAM {}: {}", if end.is_some() { "with less" } else { "at the front, all lent" }, dream::told(&dreams))); }
-        self.world.write().expect("a thread died").dreamt(dreams);
-        Ok(())
+        let mut world = self.world.write().expect("a thread died");
+        if let Some(Goal::Stand(end)) = goal {
+            if dreams.iter().filter(|dream| world.came_to(end, dream).is_some()).count() >= dreams::NO_LUCK {
+                let of_old = world.dreams.len().min(self.dreamt_before);
+                let rooms: BTreeSet<Point> = dreams.iter().map(|dream| dream.room).collect();
+                for old in world.dreams[..of_old].iter_mut().filter(|old| rooms.contains(&old.room)) { (old.ends, old.tries) = (Vec::new(), None); }
+            }
+        }
+        world.dreamt(dreams);
     }
 
     /// Of the cheapest for the goal, of each place one: twice as many to draw from in each round, so others begin
@@ -59,7 +88,7 @@ impl Way {
         let world = self.world.read().expect("a thread died");
         let mut all: Vec<(u64, _, &Save)> = world.archive.saves().filter_map(|(id, save)| Some((price.of(&world, save)?, id, save))).collect();
         all.sort_by_key(|&(price, id, _)| (price, id));
-        let mut seen = std::collections::BTreeSet::new();
+        let mut seen = BTreeSet::new();
         all.retain(|(.., save)| seen.insert(save.place));
         all.truncate(FEW << round);
         let merits: Vec<Vec<i64>> = all.iter().map(|(its, _, save)| few::merits(*its, true, save, &world.archive.hoard, &price.supplies())).collect();
@@ -140,27 +169,37 @@ impl Way {
         }).collect::<Vec<_>>().join(" | ")
     }
 
-    /// x,y byte amount,amount..: the price for one who stands in that room, were she to hold so much
+    /// x,y byte=amount,byte=amount ..: the price of each goal for who comes into that room, were she to hold so much
     pub fn tell_prices(&self, args: &[String]) -> Result<()> {
-        ensure!(args.len() == 3, "x,y byte amounts");
         let at: Vec<i64> = args[0].split(',').map(str::parse).collect::<Result<_, _>>()?;
-        let byte: usize = args[1].parse()?;
         let world = self.world();
-        let save = world.archive.saves().map(|one| one.1).find(|save| save.place.room() == Some([at[0], at[1]])).context("nobody stands there")?;
+        let hoard = &world.archive.hoard;
+        let came_in = |id: Id, save: &Save| save.came_in.as_ref().is_some_and(|entrance| entrance.by == id);
+        let (id, save) = world.archive.saves().find(|(id, save)| save.place.room() == Some([at[0], at[1]]) && came_in(*id, save)).context("nobody came in there")?;
         for (end, search) in goals::searches(&world) {
             let price = Price::new(wished(end, &search), Arc::new(search));
-            let k = world.archive.hoard.0.iter().position(|entry| entry.byte == byte && entry.is_amount()).context("no such supply")?;
             println!("GOAL {:?} took {:?} supplies {:?}", price.goal, price.search.asks.last.iter().map(|way| &way.took).collect::<Vec<_>>(), price.supplies());
-            for amount in args[2].split(',') {
+            for holder in &args[1..] {
                 let mut held = save.visit.held.to_vec();
-                held[k] = amount.parse()?;
-                let mut one = save.clone();
-                one.visit.held = held.into();
-                println!("  {amount} of {byte}: {}", self.told(&price, &[Saver { id: one.parent, save: one }]));
+                for one in holder.split(',') {
+                    let (byte, amount) = one.split_once('=').context("byte=amount")?;
+                    let (byte, amount) = (byte.parse::<usize>()?, amount.parse::<u8>()?);
+                    for (entry, held) in hoard.0.iter().zip(&mut held).filter(|(entry, _)| entry.byte == byte) {
+                        *held = if entry.kind == Kind::Down { !amount } else { amount & entry.mask };
+                    }
+                }
+                let one = Save { visit: Visit { held: held.into(), ..save.visit.clone() }, ..save.clone() };
+                println!("  {holder}: {}", self.told(&price, &[Saver { id, save: one }]));
             }
         }
         Ok(())
     }
+}
+
+/// From where its last step is made, as far as dreams told
+fn rooms_before(world: &World, goal: Goal) -> Vec<Point> {
+    let last: BTreeSet<u32> = goals::searches(world).into_iter().filter(|(end, search)| wished(*end, search) == goal).flat_map(|(_, search)| search.asks.last).map(|way| way.last.room).collect();
+    world.rooms.iter().filter(|(_, number)| last.contains(number)).map(|(room, _)| *room).collect()
 }
 
 /// As turns.rs's Toward::goal has it

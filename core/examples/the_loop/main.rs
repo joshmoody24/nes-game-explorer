@@ -1,4 +1,5 @@
-//! the_loop RUN OUT M_FRAMES SEED [price ROOM_X,ROOM_Y BYTE AMOUNT,AMOUNT..]: plays on from a run's file toward its goals with a few at a time (see play_on), and tells its way as a story.
+//! the_loop RUN OUT M_FRAMES SEED [price ROOM_X,ROOM_Y BYTE=AMOUNT,BYTE=AMOUNT ..]: plays on from a run's file toward its goals with a few at a time (see play_on), and tells its way as a story.
+//! With price: what the goals cost who holds so much there, before and after dreams of M_FRAMES at most.
 mod can;
 mod dream;
 mod few;
@@ -24,8 +25,8 @@ fn play_on(way: &mut Way, budget: u64) -> Result<()> {
         let round = rounds.entry(goal).or_insert(0u32);
         let patience = dreams::SHORTEST << *round;
         *round += 1;
-        way.dream(Some(goal), patience)?; // does less do, too?
-        let price = way.price_of(goal);
+        way.dream(Some(goal), patience)?;
+        let Some(price) = way.price_of(goal) else { continue };
         let mut few = way.who_begins(&price, *round);
         let until = way.frames + patience * few.len() as u64;
         while !few.is_empty() && !way.has_reached(&price, &few) {
@@ -46,6 +47,11 @@ fn main() -> Result<()> {
     let game = Game { pieces: Some(pieces), ..game };
     let (began, world) = run::read(Path::new(&args[1]), &game)?;
     let mut way = Way::new(&game, std::env::var("THREADS")?.parse()?, &began, world, args[4].parse()?, PathBuf::from(&args[2]))?;
-    if let Some("price") = args.get(5).map(String::as_str) { return way.tell_prices(&args[6..]); }
+    if let Some("price") = args.get(5).map(String::as_str) {
+        way.tell_prices(&args[6..])?;
+        let goal = way.goal_with_fewest(&BTreeMap::new()).context("no goal")?;
+        way.dream(Some(goal), args[3].parse::<u64>()? * 1_000_000)?;
+        return way.tell_prices(&args[6..]);
+    }
     play_on(&mut way, args[3].parse::<u64>()? * 1_000_000)
 }
