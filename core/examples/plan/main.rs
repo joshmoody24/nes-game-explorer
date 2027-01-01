@@ -1,4 +1,4 @@
-//! plan <run> <goal x,y> <saver>..: what the way to a goal still takes, asked for a few savers. A saver: a number, <x,y>:<full | empty | dice>, or near: five by dice within three rooms. Nothing is kept.
+//! plan <run> <goal x,y> <saver>..: what the way to a goal still takes, asked for a few savers. A saver: a number, <x,y>:<full | empty | dice>, *,<y>:full for a whole row, or near: five by dice within three rooms. Nothing is kept.
 use std::{collections::BTreeMap, path::{Path, PathBuf}, time::Instant};
 
 use anyhow::Context;
@@ -42,7 +42,7 @@ fn main() -> anyhow::Result<()> {
                 }
                 None => vec![Id(told.parse()?)],
                 Some((at, which)) => {
-                    let mut all: Vec<(u32, Id)> = world.archive.saves().filter(|(_, save)| save.place.room() == room(at)).map(|(id, save)| (maker.ranks.held(hoard, &save.visit.held).values().sum(), id)).collect();
+                    let mut all: Vec<(u32, Id)> = world.archive.saves().filter(|(_, save)| save.place.room().is_some_and(|there| room(at) == Some(there) || at.strip_prefix("*,").is_some_and(|row| row.parse() == Ok(there[1])))).map(|(id, save)| (maker.ranks.held(hoard, &save.visit.held).values().sum(), id)).collect();
                     all.sort();
                     if which == "dice" { Dice::new(&[1]).shuffle(&mut all) }
                     if which == "full" { all.reverse() }

@@ -88,3 +88,66 @@ pub fn least(enough: u32, mut is_enough: impl FnMut(u32) -> bool) -> u32 {
     }
     works
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SHOTS: Win = (7, 255);
+    const KEY: Win = (3, 4);
+
+    fn shots(many: u32) -> Much {
+        [(SHOTS, many)].into()
+    }
+
+    fn needs(plan: &[Checkpoint]) -> Vec<(i64, u32)> {
+        plan.iter().map(|one| (one.room[0], one.need[&SHOTS])).collect()
+    }
+
+    #[test]
+    fn before_a_barrier_she_needs_what_it_takes_and_what_comes_after_it() {
+        let line = [([0, 0], shots(50)), ([1, 0], shots(50)), ([2, 0], shots(34))];
+        assert_eq!(needs(&backward(&line, &shots(30), &shots(27))), [(0, 47), (1, 47), (2, 31)]);
+    }
+
+    #[test]
+    fn what_she_finds_on_the_way_she_need_not_bring_but_it_is_no_help_further_on() {
+        let line = [([0, 0], shots(5)), ([1, 0], shots(2)), ([2, 0], shots(40))];
+        assert_eq!(needs(&backward(&line, &shots(40), &shots(20))), [(0, 3), (1, 0), (2, 20)]);
+    }
+
+    #[test]
+    fn a_room_that_few_lines_went_through_is_no_checkpoint_and_of_the_rest_the_middle_counts() {
+        let line = |needs: &[(i64, u32)]| needs.iter().map(|(x, many)| Checkpoint { room: [*x, 0], need: shots(*many) }).collect::<Plan>();
+        let lines = [line(&[(9, 99), (0, 5), (2, 1)]), line(&[(0, 7), (1, 6), (2, 2)]), line(&[(0, 90), (2, 80)]), line(&[(4, 1)])];
+        assert_eq!(needs(&from_room(&lines, [0, 0]).unwrap()), [(0, 7), (2, 2)]);
+        assert_eq!(from_room(&lines, [8, 0]), None);
+    }
+
+    #[test]
+    fn what_most_came_without_is_not_needed() {
+        let with_key: Much = [(SHOTS, 5), (KEY, 1)].into();
+        assert_eq!(middle_of_each(&[&shots(5), &with_key, &shots(6)])[&KEY], 0);
+        assert_eq!(middle_of_each(&[&with_key, &with_key, &shots(6)])[&KEY], 1);
+    }
+
+    #[test]
+    fn she_is_short_of_what_is_missing_alone() {
+        let need: Much = [(SHOTS, 88), (KEY, 1)].into();
+        assert_eq!(lacks(&need, &[(SHOTS, 50), (KEY, 1)].into()), shots(38));
+        assert_eq!(lacks(&need, &[(SHOTS, 88)].into()), [(KEY, 1)].into());
+    }
+
+    #[test]
+    fn junk_goes_in_one_go_and_of_two_things_needed_together_both_stay() {
+        let things: Vec<u32> = (0..17).collect();
+        let mut asked = 0;
+        assert_eq!(trimmed(&things, |_| { asked += 1; true }), Some(vec![]));
+        assert_eq!(asked, 1);
+        let mut took = trimmed(&things, |some| some.contains(&4) && some.contains(&11)).unwrap();
+        took.sort();
+        assert_eq!(took, [4, 11]);
+        assert_eq!(trimmed(&things, |_| false), None);
+        assert_eq!([1, 5, 9].map(|enough| least(9, |many| many >= enough)), [1, 5, 9]);
+    }
+}
