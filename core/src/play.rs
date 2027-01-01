@@ -162,6 +162,8 @@ pub struct Tried {
     pub came: Vec<Point>,
     /// The most it held of each entry of the hoard, the start's too, whether or not a save was kept there
     pub most: Held,
+    /// A count can rise from 1 to 2 and lose the bit that marked a win.
+    pub seen_bits: Held,
     /// What play read of that as it began, for held is only as much of it as lasts
     pub began: Held,
     /// Of each number of the room where it began, by its place in the hoard: what it held when that was last further on than ever before, and stayed so
@@ -259,7 +261,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     let mut came: Vec<Point> = start.place.room().into_iter().collect();
     let mut rooms = Rooms { now: start.place.room(), before: start.before };
     let began = hoard.held(&before);
-    let (mut most, mut held) = (began.clone(), began.clone());
+    let (mut most, mut seen_bits, mut held) = (began.clone(), began.clone(), began.clone());
     let mut is_held = vec![false; before.len()];
     hoard.0.iter().for_each(|entry| is_held[entry.byte] = true);
     let numbers: Vec<usize> = start.place.room().into_iter().flat_map(|room| fights::numbers(&learned.pushed, hoard, room)).map(|(k, ..)| k).collect();
@@ -320,7 +322,10 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
         if camera.sure() && !judged.as_ref().is_some_and(|(where_, what)| *where_ == place && *what == held) && refills.hold(console, &state, &held, hoard)? {
             judged = Some((place, held.clone()));
             if place.room().is_some() {
-                hoard.0.iter().zip(&held).zip(&mut most).for_each(|((entry, now), most)| *most = if entry.is_counted() { *now.max(most) } else { *most | now });
+                for ((peak, bits), &now) in most.iter_mut().zip(&mut seen_bits).zip(&held) {
+                    *peak = now.max(*peak);
+                    *bits |= now;
+                }
             }
             numbers.iter().filter(|_| place.room() == start.place.room()).for_each(|&k| landed.see(k, &began, &held, step + 1));
             let visit = Visit { held: held[..].into(), length };
@@ -341,7 +346,7 @@ pub fn explore(console: &mut Console, whereabouts: &Whereabouts, waits_end: &mut
     let screens = if camera.sure() { [0, 1].map(|k| (camera.position[k] - start.position[k] + SCREEN[k] / 2).div_euclid(SCREEN[k])) } else { [0, 0] };
     let memories = still_plays.then(|| Memories { before, after: memory, room: at.room().filter(|_| camera.sure()), screens });
     let frames = steps as u64 * u64::from(FRAMES_PER_STEP) + refills.probe_frames + probe_frames + frames;
-    let tried = Tried { start: Id::default(), held: Held::new(), gave: Gave::new(), for_a_goal: false, before: start.before, frames, came, most, began, landed, landed_by, memories };
+    let tried = Tried { start: Id::default(), held: Held::new(), gave: Gave::new(), for_a_goal: false, before: start.before, frames, came, most, seen_bits, began, landed, landed_by, memories };
     Ok(Segment { finds: finds.of, presses, moves, tried })
 }
 

@@ -412,12 +412,13 @@ pub fn with_given<'a>(hoard: &Hoard, held: &'a [u8], given: &BTreeSet<Win>) -> C
     hoard.0.iter().zip(held).map(|(entry, held)| if given.contains(&(entry.byte, entry.mask)) { entry.mask } else { *held }).collect::<Vec<_>>().into()
 }
 
-/// What is won when an entry rises from held to most: each unit of a counted entry, and each bit of the rest, or that some dream took.
-pub fn won<'a>(entry: &Entry, held: u8, most: u8, things: &'a BTreeSet<Win>) -> impl Iterator<Item = To> + 'a {
-    let (byte, is_counted) = (entry.byte, entry.is_counted());
-    let most = if entry.is_number() { held } else { most }; // its steps are noted by a name of their own: world.rs
-    let bits = (0..8).map(|bit| 1 << bit).filter(move |bit| most & !held & bit != 0 && (!is_counted || things.contains(&(byte, *bit))));
-    std::iter::repeat_n(255, if is_counted { usize::from(most.saturating_sub(held)) } else { 0 }).chain(bits).map(move |bits| To::Won(byte, bits))
+/// Each unit gained and each new item bit. A supply only tells of bits that a dream took.
+pub fn won<'a>(entry: &Entry, held: u8, most: u8, seen: u8, things: &'a BTreeSet<Win>) -> impl Iterator<Item = To> + 'a {
+    let (byte, supply) = (entry.byte, entry.is_amount());
+    let units = if entry.is_counted() { most.saturating_sub(held) } else { 0 };
+    let new = if entry.is_number() { 0 } else { seen & !held };
+    let bits = (0..8).map(|bit| 1 << bit).filter(move |bit| new & bit != 0 && (!supply || things.contains(&(byte, *bit))));
+    std::iter::repeat_n(255, usize::from(units)).chain(bits).map(move |bits| To::Won(byte, bits))
 }
 
 /// Of each entry of the hoard.
