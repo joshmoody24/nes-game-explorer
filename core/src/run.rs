@@ -529,7 +529,7 @@ fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, things: &[Thing],
     let due = dreams::to_ask(&rooms, &world.dreams, |from, end| world.is_sure(from, end), &may_count, more_to_lend_since, world.played());
     let played_in = |room: &Point| world.archive.played.get(room).copied().unwrap_or(0);
     let of_fronts = goals::fronts(world, &rooms).into_iter().zip(0..).flat_map(|(room, before)| {
-        let (times, frames) = dreams::more_of(room, &world.dreams, played_in(&room).checked_shr(before).unwrap_or(0));
+        let (times, frames) = dreams::more_of(room, &world.dreams, played_in(&room).checked_shr(before).unwrap_or(0), world.played());
         repeat_n((room, frames), times)
     });
     let ways_on = world.ways_on();
@@ -733,7 +733,7 @@ mod tests {
             lists.push([TOLD, FRONT, OLDER].map(|room| asked.iter().filter(|asked| asked.room == room).map(|asked| asked.frames / 1000).collect::<Vec<_>>()));
             world.dreams.extend(asked.iter().map(|asked| Dream { room: asked.room, asked_at: 129, frames: asked.frames, ..Dream::default() }));
         }
-        assert_eq!(lists, [[vec![59], vec![59, 59], vec![50, 50]], [vec![], vec![78, 78, 78], vec![68]], [vec![], vec![106], vec![]]]);
+        assert_eq!(lists, [[vec![59], vec![59, 59], vec![22; 5]], [vec![], vec![78, 78, 78], vec![22; 5]], [vec![], vec![106], vec![]]], "from the oldest she soon got on, so there no dream is long");
     }
 
     #[test]

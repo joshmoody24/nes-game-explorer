@@ -32,6 +32,8 @@ pub const COIN: f64 = 0.5; // luck wins as often as it loses
 pub const NO_LUCK: usize = 3; // dreams: what fewer have in common, or told, may be luck
 pub(crate) const A_TRY: u64 = 350 * FRAMES_PER_STEP as u64; // frames. Of 24 ways behind Metroid's statues once they were lent, 21 took more than 200 steps
 pub const SHORTEST: u64 = ORIGINS as u64 * A_TRY; // few, so that each room soon has its first
+const PATIENCE: u64 = 3; // times as long as half of those took that got on: at a hard wall 12 of 14 did within that
+const LATELY: u64 = 20_000_000; // frames
 // By feel; at Kraid's and Ridley's rooms 124 of 125 false names went by both:
 const NEAR: i64 = 2; // rooms
 const OF_THE_PLACE: f64 = 0.5;
@@ -229,11 +231,20 @@ pub fn to_ask(rooms: &[Point], before: &[Dream], is_sure: impl Fn(Point, Point) 
 }
 
 /// How many dreams more a room gets at once that doesn't wait, and of how many frames each: as many frames as its dreams ever took, until they took as many as the tries begun there did.
-/// These frames are played; what is asked about them comes on top, and counts the next time. Nobody knows whether more dreams help or longer ones, so both grow alike.
-pub fn more_of(room: Point, before: &[Dream], played_there: u64) -> (usize, u64) {
-    let dreamt: u64 = before.iter().filter(|dream| dream.room == room).map(|dream| dream.frames).sum();
-    let each = (dreamt * SHORTEST).isqrt().max(SHORTEST);
-    ((played_there.saturating_sub(dreamt).min(dreamt) / each) as usize, each)
+/// These frames are played; what is asked about them comes on top, and counts the next time. Nobody knows whether more dreams help or longer ones, so both grow alike. Once some got on,
+/// those tell how long it takes, and no dream goes on for much longer. Until then they take only some of the frames played lately: a room where much was played before it was asked would
+/// have them all at once.
+pub fn more_of(room: Point, before: &[Dream], played_there: u64, played: u64) -> (usize, u64) {
+    let its = || before.iter().filter(move |dream| dream.room == room);
+    let dreamt: u64 = its().map(|dream| dream.frames).sum();
+    let mut took: Vec<u64> = its().filter_map(|dream| dream.ends.first()).map(|end| end.at * A_TRY).collect();
+    took.sort_unstable();
+    let (each, most) = match took.get(took.len() / 2) {
+        None => (u64::MAX, (LATELY / 4).saturating_sub(its().filter(|dream| dream.asked_at + LATELY > played).map(|dream| dream.frames).sum())),
+        Some(median) => (PATIENCE * median, u64::MAX),
+    };
+    let each = (dreamt * SHORTEST).isqrt().min(each).max(SHORTEST);
+    ((played_there.saturating_sub(dreamt).min(dreamt).min(most) / each) as usize, each)
 }
 
 /// One room asked once, on one console.
@@ -975,6 +986,19 @@ pub(crate) mod tests {
         }
         assert_eq!(before.iter().map(|dream| dream.asked_at).collect::<Vec<_>>(), [10, 11, 13, 17, 25, 41, 73]);
         assert_eq!([73, 74].map(|since| to_ask(&[HERE], &before, anywhere, any, |_| since, 100)), [vec![], vec![HERE]]);
+    }
+
+    #[test]
+    fn once_dreams_got_on_none_is_much_longer_and_before_that_they_take_some_of_the_frames_played_lately() {
+        let vain = |asked_at, frames| Dream { room: HERE, asked_at, frames, ..Dream::default() };
+        let on = |at| Dream { ends: vec![End { room: FAR, at, through: Vec::new() }], ..vain(1, 10_000_000) };
+        let more = |before: &[Dream], played| more_of(HERE, before, u64::MAX, played);
+        let in_all = |(times, each): (usize, u64)| times as u64 * each;
+        let [lately, long_ago] = [LATELY, 2 * LATELY].map(|played| in_all(more(&[vain(1, 3_000_000)], played)));
+        assert!(lately <= LATELY / 4 - 3_000_000 && (2_500_000..=3_000_000).contains(&long_ago), "{lately}, {long_ago}");
+        let (times, each) = more(&[on(50), on(100), on(5000), vain(1, 30_000_000)], 2);
+        assert_eq!(each, PATIENCE * 100 * A_TRY);
+        assert!(in_all((times, each)) > 59_000_000, "as many frames in more dreams: {times}");
     }
 
     #[test]
