@@ -2,7 +2,7 @@
 
 Dated results, newest last. Each says what was measured and how to rerun it.
 
-**Lately:** a dream saves in between, as real play does, and then asks what less would do ("Dreams that may save"). Before that: her hands learn from random presses how to come somewhere, and half of the free tries go to random points that way ("Hands that follow an intent"). Before that: of thousands who may go for a goal, a few groups by how much they have used up take equal turns, the nearest first ("Few groups, the nearest first"). Before that: a long game no longer keeps gigabytes that it has freed, which killed two ("A long game died of memory nobody used"). Before that: a byte that says where she is, like a game's own room number, is no supply and is lent to nobody ("Where she is, not what she has"). Before that: while a game shows no picture, nobody is sure where she is, and rooms nobody stood in are no longer counted for it ("Where she is while nothing is shown"). Before that: who first wins or fetches something goes on toward a goal at once, not only when who goes is next found anew ("Who is the first to have something"). Before that: late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
+**Lately:** a dream saves in between, as real play does ("Dreams that may save"). Before that: her hands learn from random presses how to come somewhere, and half of the free tries go to random points that way ("Hands that follow an intent"). Before that: of thousands who may go for a goal, a few groups by how much they have used up take equal turns, the nearest first ("Few groups, the nearest first"). Before that: a long game no longer keeps gigabytes that it has freed, which killed two ("A long game died of memory nobody used"). Before that: a byte that says where she is, like a game's own room number, is no supply and is lent to nobody ("Where she is, not what she has"). Before that: while a game shows no picture, nobody is sure where she is, and rooms nobody stood in are no longer counted for it ("Where she is while nothing is shown"). Before that: who first wins or fetches something goes on toward a goal at once, not only when who goes is next found anew ("Who is the first to have something"). Before that: late games play 1.6x as fast: a run has what its interpreter still plays translated beside it ("Late games play 1.6x as fast"). Before that: 542 lines of program went out and not a move of play changed ("Out without a move changed"). Before that: a truer price of what is still missing went out again: it played worse at the newest wall ("The mend for forgetting goes out again"). Before that: nobody sleeps any more: one rule says who is kept, and one save a place plays; 151 lines of program fewer. Before that: what is proven to be worth holding stays on the list, however much of it is lost at once; what is worth holding is learnt from every try, not only from kept saves. Before that: each hit on something that has to be worn down is a step of its own on the way to a goal; 329 lines of program more. On Dec 26 main's program grew by 2,609 lines, as goals came in ("Out for good").
 
 ## 2026-11-24: emulator throughput (unit: Ryzen 9 9900X, 12 cores / 24 threads)
 
@@ -17069,12 +17069,13 @@ Two more walls, marks written before (all lent, 4 dice, by stored games; program
 | 41 missiles | 0 of 4 in 15 | |
 | 340 and 82 together | 1 of 4 | 10.0 |
 
-  So a need is a curve, and halving until nothing comes through would send her in too thin. In the program half counts as enough only if she comes there three times, each in a new world, at no more than twice the frames of who holds everything. What each amount cost stays in the run file (`with_less`). These answers have a list of their own: in one list with the others, each proof that less will do made the goal dearer for who lacked what had been lent beside it.
-- **The question was changed twice after a reading,** both told here because the marks no longer count as unseen: who stands at a door may have shots in it already, so the need is asked by who comes in; and "no item" had also taken from her what she holds herself. The table is with hers kept. In the program nothing is kept (found by the review: else a dream says "nothing needed" of her who has it already); so there a need may name what everybody who stands there holds.
+  So a need is a curve, and halving until nothing comes through would send her in too thin.
+- **"Is less enough?" was built and is out again.** Dreams that were lent half told whether half still does it at no more than twice the frames. Five reviews found a wrong price each, every one of them there: an answer "she came with less" stood beside "she came with all" and something in the prices read the one as the other. At the last, with a list of its own, a proof that less is enough still raised a price (4,201 to 5,601 tries). Lending less is no other question, only the same dream with a smaller bag; how it could come back as one fact is in ~/metroid-work/saving-dreams/NOTES.md. Till then a goal takes what the dreams that came there with everything turn out to have used.
+- **The question was changed twice after a reading,** both told here because the marks no longer count as unseen: who stands at a door may have shots in it already, so the need is asked by who comes in; and "no item" had also taken from her what she holds herself. The table is with hers kept.
 - **How long?** Nobody knows whether more dreams help or longer ones. Where she is stuck both grow alike, as the square root of what was dreamt there, until dreams took as much as play from there, as before.
 - **Out:** tries that went on from what a number had won, a state nobody could be in, and all that chose among those.
 
-In play (one game for each of three dice, 4 threads, new beside main; not a proof, all before the review's last mends):
+In play (one game for each of three dice, 4 threads, new beside main; not a proof; the branch still asked for less, which took a quarter of its dreams' frames in the fresh game):
 
 | start, dice | rooms, new and main | frames dreamt | frames a processor second |
 |---|---|---|---|
@@ -17083,9 +17084,9 @@ In play (one game for each of three dice, 4 threads, new beside main; not a proo
 | 1.0B, 2, to 1.25B | 261, 267 | 89M, 68M | 73K, 86K |
 | 1.0B, 3, to 1.25B | 245, 255 | 84M, 60M | 89K, 79K |
 
-The 1.0B start stands at the first red door, and all went through. No gain is seen: main had a few rooms more each time. All of these were played before plans came in, so they say nothing of the two together. In the fresh game 226 dreams asked for less, 22.5M frames, 112 said that was enough.
+The 1.0B start stands at the first red door, and all went through. No gain is seen: main had a few rooms more each time. All of these were played before plans came in, so they say nothing of the two together.
 
-Control, marks written before: two games stuck before that door at 300M, four dice each, to 500M, the branch (ec473ea7) beside main (386c08c5, plans in both). First frame behind the door:
+Control, marks written before: two games stuck before that door at 300M, four dice each, to 500M, the branch (ec473ea7, still asking for less) beside main (386c08c5, plans in both). First frame behind the door:
 
 | start, dice | 9834, 1 | 2 | 3 | 4 | 9835, 1 | 2 | 3 | 4 |
 |---|---|---|---|---|---|---|---|---|
@@ -17094,7 +17095,7 @@ Control, marks written before: two games stuck before that door at 300M, four di
 
 Sooner in 2 pairs, later in 4, no answer in 2: by the mark "can't say". **No gain is shown.** A first game of 9834 without a partner had looked like one; main gets through there as fast.
 
-- **Weak:** halving is dear at a boss (an asking there may take some 17M frames on one thread, six times what one coming took, and limits of time are only looked at between rounds of dreams). Of an easy room saves are no help: both doors of the little game with 16 shots each are opened by unbroken tries as fast. And what dreams of before today won on their way (`won_next_door`) still has its code.
+- **Weak:** of an easy room saves are no help: both doors of the little game with 16 shots each are opened by unbroken tries as fast. And what dreams of before today won on their way (`won_next_door`) still has its code.
 - Scripts: ~/metroid-work/saving-dreams/s, marks and readings in MARKS.md there.
 
 ## Forty fresh games: half next door does harm, the plans show no gain (Dec 31)

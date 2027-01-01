@@ -12,9 +12,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
 use crate::counts::{fullness, level, most_of, Entry, Held, Hoard, Kind};
-use crate::dreams::{Coming, Dream, Pushed, Win, A_TRY, NO_LUCK};
+use crate::dreams::{Dream, Pushed, Win, A_TRY, NO_LUCK};
 use crate::fights::{fight, fights, line, to_go, to_its_end, won_next_door};
-use crate::lend::{End, Thing};
+use crate::lend::Thing;
 use crate::place::Point;
 use crate::roads::{Far, Gave, Holding, InDreams, LastStep, LastSteps, Passages, Roads, Step, To, Ways};
 use crate::world::World;
@@ -224,8 +224,6 @@ impl Asks {
 pub struct Dreamt {
     /// By the room they began in
     from: BTreeMap<Point, Vec<Came>>,
-    /// How those came that were lent less: that was enough, and nobody knows whether all of it was needed.
-    with_less: Vec<Came>,
 }
 
 /// How a dream came to a room.
@@ -257,8 +255,7 @@ impl Dreamt {
             let took = |came: &Came| came.took.iter().filter(|thing| !left.contains(thing)).chain(fights.keys()).filter(|thing| tells(hoard, thing)).copied().collect();
             (from, dreams.iter().map(|came| Came { took: took(came), ..came.clone() }).collect())
         });
-        let with_less = self.with_less.iter().map(|came| Came { took: came.took.iter().filter(|thing| tells(hoard, thing)).copied().collect(), ..came.clone() });
-        Dreamt { from: from.collect(), with_less: with_less.collect() }
+        Dreamt { from: from.collect() }
     }
 
     fn used(&self) -> Gave {
@@ -284,9 +281,9 @@ impl Dreamt {
         self.all().flatten().filter(|thing| !thing.is_amount() && often.contains_key(&(thing.byte, thing.bits))).copied().map(Goal::from).collect()
     }
 
-    /// Of each amount, the least that any of them took or was enough, of each level, for finer than that nobody knows whether more helps: which is worth fetching, the prices tell.
+    /// Of each amount, the least that any of them took of each level, for finer than that nobody knows whether more helps: which is worth fetching, the prices tell.
     fn amounts(&self) -> Vec<Goal> {
-        let most_first: BTreeSet<Reverse<Thing>> = self.all().chain(self.with_less.iter().map(|came| &came.took)).flatten().filter(|thing| thing.is_amount()).map(|thing| Reverse(*thing)).collect();
+        let most_first: BTreeSet<Reverse<Thing>> = self.all().flatten().filter(|thing| thing.is_amount()).map(|thing| Reverse(*thing)).collect();
         most_first.into_iter().map(|Reverse(thing)| ((thing.byte, level(thing.least)), thing)).collect::<BTreeMap<_, _>>().into_values().map(Goal::from).collect()
     }
 }
@@ -296,15 +293,10 @@ pub type Ends = BTreeMap<Point, Dreamt>;
 /// Every room that dreams came to.
 fn ends_of(world: &World) -> Ends {
     let mut ends = Ends::new();
-    let came = |dream: &Dream, end: &End| {
-        let through = if end.through.is_empty() { vec![dream.room] } else { end.through.clone() };
-        Came { took: end.took.clone(), through, door: world.door(dream, end) }
-    };
     for (dream, end) in world.dreams.iter().flat_map(|dream| world.came(dream).map(move |end| (dream, end))) {
-        ends.entry(end.room).or_default().from.entry(dream.room).or_default().push(came(dream, end));
-    }
-    for (dream, end) in world.with_less.iter().flat_map(|dream| world.came(dream).map(move |end| (dream, end))) {
-        ends.entry(end.room).or_default().with_less.push(came(dream, end));
+        let through = if end.through.is_empty() { vec![dream.room] } else { end.through.clone() };
+        let came = Came { took: end.took.clone(), through, door: world.door(dream, end) };
+        ends.entry(end.room).or_default().from.entry(dream.room).or_default().push(came);
     }
     ends
 }
@@ -331,7 +323,7 @@ fn can_be_reached(world: &World, end: Point) -> bool {
     // The list tells of some wins only while a goal behind them is open, so it alone would end and open others by turns.
     let can_be_brought = |thing: &Thing| world.tally.was_held((thing.byte, thing.bits)) && (tells(&world.archive.hoard, thing) || world.pushed.iter().any(|one| one.wins().any(|won| won == *thing)));
     let wins_there = |room, took: &[Thing]| world.pushed.iter().any(|one| one.room == room && one.wins().any(|won| took.contains(&won)));
-    world.dreams.iter().chain(&world.with_less).filter_map(|dream| Some((dream.room, &world.came_to(end, dream)?.took))).any(|(from, took)| took.iter().all(can_be_brought) || wins_there(from, took))
+    world.dreams.iter().filter_map(|dream| Some((dream.room, &world.came_to(end, dream)?.took))).any(|(from, took)| took.iter().all(can_be_brought) || wins_there(from, took))
 }
 
 /// The rooms that something is wished for in: those of which dreams surely showed what coming there takes, and nobody stood there, though somebody could. While there is none, the last that somebody
@@ -353,31 +345,6 @@ pub fn fronts(world: &World, rooms: &[Point]) -> Vec<Point> {
     let has_goal = wanted.keys().any(|room| !world.rooms.contains_key(room));
     let newest = rooms.iter().max_by_key(|&room| world.rooms.get(room));
     rooms.iter().filter(|&room| !has_goal && (wanted.contains_key(room) || Some(room) == newest)).copied().collect()
-}
-
-/// Of each new room that is a goal, the room from where and the least with which dreams came there, if it isn't nothing, of what there is to lend: whether less will do is still to be
-/// asked. The way with the fewest items, of those one that was lent less, of those the last, for it began with what others took. Of an amount as much as there is, until a dream lent
-/// less: what a try happened to have left is too little for most.
-pub fn come_to(world: &World, to_lend: &[Thing]) -> Vec<(Point, Coming)> {
-    let items = |took: &[Thing]| took.iter().filter(|thing| !thing.is_amount()).count();
-    let took = |dream: &Dream, end: &End| -> Vec<Thing> {
-        let much = |thing: &Thing| end.took.iter().find(|took| (took.byte, took.bits) == (thing.byte, thing.bits)).map(|took| if dream.less.is_some() { *took } else { *thing });
-        to_lend.iter().filter_map(much).collect()
-    };
-    let wanted = rooms_wanted(world).into_keys().filter(|room| !world.rooms.contains_key(room));
-    wanted.filter_map(|end| {
-        let with_less = world.with_less.iter().enumerate().rev().map(|(at, dream)| (at + 1, dream));
-        let ways = with_less.chain(world.dreams.iter().rev().map(|dream| (0, dream))).filter_map(|(at, dream)| Some((at, dream, took(dream, world.came_to(end, dream)?))));
-        let (at, last, took) = ways.min_by_key(|(.., took)| (items(took), took.len())).filter(|(.., took)| !took.is_empty())?;
-        let from = last.room;
-        let was_in_vain = |dream: &&Dream| dream.room == from && dream.asked_at >= last.asked_at && dream.less.as_ref().is_some_and(|less| less.end == end) && dream.ends.is_empty();
-        let in_vain = world.with_less[at..].iter().filter(was_in_vain).count();
-        let kinds = took.len() - items(&took) + usize::from(items(&took) > 0);
-        let asked = world.asked_for(end, &BTreeSet::from([from]));
-        let came = asked.iter().filter(|dream| world.came_to(end, dream).is_some()).count() as u64;
-        let tries = asked.iter().map(|dream| world.tries_until(end, dream)).sum::<u64>().div_ceil(came.max(1));
-        Some((from, Coming { end, took, tries, askings: (NO_LUCK * kinds).saturating_sub(in_vain) }))
-    }).collect()
 }
 
 /// As told by the hoard of today
@@ -578,7 +545,8 @@ fn doors(world: &World, roads: &Roads, end: Point, dreamt: &Dreamt, items: &BTre
         };
         let askings: Vec<&Dream> = rooms.iter().flat_map(could_come).collect();
         let came = askings.iter().filter(|dream| world.came_to(end, dream).is_some_and(|end| world.door(dream, end) == door)).count() as u64;
-        let tries = (A_TRY * askings.iter().map(|dream| world.tries_until(end, dream)).sum::<u64>()).div_ceil(a_try).max(1);
+        let until = |dream: &Dream| A_TRY * world.came_to(end, dream).map(|came| came.at).or(dream.tries).unwrap_or(0);
+        let tries = askings.iter().map(|dream| until(dream)).sum::<u64>().div_ceil(a_try).max(1);
         let room = *world.rooms.get(&door)?;
         let took = || dreamt.from.values().flatten().filter(is_through).map(|came| &came.took);
         let much = |thing: &Thing| ((thing.byte, thing.bits), if thing.is_amount() { level(thing.least) } else { thing.least });
@@ -586,9 +554,7 @@ fn doors(world: &World, roads: &Roads, end: Point, dreamt: &Dreamt, items: &BTre
         let counts = |thing: &&Thing| thing.is_amount() || items.contains(&Goal::from(**thing));
         let was_tried = took().any(|took| roads.was_tried_with(room, &Holding::new(took.iter().filter(counts).map(much))));
         let last = LastStep { in_dreams: (came > 0).then(|| InDreams { tries: tries.div_ceil(came), was_tried }), ..LastStep::to(room, None) };
-        // To come with one of them tells nothing, for she was lent it whether or not it was needed.
-        let without = these_of(dreamt.with_less.iter().filter(is_through).map(|came| &came.took), items).into_iter().filter(BTreeSet::is_empty);
-        Some(Way { took: these_of(took(), items).into_iter().chain(without).collect(), ..last.into() })
+        Some(Way { took: these_of(took(), items), ..last.into() })
     }).collect()
 }
 
@@ -821,7 +787,7 @@ mod tests {
     use crate::counts::{least, Entry, Tally};
     use crate::fights::{Costs, Taken};
     use crate::dice::Dice;
-    use crate::dreams::{Pushed, Dream, Found, Less, Move};
+    use crate::dreams::{Pushed, Dream, Found, Move};
     use crate::keep::Visit;
     use crate::play::Tried;
     use crate::packed::Packed;
@@ -1546,7 +1512,7 @@ mod tests {
 
     fn each_took(all: Vec<Vec<Thing>>) -> Dreamt {
         let came = |took| Came { took, through: vec![STATUES], door: STATUES };
-        Dreamt { from: [(STATUES, all.into_iter().map(came).collect())].into(), with_less: Vec::new() }
+        Dreamt { from: [(STATUES, all.into_iter().map(came).collect())].into() }
     }
 
     /// With its first try.
@@ -1670,35 +1636,6 @@ mod tests {
     /// The rooms of its doors, and what the last step cost in dreams
     fn doors_behind(world: &World) -> Vec<(u32, Option<u64>)> {
         doors(world, &world.roads, BEHIND, &behind(world), &BTreeSet::new()).iter().map(|door| (door.last.room, door.last.in_dreams.map(|dreams| dreams.tries))).collect()
-    }
-
-    #[test]
-    fn dreams_with_less_make_no_door_and_change_no_price() {
-        let mut world = world(&[[0; 3]]);
-        let by = |from, door| Dream { room: from, tries: Some(16), ..came(door, BEHIND, &[HIS]) };
-        let in_vain = Dream { ends: Vec::new(), ..by(START, START) };
-        world.dreams.extend([STATUES, STATUES, STATUES, START].map(|room| by(room, room)).into_iter().chain(vec![in_vain; 9]));
-        let prices = doors_behind(&world);
-        assert!(matches!(prices[..], [(0, Some(far)), (1, Some(near))] if near < far), "{prices:?}");
-        world.with_less.extend([by(START, STATUES), by(START, HER_ROOM)]);
-        assert_eq!(doors_behind(&world), prices);
-    }
-
-    /// Dec 31, 2026: each proof that fewer shots will do made a goal dearer for who hadn't what was lent beside them.
-    #[test]
-    fn who_lacks_what_a_dream_with_less_was_lent_does_not_go_dearer_for_it() {
-        let shots = |least| Thing { byte: 2, bits: 255, least };
-        let price = |full: &[&[Thing]], with_less: &[Thing], times| {
-            let mut world = world(&[[0, 0, 9]]);
-            world.dreams.extend(full.iter().map(|took| Dream { tries: Some(16), ..came(STATUES, BEHIND, took) }));
-            world.with_less = vec![Dream { less: Some(Less { end: BEHIND, lent: with_less.to_vec() }), ..came(STATUES, BEHIND, with_less) }; times];
-            goers_alone(&world)[0][&1]
-        };
-        let each_another: [&[Thing]; 3] = [&[FOUND, shots(5)], &[HIS, shots(5)], &[HERS, shots(5)]];
-        assert_eq!(price(&each_another, &[FOUND, shots(2)], 5), price(&each_another, &[], 0), "nor is it needed for that");
-        let half: [&[Thing]; 6] = [&[HIS, shots(5)], &[HIS, shots(5)], &[HIS, shots(5)], &[shots(5)], &[shots(5)], &[shots(5)]];
-        assert_eq!(price(&half, &[HIS, shots(2)], 5), price(&half, &[], 0));
-        assert!(price(&half, &[shots(2)], 5) < price(&half, &[], 0), "to come without it does tell");
     }
 
     /// Each with the price of her way: who goes on to the end as she is, and who first wins something.

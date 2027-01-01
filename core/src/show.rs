@@ -148,7 +148,7 @@ pub fn write(out: &mut impl Write, first: &[u8], world: &World, console: &Consol
     writeln!(out, "live saves: {}", world.archive.len())?;
     writeln!(out, "rooms: {}", lived_in.len())?;
     writeln!(out, "places: {}", world.archive.places())?;
-    writeln!(out, "dreams: {}, and {} that asked whether less is enough", world.dreams.len(), world.with_less.len())?;
+    writeln!(out, "dreams: {}", world.dreams.len())?;
     let since = in_newest.iter().min().map_or("nobody is there now".into(), |at| format!("{} saves are there, the oldest made {} frames ago", in_newest.len(), world.frames - at));
     writeln!(out, "newest room: {}, of {} that anybody came to; {since}", newest.map_or("none".into(), at), world.rooms.len())?;
     let goals = progress(world, &who_goes(world));

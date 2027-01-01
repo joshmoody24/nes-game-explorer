@@ -63,7 +63,7 @@ pub(crate) fn things(&(byte, bits, now): &Mark) -> impl Iterator<Item = Thing> {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct End {
     pub room: Point,
-    /// The fewest things with which its buttons still come there, and as little of each; of a dream that lent less, what it lent. Dreams of before Dec 31, 2026, 20:00, also name what a number left that was moved on
+    /// The fewest things with which its buttons still come there, and as little of each. Dreams of before Dec 31, 2026, 20:00, also name what a number left that was moved on
     pub took: Vec<Thing>,
     /// After how much of the asking she first came there, in steps of dreams::A_TRY
     pub at: u64,
@@ -224,18 +224,6 @@ fn one_after_the_other(rooms: impl Iterator<Item = Point>) -> Vec<Point> {
     all
 }
 
-/// Of one thing only half, by dice which: of an amount, or of the items.
-pub(crate) fn halved(things: &[Thing], dice: &mut Dice) -> Vec<Thing> {
-    let (amounts, mut items): (Vec<Thing>, Vec<Thing>) = things.iter().partition(|thing| thing.is_amount());
-    let which = dice.below(amounts.len() as u64 + u64::from(!items.is_empty())) as usize;
-    if which == amounts.len() {
-        dice.shuffle(&mut items);
-        items.truncate(items.len() / 2);
-    }
-    let less = amounts.iter().enumerate().map(|(k, amount)| if k == which { Thing { least: amount.least.div_ceil(2), ..*amount } } else { *amount });
-    items.into_iter().chain(less.filter(|amount| amount.least > 1)).collect() // one is always left her (holding)
-}
-
 /// By halves: how much is enough, where works is known to be and none not to.
 fn least(mut works: usize, mut is_enough: impl FnMut(usize) -> bool) -> usize {
     let mut fails = 0;
@@ -259,8 +247,6 @@ fn holding(things: &[Thing], memory: &[u8], held: &[Thing]) -> BTreeMap<usize, u
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
     use rustc_hash::FxHashSet;
 
     use super::*;
@@ -273,16 +259,6 @@ mod tests {
         let seen = [vec![], vec![key], vec![key, ammo(5)], vec![ammo(7)], vec![key, ammo(7)], vec![ammo(8)], vec![ammo(15)], vec![key, other, ammo(6)], vec![ammo(16)], vec![ammo(255)]];
         let since: Vec<u64> = (1..).zip(&seen).map(|(frames, things)| { lent.see(things, frames); lent.since() }).collect();
         assert_eq!(since, [0, 2, 3, 3, 3, 6, 6, 8, 9, 10]);
-    }
-
-    #[test]
-    fn half_of_one_amount_or_half_of_the_items_is_taken_away_and_nothing_else() {
-        let (items, [ammo, energy]) = ([1, 2, 4, 8].map(|bits| Thing { byte: 1, bits, least: bits }), [(2, 9), (3, 2)].map(|(byte, least)| Thing { byte, bits: 255, least }));
-        let mut dice = Dice::new(&[0]);
-        let less: BTreeSet<BTreeSet<Thing>> = (0..400).map(|_| halved(&[&items[..], &[ammo, energy]].concat(), &mut dice).into_iter().collect()).collect();
-        let pairs = (0..4).flat_map(|k| (k + 1..4).map(move |l| vec![items[k], items[l], ammo, energy]));
-        let of_amounts = [[&items[..], &[Thing { least: 5, ..ammo }, energy]].concat(), [&items[..], &[ammo]].concat()];
-        assert_eq!(less, pairs.chain(of_amounts).map(BTreeSet::from_iter).collect());
     }
 
     /// A line is pieced together from tries that began at saves of tries: played in one go from the start it comes to where they came.

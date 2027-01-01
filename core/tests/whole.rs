@@ -16,7 +16,7 @@ use explorer_core::console::{Console, Press, A, B, DOWN, LEFT, RIGHT, START, UP}
 use explorer_core::counts::{Entry as Listing, Hoard, Kind, Tally};
 use explorer_core::diary::{self, Diary, Entry};
 use explorer_core::dice::Dice;
-use explorer_core::dreams::{ask, names, Asked, Pushed, Dream, Coming, Learned, Leaves, Less, Mark, Move, Origin, SHORTEST};
+use explorer_core::dreams::{ask, names, Asked, Pushed, Dream, Learned, Leaves, Mark, Move, Origin, SHORTEST};
 use explorer_core::file::{self, Stored};
 use explorer_core::fights;
 use explorer_core::game::{buttons as buttons_of, enter, PRESSES};
@@ -203,7 +203,7 @@ impl AtADoor {
         states.truncate(20); // later ones may have shot at the door
         let position = [256 * at(room)[0], 240 * at(room)[1]];
         let origins = states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect();
-        let asked = Asked { room: at(room), origins, names: Leaves::new(), at: 0, frames: SHORTEST, with_less: None, seed: 0 };
+        let asked = Asked { room: at(room), origins, names: Leaves::new(), at: 0, frames: SHORTEST, seed: 0 };
         AtADoor { rom, asked, never_changed: never_changed(&seen), rooms: (0..12).filter(|room| *room != new).map(at).collect() }
     }
 
@@ -237,34 +237,6 @@ fn a_room_behind_two_doors_takes_the_shots_for_both() {
     let took: Vec<&[Thing]> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).map(|end| &end.took[..]).collect();
     println!("{took:?}, {:?}", dreams.iter().map(|dream| (dream.tries, dream.frames)).collect::<Vec<_>>());
     assert!(took.len() >= 3 && took.iter().all(|took| matches!(took, [Thing { byte: AMMO, least: 32.., .. }])), "{took:?}");
-}
-
-fn ask_with_less(there: &AtADoor, things: &[Thing], took: &[Thing], frames: u64) -> Vec<Dream> {
-    let with_less = Some(Coming { end: [1, 0], took: took.to_vec(), tries: 20, askings: 1 });
-    there.dreams(things, &with_shots(&[(780, DOOR_OPEN)], [1, 1]), 4, |console, learned, asked| {
-        ask(console, &mut Packer::new(&asked.origins[0].state).unwrap(), &whereabouts(), learned, &Asked { frames, with_less: with_less.clone(), ..asked }).unwrap()
-    })
-}
-
-/// The door takes five. She stands there with twelve, and eight of them are the thing in question.
-#[test]
-fn what_she_holds_herself_is_not_told_to_be_needless() {
-    let eight = [Thing { byte: AMMO, bits: 8, least: 8 }];
-    let dreams = ask_with_less(&AtADoor::new("TINY_ROM", [5, 1], |memory| memory[DOOR_OPEN] != 0, &[(AMMO, 12)]), &eight, &eight, 200_000);
-    assert!(dreams.iter().all(|dream| dream.frames > 0 && dream.less == Some(Less { end: [1, 0], lent: Vec::new() }) && dream.ends.is_empty()), "{dreams:?}");
-}
-
-/// The door takes five.
-#[test]
-fn half_of_her_shots_is_told_to_be_enough_only_where_it_is() {
-    let there = AtADoor::new("TINY_ROM", [5, 1], |memory| memory[DOOR_OPEN] != 0, &[]);
-    let told = [12, 8].map(|least| {
-        let dreams = ask_with_less(&there, &[SHOTS], &[Thing { least, ..SHOTS }], 400_000);
-        println!("{dreams:?}");
-        assert!(dreams.iter().all(|dream| dream.less == Some(Less { end: [1, 0], lent: vec![Thing { least: least / 2, ..SHOTS }] }) && dream.ends.iter().all(|end| end.took == [Thing { least: least / 2, ..SHOTS }])), "{dreams:?}");
-        dreams.iter().filter(|dream| !dream.ends.is_empty()).count()
-    });
-    assert!(told[0] >= 3 && told[1] == 0, "{told:?}");
 }
 
 #[test]
@@ -314,7 +286,7 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
 fn what_differs(one: &World, other: &World) -> Vec<&'static str> {
     let differs = [
         ("archive", one.archive != other.archive), ("lines", one.lines != other.lines), ("tally", one.tally != other.tally), ("evidence", one.evidence != other.evidence),
-        ("dreams", one.dreams != other.dreams), ("with_less", one.with_less != other.with_less), ("lent", one.lent != other.lent), ("roads", one.roads != other.roads), ("costs", one.costs != other.costs), ("rooms", one.rooms != other.rooms),
+        ("dreams", one.dreams != other.dreams), ("lent", one.lent != other.lent), ("roads", one.roads != other.roads), ("costs", one.costs != other.costs), ("rooms", one.rooms != other.rooms),
         ("tries", (one.tries, one.tries_for_goals, one.made) != (other.tries, other.tries_for_goals, other.made)), ("frames", (one.frames, one.dreamt) != (other.frames, other.dreamt)),
     ];
     differs.into_iter().filter(|(_, differs)| *differs).map(|(what, _)| what).collect()
@@ -383,7 +355,7 @@ fn is_told_in_full(run: &Path, world: &World) {
     assert_eq!(of(&|entry| usize::from(matches!(entry, Entry::Tried { aim: Some(_), .. }))) as u64, world.tries_for_goals);
     let new_rooms = |won: &[Goal]| won.iter().filter(|goal| matches!(goal, Goal::Stand(_))).count();
     assert_eq!(of(&|entry| if let Entry::Tried { won, .. } = entry { new_rooms(won) } else { 0 }), world.rooms.len(), "each is new once");
-    assert_eq!(of(&|entry| if let Entry::Dreamt(dreams) = entry { dreams.len() } else { 0 }), world.dreams.len() + world.with_less.len());
+    assert_eq!(of(&|entry| if let Entry::Dreamt(dreams) = entry { dreams.len() } else { 0 }), world.dreams.len());
 }
 
 #[test]

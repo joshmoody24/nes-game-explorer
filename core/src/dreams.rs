@@ -32,7 +32,6 @@ pub const COIN: f64 = 0.5; // luck wins as often as it loses
 pub const NO_LUCK: usize = 3; // dreams: what fewer have in common, or told, may be luck
 pub(crate) const A_TRY: u64 = 350 * FRAMES_PER_STEP as u64; // frames. Of 24 ways behind Metroid's statues once they were lent, 21 took more than 200 steps
 pub const SHORTEST: u64 = ORIGINS as u64 * A_TRY; // few, so that each room soon has its first
-const DEARER: u64 = 2; // half of something is enough if it costs at most twice the frames: below that she'd be sent too thin
 // By feel; at Kraid's and Ridley's rooms 124 of 125 false names went by both:
 const NEAR: i64 = 2; // rooms
 const OF_THE_PLACE: f64 = 0.5;
@@ -134,26 +133,13 @@ pub struct Asked<S = Vec<u8>> {
     pub at: u64,
     /// At most; past SHORTEST it ends as soon as she came somewhere
     pub frames: u64,
-    /// Does she come there with less, too?
-    pub with_less: Option<Coming>,
     pub seed: i64,
-}
-
-/// What coming to a room from another takes, as far as dreams know. Half of something is asked for in turn.
-#[derive(Clone, Debug)]
-pub struct Coming {
-    pub end: Point,
-    pub took: Vec<Thing>,
-    /// What it costs who holds all there is, in steps of A_TRY
-    pub tries: u64,
-    /// How many more may still come to nothing: after NO_LUCK for each thing that could be halved it stays at what is known
-    pub askings: usize,
 }
 
 impl<S> Asked<S> {
     pub fn with_states<T>(&self, mut change: impl FnMut(&S) -> Result<T>) -> Result<Asked<T>> {
         let origins = self.origins.iter().map(|Origin { state, position, way_in }| Ok(Origin { state: change(state)?, position: *position, way_in: way_in.clone() })).collect::<Result<_>>()?;
-        Ok(Asked { room: self.room, origins, names: self.names.clone(), at: self.at, frames: self.frames, with_less: self.with_less.clone(), seed: self.seed })
+        Ok(Asked { room: self.room, origins, names: self.names.clone(), at: self.at, frames: self.frames, seed: self.seed })
     }
 }
 
@@ -171,19 +157,9 @@ pub struct Dream {
     pub again: Vec<Again>,
     /// How much she played on, in steps of A_TRY; None: it lent nothing, as runs begun before Dec 27, 2026, tell of some
     pub tries: Option<u64>,
-    /// None: it lent all there is
-    #[serde(default)]
-    pub less: Option<Less>,
     /// With all that was asked of what happened in them
     pub frames: u64,
     pub seed: i64,
-}
-
-/// Whether this is enough to come there was all that a dream asked.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Less {
-    pub end: Point,
-    pub lent: Vec<Thing>,
 }
 
 /// How often a name held when it was asked again, and how often not; never either if its number didn't move, or she held already what it leaves.
@@ -247,71 +223,32 @@ pub fn to_ask(rooms: &[Point], before: &[Dream], door: impl Fn(&Dream, &End) -> 
 
 /// How many dreams more a room gets at once that doesn't wait, and of how many frames each: as many frames as its dreams ever took, as far as they take no more in all than the tries
 /// begun there did. Nobody knows whether more dreams help or longer ones, so both grow alike.
-pub fn more_of<'a>(room: Point, before: impl IntoIterator<Item = &'a Dream>, played_there: u64) -> (usize, u64) {
-    let dreamt = dreamt_in(room, before);
+pub fn more_of(room: Point, before: &[Dream], played_there: u64) -> (usize, u64) {
+    let dreamt: u64 = before.iter().filter(|dream| dream.room == room).map(|dream| dream.frames).sum();
     let each = (dreamt * SHORTEST).isqrt().max(SHORTEST);
     ((played_there.saturating_sub(dreamt).min(dreamt) / each) as usize, each)
-}
-
-/// The same for dreams that ask whether she comes there with less: only so many wait to be asked. goals: to how many she comes from there, for they share what dreams may take.
-pub fn more_with_less<'a>(room: Point, coming: &Coming, goals: usize, before: impl IntoIterator<Item = &'a Dream>, played_there: u64) -> (usize, u64) {
-    let each = DEARER * NO_LUCK as u64 * coming.tries.max(1) * A_TRY;
-    (coming.askings.min((played_there.saturating_sub(dreamt_in(room, before)) / goals as u64 / each) as usize), each)
-}
-
-fn dreamt_in<'a>(room: Point, before: impl IntoIterator<Item = &'a Dream>) -> u64 {
-    before.into_iter().filter(|dream| dream.room == room).map(|dream| dream.frames).sum()
 }
 
 /// One room asked once, on one console.
 pub fn ask(console: &mut Console, packer: &mut Packer, whereabouts: &Whereabouts, learned: Learned, asked: &Asked) -> Result<Dream> {
     let (mut player, mut dice) = (Dreamer::new(console, packer, whereabouts, learned.still()), Dice::new(&[asked.seed, asked.room[0], asked.room[1]]));
-    let dream = match &asked.with_less {
-        Some(coming) => ask_with_less(&mut player, &learned, asked, coming, &mut dice)?,
-        None => ask_with_all(&mut player, &learned, asked, &mut dice)?,
-    };
-    Ok(Dream { room: asked.room, asked_at: asked.at, frames: player.frames, seed: asked.seed, ..dream })
-}
-
-fn ask_with_all(player: &mut Dreamer, learned: &Learned, asked: &Asked, dice: &mut Dice) -> Result<Dream> {
     let mut moves = Moves { names: asked.names.clone(), again: asked.names.keys().map(|&name| (name, [0, 0])).collect(), ..Moves::default() };
-    let mut its = OwnWorld::new(player, learned, asked.room, &asked.origins, learned.things, dice)?;
+    let mut its = OwnWorld::new(&mut player, &learned, asked.room, &asked.origins, learned.things, &mut dice)?;
     let (mut ends, mut played): (Vec<End>, u64) = (Vec::new(), 0);
     while !its.is_empty() && (played < SHORTEST || played < asked.frames && ends.is_empty()) {
         let mut watched = Watched::new(asked.room);
         let whereabouts = player.whereabouts;
         let is_new = |room| !learned.rooms.contains(&room) && ends.iter().all(|end| end.room != room);
-        let (segment, lines) = its.goes_on(player, learned, is_new, dice, |console, camera, now| watched.see(console, whereabouts, camera, now))?;
+        let (segment, lines) = its.goes_on(&mut player, &learned, is_new, &mut dice, |console, camera, now| watched.see(console, whereabouts, camera, now))?;
         played += segment.tried.frames;
         for line in lines {
-            ends.extend(its.took(player, learned.things, &line).map(|took| End { room: line.room, took, at: played.div_ceil(A_TRY), through: line.through }));
+            ends.extend(its.took(&mut player, learned.things, &line).map(|took| End { room: line.room, took, at: played.div_ceil(A_TRY), through: line.through }));
         }
-        moves.see(player, watched, segment.presses[1..].iter().map(|&press| buttons(press)).collect(), learned.things, dice);
+        moves.see(&player, watched, segment.presses[1..].iter().map(|&press| buttons(press)).collect(), learned.things, &mut dice);
     }
-    moves.ask(player, dice);
+    moves.ask(&mut player, &mut dice);
     let again = moves.again.into_iter().map(|(number, [held, failed])| Again { number, held, failed }).collect();
-    Ok(Dream { ends, found: moves.found.into_values().collect(), again, tries: Some(played.div_ceil(A_TRY)), ..Dream::default() })
-}
-
-/// Whether half of something is enough: if she comes there NO_LUCK times, each time in a new world, before the frames are over.
-fn ask_with_less(player: &mut Dreamer, learned: &Learned, asked: &Asked, coming: &Coming, dice: &mut Dice) -> Result<Dream> {
-    let lent = lend::halved(&coming.took, dice);
-    let (mut came, mut played) = (Vec::new(), 0);
-    while came.len() < NO_LUCK && played < asked.frames {
-        let mut its = OwnWorld::new(player, learned, asked.room, &asked.origins, &lent, dice)?;
-        if its.is_empty() {
-            break;
-        }
-        let times = came.len();
-        while came.len() == times && played < asked.frames {
-            let (segment, lines) = its.goes_on(player, learned, |room| room == coming.end, dice, |_, _, _| ())?;
-            played += segment.tried.frames;
-            came.extend(lines.into_iter().next());
-        }
-    }
-    let is_enough = came.len() == NO_LUCK;
-    let ends = came.pop().filter(|_| is_enough).map(|line| End { room: coming.end, took: lent.clone(), at: played.div_ceil(NO_LUCK as u64 * A_TRY), through: line.through });
-    Ok(Dream { ends: ends.into_iter().collect(), tries: Some(played.div_ceil(A_TRY)), less: Some(Less { end: coming.end, lent }), ..Dream::default() })
+    Ok(Dream { room: asked.room, asked_at: asked.at, ends, found: moves.found.into_values().collect(), again, tries: Some(played.div_ceil(A_TRY)), frames: player.frames, seed: asked.seed })
 }
 
 /// A try, step by step.
@@ -832,14 +769,6 @@ pub(crate) mod tests {
 
     fn at(state: &[u8]) -> Rc<Moment> {
         Rc::new(Moment { state: state.to_vec(), here: true })
-    }
-
-    #[test]
-    fn dreams_with_less_take_no_more_frames_than_play_did_and_goals_share_them() {
-        let (coming, before) = (Coming { end: [2, 0], took: Vec::new(), tries: 1, askings: 3 }, [Dream { room: HERE, frames: 70, ..Dream::default() }]);
-        let (_, each) = more_with_less(HERE, &coming, 1, &before, 0);
-        let askings = |goals, played| more_with_less(HERE, &coming, goals, &before, played).0;
-        assert_eq!([askings(1, 69 + each), askings(1, 70 + each), askings(2, 70 + each), askings(2, 70 + 2 * each), askings(1, 70 + 9 * each)], [0, 1, 0, 1, 3]);
     }
 
     /// A red door of Metroid was hit in one try of 500, and mostly after what moves in every try had used up the frames for asking.
