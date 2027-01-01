@@ -2,7 +2,7 @@
 use std::{collections::{BTreeMap, BTreeSet}, path::{Path, PathBuf}, sync::{Arc}};
 
 use anyhow::{Context, Result};
-use explorer_core::{console::Console, counts::{candidates, Hoard, Kind}, dice::Dice, game::{self, buttons}, goals::Goal, lines::Id, place::{Camera, Point}, play::{even_odds, FRAMES_PER_STEP}, pool::{Game, Pool}, progress::progress, run, supplies, translate, turns::who_goes, world::World};
+use explorer_core::{goals, lend::Thing, packed::Packed, player::Whereabouts, pool::Player, console::Console, counts::{candidates, Hoard, Kind}, dice::Dice, game::{self, buttons}, goals::Goal, lines::Id, place::{Camera, Point}, play::{even_odds, FRAMES_PER_STEP}, pool::{Game, Pool}, progress::progress, run, supplies, translate, turns::who_goes, world::World};
 
 const HOLDERS: usize = 400;
 const STEPS: usize = 400;
@@ -20,6 +20,7 @@ fn main() -> Result<()> {
     let pool = Pool::new(&game, args[2].parse()?, &began.first)?;
     pool.begin_anew([1, 0])?;
     let mut dice = Dice::new(&[1]);
+    if args.get(4).is_some_and(|what| what == "helps") { return helps(world, &pool, began.whereabouts, &truly, &mut dice); }
     let proven = world.evidence.proven();
     let listed: BTreeSet<usize> = world.archive.hoard.supplies().collect();
     let asked: Vec<usize> = (&candidates(&world.tally, &world.pushed, &world.evidence.ask_again()) | &proven).into_iter().collect();
@@ -140,3 +141,129 @@ fn tell_goals(title: &str, world: &World, falsely: &[usize], dice: &mut Dice) {
     }
 }
 
+
+/// What the list can lend, of these only held: as lend.rs does it.
+fn lent(console: &Console, state: &[u8], all: &[Thing], held: &[Thing]) -> Vec<u8> {
+    let mut state = state.to_vec();
+    for thing in all { let at = console.offset(thing.byte); state[at] = if thing.is_amount() { state[at].min(1) } else { state[at] & !thing.bits }; }
+    for thing in held { let at = console.offset(thing.byte); state[at] = if thing.is_amount() { thing.least } else { state[at] | thing.bits }; }
+    state
+}
+
+struct Went { came: BTreeSet<Point>, listens: bool, memory: Vec<u8>, went_otherwise: u64 }
+
+fn play(player: &mut Player, whereabouts: &Whereabouts, state: &[u8], position: Point, presses: &[u8], but: Option<usize>) -> Result<Went> {
+    use std::hash::Hasher;
+    let console = &mut player.console;
+    console.load(state)?;
+    let mut now = state.to_vec();
+    let mut camera = Camera::new(console, state, position);
+    let (mut came, mut all, mut memory) = (BTreeSet::new(), rustc_hash::FxHasher::default(), Vec::new());
+    for &press in presses {
+        console.hold(buttons(press), FRAMES_PER_STEP);
+        console.save(&mut now)?;
+        camera.step(console, &now);
+        memory = console.whole_memory(&now);
+        came.extend(whereabouts.place(camera.position, camera.scroll, &memory, &[]).room().filter(|_| camera.sure()));
+        if let Some(byte) = but { memory[byte] = 0; }
+        all.write(&memory);
+    }
+    Ok(Went { came, listens: explorer_core::listening::listens(console, &now)?, memory, went_otherwise: all.finish() })
+}
+
+fn name(thing: &Thing) -> String { if thing.is_amount() { format!("{}", thing.byte) } else { format!("{}&{}", thing.byte, thing.bits) } }
+
+fn presses(seed: i64, steps: usize) -> Vec<u8> {
+    let mut dice = Dice::new(&[seed]);
+    let mut all = even_odds(&mut dice, steps);
+    if seed % 2 == 0 { let one = all[0]; all.iter_mut().skip(steps / 2).for_each(|press| *press = one); }
+    all
+}
+
+fn helps(world: World, pool: &Pool, whereabouts: Whereabouts, truly: &BTreeSet<usize>, dice: &mut Dice) -> Result<()> {
+    let (began, listed) = (std::time::Instant::now(), world.archive.hoard.supplies().collect::<BTreeSet<usize>>());
+    let falsely: Vec<usize> = listed.difference(truly).copied().collect();
+    let world = without(world, &[], pool)?;
+    tell_goals("CONTROL: the list made anew, nothing struck off", &world, &falsely, dice);
+
+    // C
+    let mut took: BTreeMap<Point, BTreeMap<Thing, usize>> = BTreeMap::new();
+    let mut came: BTreeMap<Point, usize> = BTreeMap::new();
+    for end in world.dreams.iter().flat_map(|dream| &dream.ends).filter(|end| world.rooms.contains_key(&end.room)) {
+        *came.entry(end.room).or_default() += 1;
+        for thing in end.took.iter().map(|thing| Thing { least: if thing.is_amount() { 1 } else { thing.bits }, ..*thing }).collect::<BTreeSet<_>>() { *took.entry(end.room).or_default().entry(thing).or_default() += 1; }
+    }
+    let mut by_thing: BTreeMap<Thing, [usize; 3]> = BTreeMap::new();
+    for (room, things) in took.iter().filter(|(room, _)| came[*room] >= 3) { for thing in things.iter().filter(|(_, times)| **times >= 3).map(|(thing, _)| thing) {
+        let count = by_thing.entry(*thing).or_default();
+        let win = (thing.byte, thing.bits);
+        count[0] += 1; count[1] += usize::from(world.roads.things.contains(&win)); count[2] += usize::from(world.roads.came_without(world.rooms[room], win));
+    } }
+    println!("C: of {} rooms that 3 dreams came to and somebody stands in by now\n| thing | rooms that 3 dreams took it to | tries tell of it | somebody came there without |", came.values().filter(|times| **times >= 3).count());
+    for (thing, [rooms, told, without]) in &by_thing { println!("| {} | {rooms} | {told} | {without} |", name(thing)); }
+
+    // B on ordinary ground
+    let mut ids: Vec<Id> = world.archive.saves().map(|(id, _)| id).collect();
+    dice.shuffle(&mut ids);
+    let most = goals::to_lend(&world);
+    let supplies: Vec<usize> = listed.iter().copied().chain([800, 812, 986]).collect::<BTreeSet<_>>().into_iter().collect();
+    let tasks: Vec<(Packed, Point, i64)> = ids.iter().take(300).map(|&id| { let save = world.save(id)?; Ok((save.state.clone(), save.position, dice.throw() as i64)) }).collect::<Result<_>>()?;
+    let much: Vec<(usize, u8)> = supplies.iter().map(|&byte| (byte, most.iter().find(|thing| thing.byte == byte && thing.is_amount()).map_or(9, |thing| thing.least))).collect();
+    let lends = much.clone();
+    let told = pool.map(tasks, move |player, (state, position, seed)| {
+        let state = player.packer.unpack(state)?;
+        lends.iter().map(|&(byte, much)| {
+            let [little, much] = [1, much].map(|amount| { let mut state = state.clone(); state[player.console.offset(byte)] = amount; play(player, &whereabouts, &state, *position, &presses(*seed, 200), Some(byte)) });
+            let (little, much) = (little?, much?);
+            let rooms = little.came.symmetric_difference(&much.came).count() > 0;
+            let lost = lends.iter().any(|(other, _)| *other != byte && truly_matters(*other) && little.memory[*other] != much.memory[*other]);
+            Ok([little.went_otherwise != much.went_otherwise, rooms, little.listens != much.listens, lost])
+        }).collect::<Result<Vec<_>>>()
+    })?;
+    println!("B, ordinary ground: of {} savers\n| supply | much | otherwise at all | other rooms | another ending | another amount of energy or missiles left |", told.len());
+    for (k, (byte, much)) in much.iter().enumerate() {
+        let count = |of: usize| told.iter().filter(|one| one[k][of]).count();
+        println!("| {byte} | {much} | {} | {} | {} | {} |", count(0), count(1), count(2), count(3));
+    }
+
+    // B at the step
+    let all = progress(&world, &who_goes(&world));
+    let mut doors: BTreeMap<Point, (BTreeSet<Point>, BTreeSet<(usize, u8)>)> = BTreeMap::new();
+    for one in &all { if let Goal::Stand(end) = one.goal { for way in &one.ways {
+        let (ends, things) = doors.entry(way.room).or_default();
+        ends.insert(end);
+        things.extend(one.needs.iter().filter_map(|need| if let Goal::Hold { what, only_in: None, .. } = need.goal { Some((what.byte, what.mask)) } else { None }));
+    } } }
+    println!("B, at the step: {} s so far; to lend {}\n| room before | goal | without | tries | came | and plays on | savers living there | of them with half as much or more of it |", began.elapsed().as_secs(), most.iter().map(name).collect::<Vec<_>>().join(" "));
+    let most = Arc::new(most);
+    for (door, (ends, things)) in &doors {
+        if began.elapsed().as_secs() > 430 { println!("out of time before {door:?}"); break }
+        let there: Vec<Id> = world.archive.saves().filter(|(_, save)| save.place.room() == Some(*door)).map(|(id, _)| id).collect();
+        if there.is_empty() { println!("nobody lives in {door:?}"); continue }
+        let arms: Vec<Option<(usize, u8)>> = std::iter::once(None).chain(things.iter().copied().map(Some)).collect();
+        let tries = 800;
+        let tasks = (0..tries).map(|k| { let id = there[dice.below(there.len() as u64) as usize]; Ok((if k % 2 == 1 { world.comes_in(id)? } else { world.stands(id)? }, k as i64)) }).collect::<Result<Vec<_>>>()?;
+        let (arms_too, lend, ends_too, door_too) = (arms.clone(), most.clone(), ends.clone(), *door);
+        let told = pool.map(tasks, move |player, (origin, seed)| {
+            let state = player.packer.unpack(&origin.state)?;
+            let way: Vec<u8> = origin.way_in.iter().copied().chain(presses(*seed, 350)).collect();
+            arms_too.iter().map(|without| {
+                let held: Vec<Thing> = lend.iter().filter(|thing| Some((thing.byte, thing.bits)) != *without).copied().collect();
+                let went = play(player, &whereabouts, &lent(&player.console, &state, &lend, &held), origin.position, &way, None)?;
+                let _ = door_too;
+                Ok(ends_too.iter().map(|end| (went.came.contains(end), went.listens)).collect::<Vec<_>>())
+            }).collect::<Result<Vec<_>>>()
+        })?;
+        let held_there = |(byte, bits): (usize, u8)| { let hoard = &world.archive.hoard; let much = most.iter().find(|thing| (thing.byte, thing.bits) == (byte, bits)).map_or(1, |thing| thing.least);
+            there.iter().filter(|id| { let held = hoard.of_byte(&world.archive.find(**id).expect("living").visit.held, byte); if bits == 255 { held >= much.div_ceil(2) } else { held & bits != 0 } }).count() };
+        for (k, end) in ends.iter().enumerate() { for (arm, without) in arms.iter().enumerate() {
+            let came = told.iter().filter(|one| one[arm][k].0).count();
+            let lives = told.iter().filter(|one| one[arm][k] == (true, true)).count();
+            println!("| {door:?} | {end:?} | {} | {tries} | {came} | {lives} | {} | {} |", without.map_or("-".into(), |(byte, bits)| format!("{byte}&{bits}")), there.len(), without.map_or(String::new(), |thing| held_there(thing).to_string()));
+        } }
+    }
+    println!("{} s", began.elapsed().as_secs());
+    Ok(())
+}
+
+fn truly_matters(byte: usize) -> bool { [263, 4217].contains(&byte) }
