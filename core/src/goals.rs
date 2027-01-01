@@ -167,6 +167,8 @@ pub struct Asks {
     pub amounts: BTreeSet<usize>,
     /// The most that anybody holds of each amount, by its byte: the hoard may be another by the time who goes is asked
     pub most: BTreeMap<usize, u8>,
+    /// The amounts below which nobody makes the last step (Search::which_takes)
+    pub enough: BTreeSet<Goal>,
 }
 
 impl Asks {
@@ -210,7 +212,8 @@ impl Asks {
 
     /// What else each fight that needs so much of this supply needs, if any does. Not all of theirs together: whoever tries all orders of those is never done.
     fn needed_beside(&self, amount: &Goal) -> BTreeSet<BTreeSet<Goal>> {
-        let needs = self.fights.iter().map(|fight| fight.needs(&self.most).collect::<BTreeSet<_>>()).filter(|needs| needs.contains(amount));
+        let all = self.fights.iter().map(|fight| fight.needs(&self.most).collect()).chain([self.enough.clone()]);
+        let needs = all.filter(|needs: &BTreeSet<Goal>| needs.contains(amount));
         needs.map(|needs| &needs - &[*amount].into()).chain([BTreeSet::new()]).collect()
     }
 
@@ -612,6 +615,14 @@ impl<'a> Known<'a> {
 }
 
 impl Search {
+    /// The same for who knows by now how much of each supply, by its byte, is enough for the last step: who holds less fetches the rest first.
+    pub fn which_takes(mut self, enough: &BTreeMap<usize, u8>) -> Self {
+        let no_more_than_there_is = |(&byte, &least): (&usize, &u8)| Thing { byte, bits: 255, least: least.min(self.asks.most.get(&byte).copied().unwrap_or(0)) };
+        self.asks.enough = enough.iter().map(no_more_than_there_is).map(Goal::from).collect();
+        self.amounts.extend(&self.asks.enough);
+        self
+    }
+
     /// All that any way takes, also what a fight uses up that nobody holds as much of
     pub fn takes(&self) -> BTreeSet<Goal> {
         let fights = self.asks.fights.iter().flat_map(Way::takes_in_all).map(Goal::from);
@@ -637,6 +648,8 @@ impl Search {
 
     /// The last steps for who lacks these, but for those that no dream made without something of these that is fought for: whoever tries anything there tries that.
     fn last_steps_without(&self, ways: &mut Ways, lacks: &BTreeSet<Goal>, holding: &Holding) -> LastSteps {
+        let has_enough = |amount: &Goal| amount.wins().is_some_and(|supply| holding.much(supply) >= level(amount.least()));
+        if !self.asks.enough.iter().all(has_enough) { return LastSteps::new() }
         let fights = self.fought_for(lacks);
         let open = self.asks.last.iter().filter(|way| way.took.is_empty() || way.took.iter().any(|took| took.is_disjoint(&fights)));
         open.map(|way| way.as_she_is(way.last_without(lacks), ways, holding)).collect()
@@ -791,7 +804,7 @@ pub fn searches(world: &World) -> Vec<(Point, Search)> {
         let fought_for = won_at_once(world, &items);
         // Which of the supplies matters for a step in a room, nobody knows: each may.
         let any_supply = if world.rooms.contains_key(&end) { supplies(world) } else { BTreeSet::new() };
-        let asks = Asks { things: &(&tell_apart(world, &dreamt) | &any_supply) | &used_up, amounts: dreamt.often().into_keys().filter(|(_, bits)| *bits == 255).map(|(byte, _)| byte).collect(), most: most.clone(), last, first, fights, items, fought_for, used: dreamt.used() };
+        let asks = Asks { things: &(&tell_apart(world, &dreamt) | &any_supply) | &used_up, amounts: dreamt.often().into_keys().filter(|(_, bits)| *bits == 255).map(|(byte, _)| byte).collect(), most: most.clone(), last, first, fights, items, fought_for, used: dreamt.used(), enough: BTreeSet::new() };
         let ways = all_ways.entry((given, asks.things.clone())).or_insert_with_key(|(_, things)| Arc::new(Mutex::new(Ways::new(roads, things.clone(), &passages))));
         (end, Search { asks, amounts, ways: ways.clone() })
     }).collect()
