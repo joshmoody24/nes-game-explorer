@@ -248,21 +248,19 @@ pub fn to_ask(rooms: &[Point], before: &[Dream], door: impl Fn(&Dream, &End) -> 
 /// How many dreams more a room gets at once that doesn't wait, and of how many frames each: as many frames as its dreams ever took, as far as they take no more in all than the tries
 /// begun there did. Nobody knows whether more dreams help or longer ones, so both grow alike.
 pub fn more_of(room: Point, before: &[Dream], played_there: u64) -> (usize, u64) {
-    let (may_take, dreamt) = may_take(room, before, played_there);
+    let dreamt = dreamt_in(room, before);
     let each = (dreamt * SHORTEST).isqrt().max(SHORTEST);
-    ((may_take / each) as usize, each)
+    ((played_there.saturating_sub(dreamt).min(dreamt) / each) as usize, each)
 }
 
-/// The same for dreams that ask whether she comes there with less.
+/// The same for dreams that ask whether she comes there with less: only so many wait to be asked.
 pub fn more_with_less(room: Point, coming: &Coming, before: &[Dream], played_there: u64) -> (usize, u64) {
     let each = DEARER * NO_LUCK as u64 * coming.tries.max(1) * A_TRY;
-    (coming.askings.min(may_take(room, before, played_there).0.div_ceil(each) as usize), each)
+    (coming.askings.min((played_there.saturating_sub(dreamt_in(room, before)) / each) as usize), each)
 }
 
-/// How many frames dreams may take there, and how many they took.
-fn may_take(room: Point, before: &[Dream], played_there: u64) -> (u64, u64) {
-    let dreamt = before.iter().filter(|dream| dream.room == room).map(|dream| dream.frames).sum();
-    (played_there.saturating_sub(dreamt).min(dreamt), dreamt)
+fn dreamt_in(room: Point, before: &[Dream]) -> u64 {
+    before.iter().filter(|dream| dream.room == room).map(|dream| dream.frames).sum()
 }
 
 /// One room asked once, on one console.

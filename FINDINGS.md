@@ -17020,12 +17020,12 @@ Two more walls, marks written before (all lent, 4 dice, by stored games; program
 | 41 missiles | 0 of 4 in 15 | |
 | 340 and 82 together | 1 of 4 | 10.0 |
 
-  So a need is a curve, and halving until nothing comes through would send her in too thin. In the program half counts as enough only if she comes there three times, each in a new world, at no more than twice the frames of who holds everything. What each amount cost stays in the run file (`lent` of a dream).
+  So a need is a curve, and halving until nothing comes through would send her in too thin. In the program half counts as enough only if she comes there three times, each in a new world, at no more than twice the frames of who holds everything. What each amount cost stays in the run file (`less` of a dream).
 - **The question was changed twice after a reading,** both told here because the marks no longer count as unseen: who stands at a door may have shots in it already, so the need is asked by who comes in; and "no item" had also taken from her what she holds herself. The table is with hers kept. In the program nothing is kept (found by the review: else a dream says "nothing needed" of her who has it already); so there a need may name what everybody who stands there holds.
 - **How long?** Nobody knows whether more dreams help or longer ones. Where she is stuck both grow alike, as the square root of what was dreamt there, until dreams took as much as play from there, as before.
 - **Out:** tries that went on from what a number had won, a state nobody could be in, and all that chose among those.
 
-In play (one game each, 4 threads, the same dice, not a proof; before the review's mends): a fresh game to 300M frames, new and main: dreams took 94M and 106M frames, 104 and 105 rooms stood in, 87K and 73K frames a processor second, at most 1.05 and 1.14 GB. 226 of its dreams asked for less, 22.5M frames, 112 said that was enough. From the first red door at 1.0B both went through: 201 rooms and some 255 at 1.23B, main sooner by some 40M frames.
+In play (one game each, 4 threads, the same dice, not a proof; before the review's mends): a fresh game to 300M frames, new and main: dreams took 94M and 106M frames, 104 and 105 rooms stood in, 87K and 73K frames a processor second, at most 1.05 and 1.14 GB. 226 of its dreams asked for less, 22.5M frames, 112 said that was enough. From the first red door at 1.0B both went through: 201 rooms and some 260 at 1.23B, main sooner by some 40M frames.
 
 - **Weak:** halving is dear at a boss (an asking there is some 9M frames on one thread, and limits of time are only looked at between rounds of dreams). Of an easy room saves are no help: both doors of the little game with 16 shots each are opened by unbroken tries as fast. And what dreams of before today won on their way (`won_next_door`) still has its code.
 - Scripts: ~/metroid-work/saving-dreams/s, marks and readings in MARKS.md there.

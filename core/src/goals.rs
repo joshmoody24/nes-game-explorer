@@ -559,7 +559,7 @@ fn doors(world: &World, roads: &Roads, end: Point, dreamt: &Dreamt, items: &BTre
     let doors: BTreeSet<Point> = dreamt.from.values().flatten().filter(|came| came.tells_price).map(|came| came.door).collect();
     doors.into_iter().filter_map(|door| {
         let is_through = |came: &&Came| came.door == door;
-        let rooms: BTreeSet<Point> = dreamt.from.iter().filter(|(_, dreams)| dreams.iter().any(|came| is_through(&came))).map(|(from, _)| *from).chain([door]).collect();
+        let rooms: BTreeSet<Point> = dreamt.from.iter().filter(|(_, dreams)| dreams.iter().any(|came| came.tells_price && is_through(&came))).map(|(from, _)| *from).chain([door]).collect();
         let asked = world.asked_for(end, &rooms);
         // Where what is fought for wasn't won, nobody could come: the hardest of it tells which those are.
         let could_come = |room: &Point| {
@@ -1692,15 +1692,16 @@ mod tests {
     }
 
     #[test]
-    fn a_door_that_only_a_dream_with_less_used_has_no_price_and_is_none() {
+    fn dreams_with_less_make_no_door_and_change_no_price() {
         let mut world = world(&[[0; 3]]);
-        let full = Dream { tries: Some(16), ..came(START, BEHIND, &[HIS, HERS]) };
-        world.dreams.extend(vec![full.clone(); 3]);
-        let price = doors_behind(&world);
-        assert!(matches!(price[..], [(0, Some(_))]), "{price:?}");
+        let by = |from, door, less: Option<Less>| Dream { room: from, tries: Some(16), less, ..came(door, BEHIND, &[HIS]) };
+        let in_vain = Dream { ends: Vec::new(), ..by(START, START, None) };
+        world.dreams.extend([STATUES, STATUES, STATUES, START].map(|room| by(room, room, None)).into_iter().chain(vec![in_vain; 9]));
+        let prices = doors_behind(&world);
+        assert!(matches!(prices[..], [(0, Some(far)), (1, Some(near))] if near < far), "{prices:?}");
         let less = Some(Less { end: BEHIND, lent: vec![HIS] });
-        world.dreams.extend([Dream { less: less.clone(), ..came(START, BEHIND, &[HIS]) }, Dream { less, room: STATUES, ends: came(STATUES, BEHIND, &[HIS]).ends, ..full }]);
-        assert_eq!(doors_behind(&world), price);
+        world.dreams.extend([by(START, STATUES, less.clone()), by(START, HER_ROOM, less)]);
+        assert_eq!(doors_behind(&world), prices);
     }
 
     /// Each with the price of her way: who goes on to the end as she is, and who first wins something.
