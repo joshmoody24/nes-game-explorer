@@ -2,7 +2,7 @@
 use std::{collections::BTreeMap, path::{Path, PathBuf}, time::Instant};
 
 use anyhow::Context;
-use explorer_core::{console::Console, dice::Dice, file::Stored, game::enter, goals::{searches, Goal}, lines::Id, packed::Packer, place::Point, plan::{from_room, lacks, made::Maker, Much}, pool::{Game, Pool}, translate};
+use explorer_core::{console::Console, dice::Dice, file::Stored, game::enter, goals::searches, lines::Id, packed::Packer, place::Point, plan::{from_room, lacks, made::Maker, Much}, pool::{Game, Pool}, translate};
 
 fn room(told: &str) -> Option<Point> {
     let (x, y) = told.split_once(',')?;
@@ -25,11 +25,10 @@ fn main() -> anyhow::Result<()> {
     println!("{}M frames, {} savers, goals {:?}; ready in {:.1} s", world.frames / 1_000_000, world.archive.saves().count(), goals.iter().map(|(end, search)| (end, search.asks.last.iter().find_map(|way| way.moves))).collect::<Vec<_>>(), began.elapsed().as_secs_f64());
     let end = room(&args[1]).context("a goal is x,y")?;
     for (_, search) in goals.iter().filter(|one| one.0 == end) {
-        let goal = search.asks.last.iter().find_map(|way| way.moves).unwrap_or(Goal::Stand(end));
         let asked = Instant::now();
-        let made = maker.made(end, search)?;
+        let made = match maker.made(end, search) { Ok(made) => made, Err(why) => { println!("NO PLAN: {why:#}"); continue } };
         made.told.iter().for_each(|line| println!("  {line}"));
-        println!("GOAL {goal:?}: the last step takes {:?}; {:.1} s", made.last, asked.elapsed().as_secs_f64());
+        println!("GOAL {end:?}: the last step takes {:?}; {:.1} s", made.last, asked.elapsed().as_secs_f64());
         // From each room how much, of all rooms that three lines or more came through
         for told in &args[2..] {
             let near: Vec<Point> = made.lines.iter().flat_map(|line| line.iter().rev().take(3)).map(|one| one.room).collect();

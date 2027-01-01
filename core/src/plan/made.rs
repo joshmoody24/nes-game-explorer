@@ -96,9 +96,13 @@ impl<'a> Maker<'a> {
     }
 
     pub fn made(&self, end: Point, search: &Search) -> Result<Made> {
-        let way = search.asks.last.iter().min_by_key(|way| way.last.in_dreams.map(|dreams| dreams.tries)).context("no way there is known")?;
+        // What it takes and nobody holds yet is the goal first, where moving a number on leaves it
+        let is_held = |(byte, bits): Win| self.world.archive.saves().any(|(_, save)| self.hoard().of_byte(&save.visit.held, byte) & bits != 0);
+        let to_win_first = search.asks.fights.iter().filter(|way| way.last.wins.is_some_and(|win| !is_held(win))).min_by_key(|way| way.last.upto);
+        let way = to_win_first.or_else(|| search.asks.last.iter().min_by_key(|way| way.last.in_dreams.map_or(u64::MAX, |dreams| dreams.tries))).context("no way there is known")?;
         let (room, _) = self.world.rooms.iter().find(|(_, room)| **room == way.last.room).context("a room without a name")?;
-        let mut told = Vec::new();
+        let name = |way: &Way| (self.world.rooms.iter().find(|(_, room)| **room == way.last.room).map(|one| *one.0), way.last.in_dreams.map(|dreams| dreams.tries), way.moves, way.last.wins);
+        let mut told = vec![format!("next door {:?}; fights {:?}; taken: {:?}", search.asks.last.iter().map(name).collect::<Vec<_>>(), search.asks.fights.iter().map(name).collect::<Vec<_>>(), name(way))];
         let last = match way.moves { Some(number) => self.steps_take(*room, number, &mut told)?, None => self.coming_through_takes(*room, way, end, search, &mut told)? };
         let lines = self.lines_into(*room, way.moves, &last, &mut told)?;
         Ok(Made { lines, last, told })
@@ -173,6 +177,7 @@ impl<'a> Maker<'a> {
         items.sort_unstable();
         items.dedup();
         let lent = Lent { items: items.clone(), ..self.all_supplies() };
+        told.push(format!("lent {items:?} and {:?}", lent.supplies));
         let whereabouts = self.whereabouts;
         let (played, needs) = self.tries(&self.ones(ids.into_iter().take(SAVERS).collect())?, lent.clone(), move |player, one| {
             if !one.tried.came.contains(&end) { return Ok(None) }
@@ -187,7 +192,7 @@ impl<'a> Maker<'a> {
             Ok(Some((needs.items.iter().map(|item| (*item, 1)).chain(needs.supplies).collect::<Much>(), replays)))
         })?;
         told.push(format!("into {end:?} from {room:?}: {} things lent, {played} tries, {} came, {} replays to trim; each needed {:?}", items.len(), needs.len(), needs.iter().map(|one| one.1).sum::<usize>(), needs.iter().map(|one| &one.0).collect::<Vec<_>>()));
-        anyhow::ensure!(!needs.is_empty(), "nobody came through in {played} tries, all lent");
+        anyhow::ensure!(!needs.is_empty(), "nobody came through, all lent: {told:?}");
         Ok(middle_of_each(&needs.iter().map(|one| &one.0).collect::<Vec<_>>()))
     }
 
