@@ -532,11 +532,12 @@ fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, things: &[Thing],
         let (times, frames) = dreams::more_of(room, &world.dreams, played_in(&room).checked_shr(before).unwrap_or(0), world.played());
         repeat_n((room, frames), times)
     });
-    let ways_on = world.ways_on();
+    let all_hold: BTreeMap<Point, Held> = world.ways_on().into_keys().filter_map(|room| Some((room, goals::all_hold(world, saves.get(&room)?)))).collect();
+    let drawn = |room, dice: &mut Dice| all_hold.get(&room).map(|held| loans::draw(things, |thing| world.archive.hoard.of_byte(held, thing.byte) & thing.bits, dice));
     due.into_iter().map(|room| (room, dreams::SHORTEST)).chain(of_fronts).map(|(room, frames)| {
         let from = saves.get_mut(&room).expect("a room with saves");
         dice.shuffle(from);
-        Ok(Asked { room, origins: origins(world, from)?, names: names.get(&room).cloned().unwrap_or_default(), drawn: ways_on.contains_key(&room).then(|| loans::draw(things, dice)), at: world.played(), frames, seed: dice.throw() as i64 })
+        Ok(Asked { room, origins: origins(world, from)?, names: names.get(&room).cloned().unwrap_or_default(), drawn: drawn(room, dice), at: world.played(), frames, seed: dice.throw() as i64 })
     }).collect()
 }
 
@@ -573,7 +574,7 @@ fn dream(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &m
 mod tests {
     use super::*;
     use crate::archive::Entrance;
-    use crate::counts::{Hoard, Tally};
+    use crate::counts::{Entry, Hoard, Tally};
     use crate::dreams::{Dream, Found, Move, Pushed};
     use crate::fights::Costs;
     use crate::goals::Sent;
@@ -748,6 +749,22 @@ mod tests {
         assert_eq!(asked(&world), [(FRONT, false)].into(), "a new room is a goal, so the last one reached waits like any other");
         world.rooms.insert(BEHIND, 3);
         assert_eq!(asked(&world), [(FRONT, false)].into(), "somebody was there and nobody lives there");
+    }
+
+    #[test]
+    fn no_dream_goes_without_what_all_in_its_room_hold() {
+        let mut world = at_the_wall();
+        world.dreams.push(came(TOLD, BEHIND));
+        world.archive.hoard = Hoard(vec![Entry { byte: 0, mask: 1, kind: Kind::Item }]);
+        world.archive.all_mut().for_each(|(_, save)| save.visit.held = [1].into());
+        let key = Thing { byte: 0, bits: 1, least: 1 };
+        let all_had_it = |world: &World| (0..20).all(|seed| {
+            let asked = askings(world, by_room(world), &[key], &mut Dice::new(&[seed])).unwrap();
+            asked.iter().filter_map(|asked| asked.drawn.as_ref()).all(|lent| lent.contains(&key))
+        });
+        assert!(all_had_it(&world));
+        world.archive.all_mut().filter(|(_, save)| save.place.room() == Some(TOLD)).take(1).for_each(|(_, save)| save.visit.held = [0].into());
+        assert!(!all_had_it(&world));
     }
 
     #[test]

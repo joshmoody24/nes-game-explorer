@@ -15,6 +15,7 @@ use crate::counts::{fullness, level, most_of, shortfall, Entry, Held, Hoard, Kin
 use crate::dreams::{Dream, Pushed, Win, A_TRY};
 use crate::fights::{fight, fights, line, to_go, to_its_end, won_next_door};
 use crate::lend::Thing;
+use crate::lines::Id;
 use crate::place::Point;
 use crate::roads::{Far, Gave, Holding, InDreams, LastStep, LastSteps, Passages, Roads, Step, To, Ways};
 use crate::world::World;
@@ -426,6 +427,14 @@ fn most_held(world: &World) -> Held {
     most
 }
 
+/// What every one of these saves holds: of each entry of the hoard, as most_held.
+pub fn all_hold(world: &World, saves: &[Id]) -> Held {
+    let hoard = &world.archive.hoard;
+    saves.iter().filter_map(|id| world.archive.find(*id)).map(|save| save.visit.held.to_vec()).reduce(|all, held| {
+        hoard.0.iter().zip(all.iter().zip(&held)).map(|(entry, (&all, &held))| if entry.is_counted() { all.min(held) } else { all & held }).collect()
+    }).unwrap_or_default()
+}
+
 /// The proven supplies that roads tell of
 pub fn supplies(world: &World) -> BTreeSet<Win> {
     let hoard = &world.archive.hoard;
@@ -780,7 +789,6 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::lines::Id;
     use crate::turns::{who_goes, Means, Toward};
     use crate::progress::{progress, KnownWay, Progress, Took};
     use crate::roads::Stand;
@@ -1610,6 +1618,15 @@ mod tests {
         assert_eq!(fronts(&world, &rooms), [START, [5, 5]], "what is told is a goal");
         got_on(&mut world, [5, 5], [6, 5], &[], 3);
         assert_eq!(fronts(&world, &rooms), [START]);
+    }
+
+    #[test]
+    fn all_hold_an_item_that_none_lacks_and_as_much_of_a_supply_as_who_has_the_least() {
+        let world = world_with_a_fight(&[([0, 0, 5], STATUES, 0, 3), ([1, 0, 2], STATUES, 4, 9), ([1, 0, 4], STATUES, 4, 9)]);
+        let held = |all_hold: &Held| to_lend(&world).iter().map(|thing| world.archive.hoard.of_byte(all_hold, thing.byte) & thing.bits).collect::<Vec<_>>();
+        let saves: Vec<Id> = world.archive.saves().map(|(id, _)| id).collect();
+        assert_eq!([&saves[..], &saves[1..], &saves[2..]].map(|saves| held(&all_hold(&world, saves))), [[0, 2, 0], [HIS.least, 2, 4], [HIS.least, 4, 4]]);
+        assert!(all_hold(&world, &[]).is_empty());
     }
 
     #[test]

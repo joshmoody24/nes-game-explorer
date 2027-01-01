@@ -13,15 +13,20 @@ use crate::place::Point;
 
 /// A loan by dice: each bit by a coin's toss, and so is the top level of each amount; otherwise any level below is as likely as any other, from none on. Within its level it is as likely as
 /// much as any: most ways that take a supply take much of it, and the rest tells how much is enough.
-pub fn draw(things: &[Thing], dice: &mut Dice) -> Vec<Thing> {
-    things.iter().filter_map(|&thing| {
+/// all_hold: how much of a thing every save in the room holds. That she always has: it may be no thing of hers, but what the place is made of, and without it the place is another.
+pub fn draw(things: &[Thing], all_hold: impl Fn(&Thing) -> u8, dice: &mut Dice) -> Vec<Thing> {
+    things.iter().map(|&thing| {
         let is_lent = dice.chance(COIN);
-        if !thing.is_amount() { return is_lent.then_some(thing) }
-        let top = level(thing.least);
-        let level = if is_lent { top } else { dice.below(u64::from(top)) as u8 };
-        let (from, to) = (least(level), most_of(level).min(thing.least));
-        (level > 0).then(|| Thing { least: from + dice.below(u64::from(to - from) + 1) as u8, ..thing })
-    }).collect()
+        let drawn = if thing.is_amount() { amount(thing.least, is_lent, dice) } else if is_lent { thing.least } else { 0 };
+        Thing { least: drawn.max(all_hold(&thing)), ..thing }
+    }).filter(|thing| thing.least > 0).collect()
+}
+
+fn amount(most: u8, is_of_the_top: bool, dice: &mut Dice) -> u8 {
+    let top = level(most);
+    let level = if is_of_the_top { top } else { dice.below(u64::from(top)) as u8 };
+    let (from, to) = (least(level), most_of(level).min(most));
+    from + dice.below(u64::from(to - from) + 1) as u8
 }
 
 /// Of one room: what its dreams were lent, and what those held that got on.
@@ -74,7 +79,7 @@ impl Loans {
     }
 
     /// What it takes to get on to each room: whatever all held who did, and the least that any of them held of it. Not said of a room while the dice alone may well have given some bit to
-    /// all of them: they were lent so many things that luck has as many chances.
+    /// all of them: they were lent so many things that luck has as many chances. Nothing is said of what no dream went without.
     pub fn needs(&self) -> impl Iterator<Item = (Point, Vec<Thing>)> + '_ {
         self.got_on.iter().filter_map(|(&end, got_on)| Some((end, self.needs_of(got_on)?)))
     }
@@ -82,7 +87,8 @@ impl Loans {
     fn needs_of(&self, got_on: &Counts) -> Option<Vec<Thing>> {
         let may_be_luck = |thing: &Thing| self.share_with(thing).powi(got_on.dreams as i32) * self.all.held.len() as f64 > WRONG;
         let held = got_on.held.iter().map(|(&(byte, bits), held)| Thing { byte, bits, least: held.least });
-        let (unsure, needs): (Vec<Thing>, Vec<Thing>) = held.filter(|thing| got_on.with(thing) == got_on.dreams).partition(may_be_luck);
+        let by_all_who_got_on = held.filter(|thing| got_on.with(thing) == got_on.dreams && self.all.with(thing) < self.all.dreams);
+        let (unsure, needs): (Vec<Thing>, Vec<Thing>) = by_all_who_got_on.partition(may_be_luck);
         // Of a level that most dreams were lent it takes very long to be sure, and nearly everybody has as much.
         unsure.iter().all(Thing::is_amount).then_some(needs)
     }
@@ -148,7 +154,7 @@ mod tests {
     fn told(takes: &[Thing], dreams: usize) -> Loans {
         let (there_is, mut dice, mut loans) = ([SUIT, KEY, shots(20)], Dice::new(&[1]), Loans::default());
         for _ in 0..dreams {
-            let lent = draw(&there_is, &mut dice);
+            let lent = draw(&there_is, |_| 0, &mut dice);
             let holds = |one: &Thing| lent.iter().any(|thing| (thing.byte, thing.bits) == (one.byte, one.bits) && thing.least >= one.least);
             loans.add(&lent, takes.iter().all(holds).then_some(END));
         }
@@ -158,7 +164,7 @@ mod tests {
     #[test]
     fn a_bit_is_lent_by_a_coins_toss_and_so_is_the_top_level_of_an_amount_or_else_any_level_below_or_none() {
         let mut dice = Dice::new(&[1]);
-        let lent: Vec<Vec<Thing>> = (0..6000).map(|_| draw(&[SUIT, KEY, shots(20)], &mut dice)).collect();
+        let lent: Vec<Vec<Thing>> = (0..6000).map(|_| draw(&[SUIT, KEY, shots(20)], |_| 0, &mut dice)).collect();
         let times = |is: &dyn Fn(&Thing) -> bool| lent.iter().filter(|lent| lent.iter().any(is)).count();
         let both = lent.iter().filter(|lent| lent.contains(&SUIT) && lent.contains(&KEY)).count();
         assert!([times(&|one| *one == SUIT), 2 * both].iter().all(|times| (2800..3200).contains(times)), "each by itself");
@@ -169,9 +175,22 @@ mod tests {
     }
 
     #[test]
+    fn what_all_hold_is_always_lent_and_nothing_is_said_of_it_until_dreams_went_without() {
+        let all_hold = |thing: &Thing| match *thing { KEY => KEY.least, Thing { bits: 255, .. } => 5, _ => 0 };
+        let mut dice = Dice::new(&[1]);
+        let lent: Vec<Vec<Thing>> = (0..60).map(|_| draw(&[SUIT, KEY, shots(20)], all_hold, &mut dice)).collect();
+        assert!(lent.iter().all(|lent| lent.contains(&KEY) && lent.iter().any(|thing| thing.is_amount() && thing.least >= 5)));
+        let mut loans = Loans::default();
+        lent.iter().for_each(|lent| loans.add(lent, lent.contains(&SUIT).then_some(END)));
+        assert_eq!(loans.needs_there(), Some(vec![SUIT]));
+        (0..30).for_each(|_| loans.add(&[SUIT, shots(5)], []));
+        assert_eq!(loans.needs_there(), Some(vec![SUIT, KEY]));
+    }
+
+    #[test]
     fn what_all_held_who_got_on_is_needed_and_the_least_of_it() {
         assert_eq!(told(&[SUIT], 200).needs_there(), Some(vec![SUIT]));
-        assert_eq!(told(&[SUIT, KEY, shots(9)], 400).needs_there(), Some(vec![SUIT, KEY, shots(9)]));
+        assert_eq!(told(&[SUIT, KEY, shots(9)], 1000).needs_there(), Some(vec![SUIT, KEY, shots(9)]));
         assert_eq!(told(&[], 200).needs_there(), Some(Vec::new()));
     }
 

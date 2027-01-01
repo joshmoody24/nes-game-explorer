@@ -225,7 +225,7 @@ impl AtADoor {
         let told = self.dreams(things, known, 4, |console, learned, asked| {
             let (mut dice, mut packer) = (Dice::new(&[asked.seed]), Packer::new(&asked.origins[0].state).unwrap());
             (0..times).map(|_| {
-                let lent = draw(things, &mut dice);
+                let lent = draw(things, |_| 0, &mut dice);
                 let asked = Asked { drawn: Some(lent.clone()), frames, seed: dice.throw() as i64, ..asked.clone() };
                 (lent, ask(console, &mut packer, &whereabouts(), learned, &asked).unwrap().ends)
             }).collect::<Vec<_>>()
