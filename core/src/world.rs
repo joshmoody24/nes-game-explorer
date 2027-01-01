@@ -98,7 +98,9 @@ impl World {
         if let Some((&from, others)) = came.split_first() {
             let hoard = &self.archive.hoard;
             let held = goals::holding(&self.roads.things, hoard, &tried.held);
-            let won: Vec<To> = hoard.0.iter().zip(tried.began.iter().zip(&tried.most)).flat_map(|(entry, (began, most))| goals::won(entry, *began, *most, &self.roads.things)).collect();
+            let seen = if tried.seen_bits.is_empty() { &tried.most } else { &tried.seen_bits };
+            let gains = tried.began.iter().zip(&tried.most).zip(seen);
+            let won: Vec<To> = hoard.0.iter().zip(gains).flat_map(|(entry, ((&began, &most), &bits))| goals::won(entry, began, most, bits, &self.roads.things)).collect();
             let fought = fought(&self.pushed, hoard, tried.came[0], &won, &tried.began, &tried.landed);
             fought.iter().for_each(|step| self.costs.entry((tried.came[0], step.number)).or_default().tried(hoard, &tried, step));
             let steps = fought.iter().flat_map(|one| std::iter::once(To::Watched(one.number)).chain(std::iter::repeat_n(To::Step(one.number), one.steps().into())));
@@ -435,6 +437,25 @@ mod tests {
         };
         (1..200).for_each(|_| assert_eq!(items([0, 0], Some([0, 0])), 0));
         assert_eq!([items([0, 1], Some([0, 0])), items([1, 0], None)], [8, 0]);
+    }
+
+    #[test]
+    fn a_counted_pickup_also_confirms_the_fight_that_awarded_it() {
+        let mut world = World::new(vec![0; 2], &[], 100);
+        let item = Entry { byte: 0, mask: 255, kind: Kind::Item };
+        let hits = Entry { byte: 1, mask: 255, kind: Kind::Up };
+        let room = [0, 0];
+        world.archive.rehoard(Hoard(vec![item, hits]), Vec::new());
+        world.pushed = vec![Pushed { room, number: Move { byte: 1, rises: true }, leaves: vec![(0, 3, 2)], signs: vec![], at: Some(5), from: None }];
+        world.roads.things.insert((0, 255));
+        world.tried(Tried { held: vec![1, 4], began: vec![1, 4], most: vec![2, 4], came: vec![room], ..Tried::default() });
+        assert_eq!(world.roads.times_won(To::Won(0, 255)), 1);
+        assert_eq!(world.roads.times_won(To::Step(hits)), 1);
+
+        world.roads.things.insert((0, 1));
+        let won = world.tried(Tried { held: vec![0, 4], began: vec![0, 4], most: vec![2, 4], seen_bits: vec![3, 4], came: vec![room], ..Tried::default() });
+        assert!(won.contains(&Goal::from(Thing { byte: 0, bits: 1, least: 1 })));
+        assert_eq!(world.roads.times_won(To::Won(0, 255)), 3);
     }
 
     #[test]

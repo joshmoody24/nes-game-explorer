@@ -21,6 +21,7 @@ use crate::world::World;
 /// Fields are written by name, so a later program goes on with this one's files after it dropped a field, or added one that says what it is where there was
 /// none (serde's default). Raise this when a field anywhere means something else than before, or holds another type, or game.rs's
 /// PRESSES or CELL changed: then a file from before is refused.
+/// Format 37 files from before counted items were recorded whole-byte relearn those pickup rooms on new tries.
 pub const FORMAT: u32 = 37;
 
 const LEVEL: i32 = 9; // of zstd
@@ -227,7 +228,7 @@ mod tests {
         world.judged(evidence, Some((hoard, Vec::new())));
         let first = save(Id(0), 1, 9, vec![0, 0]);
         world.begin(first.clone(), &[0, 0, 9, 0]);
-        world.tried(Tried { start: Id(1), before: None, held: vec![0, 0], gave: [((1, 255), [1, 0])].into(), for_a_goal: true, frames: 27, came: vec![[1, 0], [0, 0]], began: vec![0, 0], most: vec![1, 2], landed: Default::default(), landed_by: Default::default(), memories: Some(Memories { before: vec![0, 0, 9, 0], after: vec![1, 2, 8, 0], room: Some([0, 0]), screens: [2, 0] }) });
+        world.tried(Tried { start: Id(1), before: None, held: vec![0, 0], gave: [((1, 255), [1, 0])].into(), for_a_goal: true, frames: 27, came: vec![[1, 0], [0, 0]], began: vec![0, 0], most: vec![1, 2], seen_bits: vec![1, 2], landed: Default::default(), landed_by: Default::default(), memories: Some(Memories { before: vec![0, 0, 9, 0], after: vec![1, 2, 8, 0], room: Some([0, 0]), screens: [2, 0] }) });
         let inside = save(Id(1), 0, 8, vec![1, 2]);
         world.found(&first, vec![3], inside.clone(), &[1, 2, 8, 0]);
         world.found(&inside, vec![4], save(Id(2), 0, 7, vec![1, 0]), &[1, 0, 7, 0]);
