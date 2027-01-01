@@ -7,7 +7,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
-use crate::counts::Hoard;
 use crate::dice::Dice;
 use crate::dreams::Win;
 use crate::goals::{Asks, Goal};
@@ -285,7 +284,7 @@ impl Checkpoints {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::counts::{Entry, Kind};
+    use crate::counts::{Entry, Hoard, Kind};
     use crate::dreams::{Dream, Move};
     use crate::goals::Goal;
     use crate::lend::End;
@@ -296,9 +295,11 @@ mod tests {
     const FIVE: Thing = Thing { byte: 1, bits: 255, least: 5 };
     const DOOR: i64 = 1;
 
-    /// A road of four rooms; behind the door in the second is where three dreams came, each taking this. And who holds [the key, missiles] in which room, with so many shots
-    /// still missing in the door, by the save whose try made her.
-    fn world(took: &[Thing], savers: &[(u64, i64, [u8; 2], Option<u8>, u64)]) -> World {
+    /// Who, in which room, holds [the key, missiles], so many shots still missing in the door, made by whose try
+    type Her = (u64, i64, [u8; 2], Option<u8>, u64);
+
+    /// A road of four rooms; behind the door in the second is where three dreams came, each taking this.
+    fn world(took: &[Thing], savers: &[Her]) -> World {
         let mut world = World::new(vec![0; 2], &[], 100);
         world.archive.rehoard(Hoard(vec![Entry { byte: 0, mask: 1, kind: Kind::Item }, Entry { byte: 1, mask: 255, kind: Kind::Proven }]), Vec::new());
         world.tally.see(&[1, 255]);
