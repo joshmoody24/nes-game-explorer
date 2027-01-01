@@ -193,8 +193,6 @@ fn a_film_of_all_there_is_begins_at_switching_on_and_one_of_the_last_seconds_end
 
 /// Askings of the first boss's room, where numbers have names, by those that stand before him without a shot and find him with so much health, by his killers, who come in by the door, or by as many of each.
 fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, names: Leaves) -> Vec<Dream> {
-    const ROOM: usize = 770;
-    const AMMO: usize = 775;
     const SHOT: usize = 784; // on its way: it would hit though she presses nothing
     let mut console = game().console().unwrap();
     let mut dice = Dice::new(&[1]);
@@ -235,11 +233,11 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, names: Leaves) 
     };
     let (never_changed, lasting) = (&never_changed(&seen), &[DEAD]);
     let things = &[Thing { byte: AMMO, bits: 255, least: 12 }, Thing { byte: DEAD, bits: 1, least: 1 }];
-    let rooms = &FxHashSet::from_iter([[1, 0]]);
+    let (rooms, play) = (&FxHashSet::from_iter([[1, 0]]), &with_shots(&[], [1, 0]));
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..4).map(|seed| {
-            let asked = Asked { room: [1, 0], origins: origins(), names: names.clone(), at: 0, seed };
-            scope.spawn(move || asked_often(&mut game().console().unwrap(), Learned { never_changed, lasting, things, rooms }, asked))
+            let asked = Asked { room: [1, 0], origins: origins(), names: names.clone(), at: 0, frames: SHORTEST, seed };
+            scope.spawn(move || asked_often(&mut game().console().unwrap(), Learned { never_changed, lasting, things, rooms, play }, asked))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
     })
@@ -277,45 +275,20 @@ fn a_name_is_asked_again_only_of_who_lacks_some_of_what_it_leaves() {
 #[ignore = "tools/test daily"]
 fn a_door_that_takes_more_shots_than_she_has_is_named_by_its_hits() {
     const HITS: Move = Move { byte: 780, rises: true };
-    let dreams = asked_there("TINY_ROM", [5, 1], |memory| memory[DOOR_OPEN] != 0, &[(775, 1)], &[], Leaves::new(), 12);
+    let dreams = AtADoor::new("TINY_ROM", [5, 1], |memory| memory[DOOR_OPEN] != 0, &[(AMMO, 1)]).dreams(&[], &with_shots(&[], [1, 1]), 12, asked_often);
     let tells = |dream: &&Dream| dream.found.iter().any(|found| found.number == HITS && found.marks.contains(&(DOOR_OPEN, 1, 1)));
     let told = dreams.iter().filter(tells).count();
     assert!(told >= 4, "{told} of 12, where 15 of 24 did when this was written: {:?}", dreams.iter().map(|dream| &dream.found).collect::<Vec<_>>());
 }
 
-/// Each door takes 20 shots, she has twelve and finds no more: nobody comes to the room but by going on from where one door's hits went on to where the other's do.
+/// The way there is open from the start.
 #[test]
 #[ignore = "tools/test daily"]
-fn a_room_behind_two_doors_she_cannot_open_takes_both_doors_open() {
-    const OPEN: [usize; 2] = [DOOR_OPEN, 795];
-    let dreams = asked_there("TINY_TWO_DOORS_ROM", [5, 1], |memory| memory[OPEN[1]] != 0, &[(775, 12)], &[], Leaves::new(), 36);
-    let behind: Vec<Vec<Thing>> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).map(|end| end.took.clone()).collect();
-    println!("{behind:?}");
-    assert!(behind.len() >= 2, "{} of 36 dreams, where 17 of 96 did when this was written", behind.len());
-    assert!(behind.iter().all(|took| OPEN.iter().all(|&byte| took.contains(&Thing { byte, bits: 1, least: 1 }))), "{behind:?}");
-}
-
-/// A name whose hit came to nothing is asked about again by the hits of other tries.
-#[test]
-#[ignore = "tools/test daily"]
-fn a_room_behind_two_doors_whose_hits_have_names_is_come_to_in_one_asking() {
-    let names = Leaves::from([(780, DOOR_OPEN), (796, 795)].map(|(hits, open)| (Move { byte: hits, rises: true }, vec![(open, 1, 1)])));
-    let dreams = asked_there("TINY_TWO_DOORS_ROM", [5, 1], |memory| memory[795] != 0, &[(775, 12)], &[], names, 36);
-    let behind = dreams.iter().filter(|dream| dream.ends.iter().any(|end| end.room == [1, 0])).count();
-    let held = |hits: usize| dreams.iter().filter(|dream| dream.again.iter().any(|again| again.number.byte == hits && again.held > 0)).count();
-    println!("{behind} of 36 behind both, the first door's hits held in {}, the second's in {}", held(796), held(780));
-    assert!(held(796) >= 22, "{} of 36, where 286 of 360 did when this was written and 212 when a round asked once about each number", held(796));
-}
-
-/// The way there is open from the start, but tries from where a door went find it too.
-#[test]
-#[ignore = "tools/test daily"]
-fn a_room_that_is_open_anyway_takes_no_door() {
-    let dreams = asked_there("TINY_TWO_DOORS_ROM", [5, 6], |memory| memory[795] != 0, &[(775, 12)], &[], Leaves::new(), 12);
+fn a_room_that_is_open_anyway_takes_nothing() {
+    let dreams = AtADoor::new("TINY_TWO_DOORS_ROM", [5, 6], |memory| memory[795] != 0, &[]).dreams(&[SHOTS], &with_shots(&[], [1, 1]), 12, asked_often);
     let took: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [2, 1]).map(|end| &end.took).collect();
     println!("{took:?}");
-    let took_a_door = took.iter().filter(|took| !took.is_empty()).count();
-    assert!(took.len() >= 12 && took_a_door <= 2, "{took_a_door} of {}, where 1 of 39 did when this was written and 5 of 38 when nobody asked", took.len());
+    assert!(took.len() >= 12 && took.iter().all(|took| took.is_empty()), "{took:?}");
 }
 
 #[test]

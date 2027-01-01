@@ -263,6 +263,7 @@ impl Dreamt {
         self.from.values().flatten().flat_map(of).collect()
     }
 
+    // TODO by Jan 15, 2027: no dream goes on from a win since Dec 31, 2026, so only what older ones took was won on the way. Goes, with the function below, once no run has such dreams
     fn won_next_door<'a>(&'a self, world: &'a World) -> impl Iterator<Item = (Thing, &'a Pushed)> {
         self.from.iter().flat_map(|(&from, dreams)| won_next_door(world, from, dreams))
     }
