@@ -16976,12 +16976,14 @@ Each dream that reached the goal is one plan: start from here, hold this. The th
 
 **Played in our little game only, 11 dice, each beside main on the same dice; first win after so many million frames:**
 
+Played before the review's mends: since then, towards a number, what is left of another number in the room doesn't count (dice 1: 84de704f, 11 to 16: fe5ccb1f, 17 to 20: 16db5ced; main 25fb44fa, 8f0b9cbd and b8bb6273).
+
 | dice | 1 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | plans | 15.9 | 26.3 | 17.0 | 17.2 | 18.1 | 31.6 | not by 40 | 23.6 | 20.1 | 17.1 | 20.4 |
 | main as it was that day | 20.1 | 20.1 | 18.7 | 16.4 | 23.0 | 25.1 | 16.8 | 15.0 | 21.7 | 19.4 | 20.1 |
 
-Sooner on five, later on six, and one not won: no better, perhaps worse, the game can't tell. On dice 16 the last boss was dead at 6.8M, but to bring his number to its end stayed the only goal, for 24,000 turns by 25M. The first boss is in nobody's goal, so he falls to the free turns or not at all. Main has the same goal there.
+Sooner on five, later on five, one not won: no better, perhaps worse, the game can't tell. On dice 16 the last boss was dead at 6.8M, but to bring his number to its end stayed the only goal, for 24,000 turns by 25M. The first boss is in nobody's goal, so he falls to the free turns or not at all. Main has the same goal there.
 
 - **Filling up stays** (FILL_UP, walk.rs), for the turns plans don't take. The bench has none of it, so it can't say whether it is still needed. A branch no-walk without the two is to play beside this one.
 - **The diary** tells `ByPlan` where it said `NextDoor` (format 15). Diary, log and `explorer show` tell with each goal how many may go by plans. Run files are as before.

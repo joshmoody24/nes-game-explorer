@@ -368,6 +368,14 @@ mod tests {
         assert!(are(&goes(&world(&[KEY], &savers(0))), &[(1, 1.0)]), "to fetch it is a goal of its own");
     }
 
+    /// Two amounts, so that with either forgotten the other is still asked for
+    #[test]
+    fn while_nobody_holds_any_of_it_whoever_is_nearest_goes_and_is_told() {
+        let world = world(&[Thing { byte: 0, bits: 255, least: 5 }, FIVE], &[(1, 2, [0, 0], None, 0), (2, 3, [0, 0], None, 0)]);
+        assert!(are(&goes(&world), &[(1, 1.0)]));
+        assert_eq!(who_goes(&world)[0].going_by_plans(), 1);
+    }
+
     #[test]
     fn what_fewest_hold_is_left_out_if_nobody_brings_all() {
         let savers = [(1, DOOR, [2, 9], None, 0), (2, 2, [1, 9], None, 0), (3, 3, [1, 9], None, 0)];
