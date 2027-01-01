@@ -1,18 +1,35 @@
 //! What a goal still costs her: the program's own price, in tries, for who stands there with that.
-use std::{collections::BTreeSet, sync::{Arc, Mutex}};
+use std::{collections::{BTreeMap, BTreeSet}, sync::{Arc, Mutex}};
 
-use explorer_core::{archive::Save, goals::{Goal, Search}, place::Point, roads::{Far, Holding, To}, turns::Means, world::World};
+use explorer_core::{archive::Save, counts::{least, level}, goals::{self, Goal, Search}, keep::Visit, place::Point, roads::{Far, Holding, To}, turns::Means, world::World};
 use rustc_hash::FxHashMap;
 
 pub struct Price {
     pub goal: Goal,
     pub search: Arc<Search>,
+    /// From which room dreams came there with the least, and how much of each supply that was
+    need: Option<(Point, BTreeMap<usize, u8>)>,
     ways: Mutex<FxHashMap<(Holding, BTreeSet<Goal>), Arc<Vec<Far>>>>,
 }
 
 impl Price {
-    pub fn new(goal: Goal, search: Arc<Search>) -> Self {
-        Price { goal, search, ways: Mutex::default() }
+    pub fn new(goal: Goal, search: Search, world: &World) -> Self {
+        let known = goals::come_to(world, &goals::to_lend(world)).into_iter().find(|(_, coming)| goal == Goal::Stand(coming.end));
+        let need = known.map(|(from, coming)| (from, coming.took.iter().filter(|thing| thing.is_amount()).map(|thing| (thing.byte, thing.least)).collect()));
+        Price { goal, search: search.into(), need, ways: Mutex::default() }
+    }
+
+    /// The program reckons amounts by doublings, where 4 is as good as 5. But if 5 are needed, 5 are enough and 4 aren't: so to it she holds as much as is needed, or less than the
+    /// doubling that it stands in.
+    fn as_the_need_counts(&self, world: &World, save: &Save) -> Save {
+        let Some((_, need)) = &self.need else { return save.clone() };
+        let hoard = &world.archive.hoard;
+        let held = hoard.0.iter().zip(&*save.visit.held).map(|(entry, &held)| match need.get(&entry.byte).filter(|_| entry.is_amount()) {
+            Some(&need) if held >= need => held,
+            Some(&need) => held.min(least(level(need)).saturating_sub(1)),
+            None => held,
+        }).collect();
+        Save { visit: Visit { held, ..save.visit.clone() }, ..save.clone() }
     }
 
     pub fn is_reached(&self, world: &World, save: &Save) -> bool {
@@ -23,7 +40,7 @@ impl Price {
     }
 
     fn ways(&self, world: &World, save: &Save) -> Arc<Vec<Far>> {
-        let Means { holding, lacks, .. } = Means::of(&self.search.asks, &world.archive.hoard, save);
+        let Means { holding, lacks, .. } = Means::of(&self.search.asks, &world.archive.hoard, &self.as_the_need_counts(world, save));
         let mut ways = self.ways.lock().expect("a thread died");
         ways.entry((holding, lacks)).or_insert_with_key(|(holding, lacks)| Arc::new(self.search.ways(holding, lacks))).clone()
     }

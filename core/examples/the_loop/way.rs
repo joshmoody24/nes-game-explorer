@@ -2,9 +2,9 @@
 use std::{collections::{BTreeMap, BTreeSet}, path::PathBuf, sync::{Arc, Mutex, RwLock, RwLockReadGuard}, time::Instant};
 
 use anyhow::{Context, Result};
-use explorer_core::{archive::Save, counts::Kind, dice::Dice, dreams::{self, Dream}, file::Began, goals::{self, Goal}, keep::Visit, lines::Id, place::Point, play::Learned, player::Whereabouts, pool::{Game, Pool}, world::World};
+use explorer_core::{archive::Save, counts::Kind, dice::Dice, dreams::{self, Dream}, fights, file::Began, game, goals::{self, Goal}, keep::Visit, lines::Id, place::Point, play::Learned, player::Whereabouts, pool::{Game, Pool}, world::World};
 
-use crate::{dream::{self, Dreamers}, few::{self, FEW}, price::{self, Price}, tree::{Arrived, Saver, Tree}};
+use crate::{dream::{self, Dreamers}, few::{self, FEW}, price::{self, Price}, can::can_use_up, tree::{Arrived, Saver, Tree}};
 
 const FEWEST_TRIES: usize = 64; // before a cut, so that no single lucky first decides
 const AT_ONCE: usize = 8; // tries of a tree before all look at each other's
@@ -45,7 +45,7 @@ impl Way {
     pub fn price_of(&self, goal: Goal) -> Option<Arc<Price>> {
         let search = goals::searches(&self.world()).into_iter().find(|(end, search)| wished(*end, search) == goal)?.1;
         self.say(&format!("GOAL {goal:?}. Each dream of it took {:?}", search.asks.last.iter().map(|way| &way.took).collect::<Vec<_>>()));
-        Some(Arc::new(Price::new(goal, Arc::new(search))))
+        Some(Arc::new(Price::new(goal, search, &self.world())))
     }
 
     /// What does this goal take, or a way on from the newest room, if there is none? As long as half of something is enough, half of that is asked for next.
@@ -176,8 +176,13 @@ impl Way {
         let hoard = &world.archive.hoard;
         let came_in = |id: Id, save: &Save| save.came_in.as_ref().is_some_and(|entrance| entrance.by == id);
         let (id, save) = world.archive.saves().find(|(id, save)| save.place.room() == Some([at[0], at[1]]) && came_in(*id, save)).context("nobody came in there")?;
+        for one in world.pushed.iter().filter(|one| Some(one.room) == save.place.room()) {
+            let fight = fights::to_its_end(&world, one).and_then(|moves| fights::fight(&world, moves, None));
+            println!("NUMBER {} at {:?} from {:?}, {} marks; steps {:?}, uses {:?}", one.number, one.at, one.from, one.leaves.len(), fight.as_ref().map(|way| way.last.upto), fight.map(|way| way.uses));
+        }
+        println!("HOARD {:?}", hoard.0.iter().filter(|entry| entry.kind != Kind::Item).map(|entry| (entry.byte, entry.mask, entry.kind)).collect::<Vec<_>>());
         for (end, search) in goals::searches(&world) {
-            let price = Price::new(wished(end, &search), Arc::new(search));
+            let price = Price::new(wished(end, &search), search, &world);
             println!("GOAL {:?} took {:?} supplies {:?}", price.goal, price.search.asks.last.iter().map(|way| &way.took).collect::<Vec<_>>(), price.supplies());
             for holder in &args[1..] {
                 let mut held = save.visit.held.to_vec();
@@ -191,6 +196,19 @@ impl Way {
                 let one = Save { visit: Visit { held: held.into(), ..save.visit.clone() }, ..save.clone() };
                 println!("  {holder}: {}", self.told(&price, &[Saver { id, save: one }]));
             }
+            let (supplies, state, hoard) = (price.supplies(), save.state.clone(), hoard.clone());
+            let uses = self.pool.map(vec![()], move |player, _| {
+                let mut state = player.packer.unpack(&state)?;
+                supplies.iter().for_each(|&byte| state[player.console.offset(byte)] = 9);
+                let mut after = |press| -> Result<bool> {
+                    player.console.load(&state)?;
+                    player.console.hold(press, 16);
+                    let now = player.console.now()?;
+                    can_use_up(&mut player.console, &now, &hoard, &supplies)
+                };
+                (0..16).map(|k| if k == 0 { after(0) } else { after(game::PRESSES[k % game::PRESSES.len()]) }).collect::<Result<Vec<_>>>()
+            })?;
+            println!("  can use it up, with 9 of each: as she came in, and after each press: {uses:?}");
         }
         Ok(())
     }
