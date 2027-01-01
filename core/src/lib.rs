@@ -21,6 +21,7 @@ pub mod listening;
 mod memory;
 pub mod packed;
 pub mod place;
+pub mod plans;
 pub mod play;
 pub mod player;
 pub mod pool;

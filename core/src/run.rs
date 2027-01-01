@@ -653,7 +653,7 @@ mod tests {
             tries.map(|tries| (tries as f64 / 500.0).round() as u64)
         };
         let aim = |next, sent| Some(Aim { end: [0, 0], next, first: None, sent });
-        let to = |next| aim(next, Sent::NextDoor);
+        let to = |next| aim(next, Sent::ByPlan);
         assert_eq!([shares(9, None), shares(9, to(Some([1, 0])))], [[2, 2, 2]; 2]);
         assert_eq!(shares(9, to(None)), [3, 0, 3], "hands don't fight");
         assert_eq!(shares(255, None), [3, 3, 0], "the number is at its end");
