@@ -133,6 +133,17 @@ impl Way {
             }
             if !arrived.is_empty() { first_at.get_or_insert(tries); }
         }
+        if arrived.is_empty() {
+            let mut best: BTreeMap<Option<Point>, (u64, Saver)> = BTreeMap::new();
+            for tree in &trees {
+                for (its, one) in tree.lock().expect("a thread died").cheapest(&self.world(), price) {
+                    let old = best.entry(one.save.place.room()).or_insert_with(|| (its, one.clone()));
+                    if its < old.0 { *old = (its, one); }
+                }
+            }
+            let best: Vec<Saver> = best.into_values().map(|(_, one)| one).collect();
+            self.say(&format!("  CHEAPEST in each room, before standing still: {}", self.told(price, &best)));
+        }
         if arrived.is_empty() { self.say(&format!("  TURNS BACK: nobody came nearer in {tries} tries, from {}; tries that came to each room: {came:?}", self.told(price, few))); }
         Ok(arrived)
     }

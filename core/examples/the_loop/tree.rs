@@ -53,6 +53,10 @@ impl Tree {
         (*id, (*save).clone())
     }
 
+    pub fn cheapest(&self, world: &World, price: &Price) -> Vec<(u64, Saver)> {
+        self.archive.saves().filter_map(|(id, save)| Some((price.of(world, save)?, Saver { id, save: save.clone() }))).collect()
+    }
+
     /// One try: what the run learns from it, the frames beside, and who came nearer
     pub fn goes_on(&mut self, player: &mut Player, world: &World, whereabouts: &Whereabouts, learned: &Learned, price: &Price) -> Result<(Tried, u64, Option<Arrived>)> {
         let (id, save) = self.next();
