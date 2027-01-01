@@ -17085,6 +17085,8 @@ In play (one game for each of three dice, 4 threads, new beside main; not a proo
 
 The 1.0B start stands at the first red door, and all went through. No gain is seen: main had a few rooms more each time. In the fresh game 226 dreams asked for less, 22.5M frames, 112 said that was enough.
 
+Read from the diary of one more game (9834, stuck before that door at 300M, played on to 500M by 2d20d958, without a partner): 32M frames later a dream came through, 15M after that the room behind was a goal that took 5 missiles, 4 energy and no item, and within another 6M she stood in it. Dreams took 23% of the frames, the longest 1.6M. At the other red door met later 6 missiles were told to be enough and 3 not.
+
 - **Weak:** halving is dear at a boss (an asking there is some 9M frames on one thread, and limits of time are only looked at between rounds of dreams). Of an easy room saves are no help: both doors of the little game with 16 shots each are opened by unbroken tries as fast. And what dreams of before today won on their way (`won_next_door`) still has its code.
 - Scripts: ~/metroid-work/saving-dreams/s, marks and readings in MARKS.md there.
 
