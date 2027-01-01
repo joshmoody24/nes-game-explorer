@@ -315,6 +315,7 @@ mod tests {
     use crate::counts::{Entry, Held, Kind};
     use crate::dreams::Again;
     use crate::keep::Visit;
+    use crate::play::Sights;
     use crate::roads::{Gave, Holding, LastStep};
 
     fn find(world: &mut World, length: u64, parent: Id, place: Place, now: Vec<u8>) {
@@ -453,7 +454,13 @@ mod tests {
         assert_eq!(world.roads.times_won(To::Step(hits)), 1);
 
         world.roads.things.insert((0, 1));
-        let won = world.tried(Tried { held: vec![0, 4], began: vec![0, 4], most: vec![2, 4], seen_bits: vec![3, 4], came: vec![room], ..Tried::default() });
+        let began = vec![0, 4];
+        let mut sights = Sights::of(&began);
+        sights.read(&vec![1, 4]);
+        sights.read(&vec![2, 4]);
+        assert_eq!(sights.most, vec![2, 4]);
+        assert_eq!(sights.seen_bits, vec![3, 4]);
+        let won = world.tried(Tried { held: vec![0, 4], began, most: sights.most, seen_bits: sights.seen_bits, came: vec![room], ..Tried::default() });
         assert!(won.contains(&Goal::from(Thing { byte: 0, bits: 1, least: 1 })));
         assert_eq!(world.roads.times_won(To::Won(0, 255)), 3);
     }
