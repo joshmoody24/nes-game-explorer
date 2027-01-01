@@ -22,8 +22,14 @@ use crate::plans::Plans;
 use crate::roads::{Far, Holding, To};
 use crate::world::World;
 
-/// DIAGNOSTIC, NEVER TO LAND. Metroid's count of missiles.
+/// DIAGNOSTIC, NEVER TO LAND. Metroid's count of missiles, and its energy: who has none of it is dead, and would keep the turns of everybody behind her.
 const MISSILES: usize = 4217;
+const ENERGY: [usize; 2] = [262, 263];
+
+fn holds_by_hand(hoard: &Hoard, save: &Save) -> bool {
+    let has = |byte| hoard.of_byte(&save.visit.held, byte) > 0;
+    has(MISSILES) && ENERGY.into_iter().any(has)
+}
 
 /// DIAGNOSTIC, NEVER TO LAND. The corners of the way that winners mostly went to one of the first two red doors, from where the first missiles lie to the room behind it, by hand;
 /// nothing: it's another end.
@@ -233,7 +239,7 @@ impl Toward {
         let Some(team) = self.teams.get_mut(means) else { return false };
         let cheapest = (0..).zip(&team.ways).filter_map(|(way, far)| Some((self.search.price(far, world, save)?, way))).min();
         let Some(((tries, way), room)) = cheapest.zip(save.place.room()) else { return false };
-        if let Some(far) = how_far_by_hand(self.end, room).filter(|_| world.archive.hoard.of_byte(&save.visit.held, MISSILES) > 0) {
+        if let Some(far) = how_far_by_hand(self.end, room).filter(|_| holds_by_hand(&world.archive.hoard, save)) {
             self.holders.entry(far).or_default().push((id, aim(world, &team.ways, self.end, (tries, way, room), means.halvings)));
         }
         team.rooms.entry((tries, way, room)).or_default().entry(save.place.plain()).or_default().push(id);
@@ -492,17 +498,17 @@ mod tests {
         assert_eq!(ids(&toward), [1, 2]);
     }
 
-    /// DIAGNOSTIC, NEVER TO LAND. Three on the way to the door, and one off it; the second and the last but one hold missiles.
+    /// DIAGNOSTIC, NEVER TO LAND. Four on the way to the door, and one off it. The third has no missile, the fourth is dead.
     #[test]
     fn every_second_turn_to_a_red_door_is_the_furthest_holders() {
-        let at = |id: u64, room, missiles: u8| (id, Save { ground: Id(id), ..Save::there(Place::Scroll { room, cell: [id as i64, 0], pushed: None }, vec![missiles]) });
-        let saves = [at(1, [15, -3], 1), at(2, [10, -5], 3), at(3, [27, -8], 0), at(4, [30, 0], 9)];
+        let at = |id: u64, room, missiles: u8, energy: u8| (id, Save { ground: Id(id), ..Save::there(Place::Scroll { room, cell: [id as i64, 0], pushed: None }, vec![missiles, energy]) });
+        let saves = [at(1, [15, -3], 1, 9), at(2, [10, -5], 3, 9), at(3, [27, -8], 0, 9), at(4, [27, -9], 5, 0), at(5, [30, 0], 9, 9)];
         let mut world = World::new(Vec::new(), &[], 0);
         world.archive = Archive::new(9);
-        world.archive.rehoard(Hoard(vec![Entry { byte: MISSILES, mask: 255, kind: Kind::Proven }]), Vec::new());
+        world.archive.rehoard(Hoard([MISSILES, ENERGY[1]].map(|byte| Entry { byte, mask: 255, kind: Kind::Proven }).to_vec()), Vec::new());
         world.rooms = saves.iter().zip(0..).map(|((_, save), room)| (save.place.room().unwrap(), room)).collect();
         saves.iter().for_each(|(id, save)| assert!(world.archive.offer(Id(*id), save.clone())));
-        let far: Far = (0..4).map(|room| (room, crate::roads::Step::from(5))).collect();
+        let far: Far = (0..5).map(|room| (room, crate::roads::Step::from(5))).collect();
         let toward = |end, world: &World| {
             let mut toward = Toward { end, ..Toward::by(vec![far.clone()]) };
             let means = toward.teams.keys().next().unwrap().clone();
