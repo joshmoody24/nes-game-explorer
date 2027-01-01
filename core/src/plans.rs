@@ -111,19 +111,16 @@ impl Plans {
     }
 
     fn crowd(&self, world: &World, asks: &Asks, savers: &[Vec<(Id, &Save)>]) -> Crowd {
-        let (places, told) = (0..).zip(&world.archive.hoard.0).filter(|(_, entry)| self.things.iter().any(|(byte, _)| *byte == entry.byte)).unzip::<usize, _, Vec<_>, Vec<_>>();
-        let told = Hoard(told.into_iter().copied().collect());
-        let holds = |held: &[u8]| -> Vec<u8> {
-            let held: Vec<u8> = places.iter().map(|&k| held[k]).collect();
-            self.things.iter().map(|&(byte, bits)| { let much = told.of_byte(&held, byte); if bits == 255 { much } else { u8::from(much & bits == bits) } }).collect()
-        };
+        let hoard = &world.archive.hoard;
+        let hers = |(byte, bits): Win, held: &[u8]| { let much = hoard.of_byte(held, byte); if bits == 255 { much } else { u8::from(much & bits == bits) } };
+        let holds = |alike: &Vec<(Id, &Save)>| { let held = asks.goes_with(hoard, alike[0].1); self.things.iter().map(|&thing| hers(thing, &held)).collect() };
         let all = (0..).zip(savers).flat_map(|(alike, those)| those.iter().filter_map(move |(id, save)| {
             let room = world.room_of(&save.place)?;
             Some(Saver { away: self.roads.get(&room).map(|road| road.away), room, to_go: to_go(save), alike, id: *id })
         }));
         let mut all: Vec<Saver> = all.collect();
         all.sort_by_key(|her| her.away);
-        Crowd { holds: savers.iter().map(|alike| holds(&asks.goes_with(&world.archive.hoard, alike[0].1))).collect(), savers: all }
+        Crowd { holds: savers.iter().map(holds).collect(), savers: all }
     }
 }
 
