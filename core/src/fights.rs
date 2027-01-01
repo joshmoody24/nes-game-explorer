@@ -2,7 +2,7 @@
 //! step cost in play tells how much she needs to last to the last of them (goals.rs, Way::needs).
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
@@ -103,7 +103,7 @@ pub fn fought<'a>(pushed: &[Pushed], hoard: &Hoard, room: Point, won: &[To], beg
         let has_won = one.wins().any(|thing| won.contains(&To::Won(thing.byte, thing.bits)));
         // Who comes to the end wins: if not, the byte told of something else. Where nobody knows what a win leaves, coming there is all there is to see.
         let landed = landed.get(&k).filter(|held| one.leaves.is_empty() || has_won || held[k] < end).map_or(&[][..], |held| held);
-        let to_go = end.saturating_sub(began[k]).max(u8::from(has_won));
+        let to_go = to_go(began[k], one.from, end).max(u8::from(has_won));
         let made = if landed.is_empty() { 0 } else { to_go - to_go.min(end.saturating_sub(landed[k])) };
         Fought { number: hoard.0[k], has_won, began: began[k], end, to_go, made, landed }
     }).collect()
@@ -117,11 +117,16 @@ pub fn numbers<'a>(pushed: &'a [Pushed], hoard: &'a Hoard, room: Point) -> impl 
     })
 }
 
+/// How many steps are before who holds so much of a number. None once a win has set it anew: an open door's number runs down like a clock, and that is no step of hers.
+pub fn to_go(held: u8, from: Option<u8>, end: u8) -> u8 {
+    if from.is_some_and(|from| held < from) { 0 } else { end.saturating_sub(held) }
+}
+
 /// Of each number of this room that was moved on often enough and that isn't at its end for who holds this: its place in the hoard, and the presses that did it lately.
 pub fn known<'a>(world: &'a World, room: Point, held: &'a [u8]) -> impl Iterator<Item = (usize, &'a VecDeque<u8>)> {
     let hoard = &world.archive.hoard;
-    let to_go = numbers(&world.pushed, hoard, room).filter(|&(k, _, end)| held[k] < end);
-    let lists = to_go.filter_map(move |(k, ..)| Some((k, &world.costs.get(&(room, hoard.0[k]))?.made_by)));
+    let being_fought = numbers(&world.pushed, hoard, room).filter(|&(k, one, end)| to_go(held[k], one.from, end) > 0);
+    let lists = being_fought.filter_map(move |(k, ..)| Some((k, &world.costs.get(&(room, hoard.0[k]))?.made_by)));
     lists.filter(|(_, made_by)| made_by.len() == LATEST)
 }
 
@@ -131,15 +136,19 @@ pub fn line(one: &Pushed) -> Option<(Entry, u8)> {
     one.at.map(|at| (entry, if one.number.rises { at } else { !at }))
 }
 
-/// Of the numbers in a room, the one thing each leaves that most of these dreams from there took to an end. No dream was lent it, and one that began where it was won already
-/// doesn't tell of it: so here enough of them do, and not all.
+/// Of the numbers in a room whose end enough of these dreams from there took, the one thing left there that they took most often: a game may note the same win now here, now there. No dream
+/// was lent it, and one that began where it was won already doesn't tell of it: so not all of them do.
 pub fn won_next_door<'a>(world: &'a World, room: Point, dreams: &[Came]) -> BTreeMap<Thing, &'a Pushed> {
+    let numbers: Vec<&Pushed> = world.pushed.iter().filter(|one| one.room == room && one.at.is_some()).collect();
     let times = |thing: &Thing| dreams.iter().filter(|came| came.took.contains(thing)).count();
-    let numbers: Vec<&Pushed> = world.pushed.iter().rev().filter(|one| one.room == room && one.at.is_some()).collect();
-    // What two of them leave doesn't tell which it was.
-    let its_own = |one: &Pushed, thing: &Thing| numbers.iter().filter(|other| other.wins().any(|won| won == *thing)).all(|other| other.number == one.number);
-    let most = |one: &Pushed| one.wins().filter(|thing| its_own(one, thing)).max_by_key(|thing| (times(thing), Reverse(*thing))).filter(|thing| times(thing) >= NO_LUCK);
-    numbers.iter().filter_map(|one| Some((most(one)?, *one))).collect()
+    let most = |one: &Pushed| {
+        // What two of them leave doesn't tell which it was.
+        let of_others: BTreeSet<Thing> = numbers.iter().filter(|other| other.number != one.number).flat_map(|other| other.wins()).collect();
+        let its_own: BTreeSet<Thing> = one.wins().filter(|thing| !of_others.contains(thing)).collect();
+        let took_its_end = dreams.iter().filter(|came| came.took.iter().any(|thing| its_own.contains(thing))).count();
+        its_own.into_iter().max_by_key(|thing| (times(thing), Reverse(*thing))).filter(|_| took_its_end >= NO_LUCK)
+    };
+    numbers.iter().filter_map(|&one| Some((most(one)?, one))).collect()
 }
 
 /// To move on any number that leaves this.
@@ -151,12 +160,12 @@ pub fn fights(world: &World, win: Win) -> Vec<Way> {
 /// None: no dream told where it wins, or the hoard doesn't tell of it.
 pub fn to_its_end(world: &World, one: &Pushed) -> Option<Goal> {
     let (what, least) = line(one)?;
-    world.archive.hoard.0.contains(&what).then_some(Goal::Hold { what, least, only_in: Some(one.room) })
+    world.archive.hoard.0.contains(&what).then_some(Goal::Hold { what, least, only_in: Some(one.room), from: one.from })
 }
 
 /// wins: what comes with its end, if that is what it is moved on for. None: nobody stood in its room, or it is no number of one.
 pub fn fight(world: &World, moves: Goal, wins: Option<Win>) -> Option<Way> {
-    let Goal::Hold { what, least, only_in: Some(room) } = moves else { return None };
+    let Goal::Hold { what, least, only_in: Some(room), .. } = moves else { return None };
     let upto = most_often_at_least(first_there(world, room).map(|save| moves.lacks(&world.archive.hoard, save))).unwrap_or(least);
     let mut uses = world.costs.get(&(room, what)).map(Costs::by_a_step).unwrap_or_default();
     // Of anything else roads don't tell what lacking it costs; and who has moved the number on isn't poorer.
@@ -186,7 +195,7 @@ mod tests {
 
     #[test]
     fn each_number_of_a_room_has_as_many_steps_as_it_is_away_from_where_it_wins() {
-        let one = Pushed { room: [0, 0], number: Move::down(1), leaves: vec![(0, 1, 1)], signs: Vec::new(), at: Some(2) };
+        let one = Pushed { room: [0, 0], number: Move::down(1), leaves: vec![(0, 1, 1)], signs: Vec::new(), at: Some(2), from: None };
         let other = Pushed { number: Move { byte: 0, rises: true }, ..one.clone() };
         let hoard = Hoard([&one, &other].map(|one| line(one).unwrap().0).to_vec());
         let pushed = [one, other];
@@ -201,6 +210,16 @@ mod tests {
         let unsure = [Pushed { leaves: Vec::new(), ..pushed[0].clone() }];
         let landed = BTreeMap::from([(0, hoard.held(&[0, 1]))]);
         assert_eq!([&pushed[..1], &unsure].map(|pushed| fought(pushed, &hoard, [0, 0], &[], &hoard.held(&[0, 3]), &landed)[0].made), [0, 1], "nobody knows what tells who won");
+    }
+
+    /// The fifth hit opens a door and sets its number to 80, which then runs down to 1 whatever she does: 40 steps that took no missile.
+    #[test]
+    fn what_a_number_does_once_a_win_set_it_anew_is_no_step() {
+        let door = Pushed { room: [0, 0], number: Move::down(0), leaves: vec![(1, 1, 1)], signs: Vec::new(), at: Some(0), from: Some(!42) };
+        let hoard = Hoard(vec![line(&door).unwrap().0]);
+        let made = |door: &Pushed, from: u8, to: u8| fought(std::slice::from_ref(door), &hoard, [0, 0], &[], &hoard.held(&[from, 0]), &BTreeMap::from([(0, hoard.held(&[to, 0]))]))[0].made;
+        assert_eq!([(5, 4), (5, 1), (80, 40), (43, 1)].map(|(from, to)| made(&door, from, to)), [1, 4, 0, 0]);
+        assert_eq!(made(&Pushed { from: None, ..door }, 80, 40), 40, "which dreams of before Dec 31, 2026, don't tell");
     }
 
     #[test]
@@ -233,7 +252,7 @@ mod tests {
     #[test]
     fn presses_are_known_once_enough_tries_made_a_step_by_them_and_only_the_latest() {
         let mut world = World::new(vec![0; 2], &[], 9);
-        let leaves = |byte| Pushed { room: [0, 0], number: Move::down(byte), leaves: vec![(9, 1, 1)], signs: Vec::new(), at: Some(0) };
+        let leaves = |byte| Pushed { room: [0, 0], number: Move::down(byte), leaves: vec![(9, 1, 1)], signs: Vec::new(), at: Some(0), from: None };
         world.pushed = vec![leaves(0), leaves(1)];
         let [one, other] = [0, 1].map(|k| line(&world.pushed[k]).unwrap().0);
         world.archive.rehoard(Hoard(vec![one, other]), Vec::new());

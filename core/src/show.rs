@@ -37,7 +37,7 @@ impl Names {
     fn goal(&self, goal: &Goal) -> String {
         match *goal {
             Goal::Stand(room) => format!("to stand in {}", at(room)),
-            Goal::Hold { what: Entry { byte, kind, .. }, least, only_in: Some(room) } => {
+            Goal::Hold { what: Entry { byte, kind, .. }, least, only_in: Some(room), .. } => {
                 format!("to move byte {byte} {} in {}", if kind == Kind::Down { format!("down to {}", !least) } else { format!("up to {least}") }, at(room))
             }
             Goal::Hold { what, least, .. } if what.is_amount() => {
@@ -175,7 +175,7 @@ mod tests {
     #[test]
     fn what_stands_in_the_way_is_told_in_the_words_of_names() {
         let names = Names { has: [("kraid killed".to_string(), (1, 0x83))].into(), most: [("missiles".to_string(), 2)].into() };
-        let hold = |byte, mask, kind, least, only_in| Goal::Hold { what: Entry { byte, mask, kind }, least, only_in };
+        let hold = |byte, mask, kind, least, only_in| Goal::Hold { what: Entry { byte, mask, kind }, least, only_in, from: None };
         let [his, hers] = [hold(1, 2, Kind::Won, 1, None), hold(3, 4, Kind::Won, 1, None)];
         let took = |items: &[Goal], held_by| Took { items: items.iter().copied().collect(), dreams: 3, held_by };
         let told_if = |left_out, goal, took: Vec<Took>, held_by: [u64; 2]| {
