@@ -1,4 +1,4 @@
-//! plan <run> <goal x,y> <saver>..: what the way to a goal still takes, asked for a few savers. A saver: a number, <x,y>:<full | empty | dice>, *,<y>:full for a whole row, or near: five by dice within three rooms. Nothing is kept.
+//! plan <run> <goal x,y | all> <saver>..: what the way to a goal still takes, asked for a few savers. A saver: a number, <x,y>:<full | empty | dice>, *,<y>:full for a whole row, or near: five by dice within three rooms. Nothing is kept.
 use std::{collections::BTreeMap, path::{Path, PathBuf}, time::Instant};
 
 use anyhow::Context;
@@ -23,8 +23,8 @@ fn main() -> anyhow::Result<()> {
     let maker = Maker::new(world, &pool, stored.began.whereabouts, Packer::new(&first)?.pack(&first)?);
     let goals = searches(world);
     println!("{}M frames, {} savers, goals {:?}; ready in {:.1} s", world.frames / 1_000_000, world.archive.saves().count(), goals.iter().map(|(end, search)| (end, search.asks.last.iter().find_map(|way| way.moves))).collect::<Vec<_>>(), began.elapsed().as_secs_f64());
-    let end = room(&args[1]).context("a goal is x,y")?;
-    for (_, search) in goals.iter().filter(|one| one.0 == end) {
+    let end = room(&args[1]).unwrap_or_default();
+    for &(end, ref search) in goals.iter().filter(|one| args[1] == "all" || one.0 == end) {
         let asked = Instant::now();
         let made = match maker.made(end, search) { Ok(made) => made, Err(why) => { println!("NO PLAN: {why:#}"); continue } };
         made.told.iter().for_each(|line| println!("  {line}"));

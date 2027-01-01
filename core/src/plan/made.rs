@@ -172,10 +172,12 @@ impl<'a> Maker<'a> {
     fn coming_through_takes(&self, room: Point, way: &Way, end: Point, search: &Search, told: &mut Vec<String>) -> Result<Much> {
         let is_first = |id: Id, save: &crate::archive::Save| save.came_in.as_ref().map_or(save.parent == Id(0), |entrance| entrance.by == id);
         let first = self.there(room, is_first);
-        let ids = if first.is_empty() { self.there(room, |_, _| true) } else { first };
+        let probe = std::env::var("PROBE").unwrap_or_default();
+        let ids = if first.is_empty() || probe.contains("anybody") { self.there(room, |_, _| true) } else { first };
         let mut items: Vec<Win> = search.asks.things.iter().chain(way.took.iter().flatten().filter_map(|goal| goal.wins()).collect::<Vec<_>>().iter()).filter(|thing| thing.1 != 255).copied().collect();
         items.sort_unstable();
         items.dedup();
+        if probe.contains("bare") { items.clear() }
         let lent = Lent { items: items.clone(), ..self.all_supplies() };
         told.push(format!("lent {items:?} and {:?}", lent.supplies));
         let whereabouts = self.whereabouts;
