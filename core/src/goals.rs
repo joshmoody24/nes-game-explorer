@@ -709,8 +709,6 @@ impl Search {
 pub enum Sent {
     /// The nearest who holds as much as was insisted on of what a dream took (plans.rs)
     ByPlan,
-    /// She fills up for the fights on the way (walk.rs), and nothing was reckoned
-    FillsUp,
     /// price: how many tries her way was reckoned to cost. halvings: how little was enough in the basket that sent her, by how often the most that anybody holds was halved
     /// for it (turns.rs)
     Nearest { price: u64, halvings: u64 },
@@ -1253,29 +1251,6 @@ mod tests {
         assert!(to_tell(&world, &world.archive.hoard).contains(&number));
         let [_, fighting] = goers(&world);
         assert!(fighting[&2] < fighting[&1], "six of nine steps are behind her: {fighting:?}");
-    }
-
-    #[test]
-    fn half_of_the_turns_by_the_prices_toward_an_end_that_is_new_and_whose_fights_use_something_up_fill_up_and_all_from_one_moment() {
-        let mut world = world_with_a_fight(&[([0, 0, 4], START, 0, 0), ([0, 0, 2], START, 0, 8), ([0, 0, 40], HER_ROOM, 0, 0)]);
-        world.roads.came(0, &nothing(), To::Room(1));
-        let turns = |world: &World| {
-            let (mut choice, mut dice) = (Choice::new(1), Dice::new(&[1]));
-            choice.new_round(world);
-            let aims: Vec<(Id, Aim)> = (0..4000).filter_map(|_| { let (id, aim) = choice.pick(world, &mut dice); Some((id, aim?)) }).collect();
-            assert!(aims.iter().all(|(_, aim)| aim.end == BEHIND));
-            assert_eq!(choice.turns[1], aims.len() as u64);
-            let filling: Vec<u64> = aims.iter().filter(|(_, aim)| aim.sent == Sent::FillsUp).map(|(id, _)| id.0).collect();
-            (filling.len() as f64 / aims.len() as f64, filling.into_iter().collect::<BTreeSet<u64>>())
-        };
-        world.roads.came(0, &nothing(), To::Won(2, 255));
-        assert_eq!(turns(&world), (0.0, BTreeSet::new()), "nobody was seen to use anything up");
-        (0..9).for_each(|_| fought(&mut world, [0, 0, 0, 9, 0, 0], [0, 0, 0, 7, 0, 1]));
-        let (part, from) = turns(&world);
-        assert!((0.22..0.28).contains(&part), "half of what plans leave: {part}");
-        assert_eq!(from, BTreeSet::from([1]), "the fullest where it was ever won");
-        world.rooms.insert(BEHIND, world.rooms.len() as u32);
-        assert_eq!(turns(&world), (0.0, BTreeSet::new()), "to an end that somebody stood in only the fuller go");
     }
 
     /// Until the ways for her are found, if nobody had what she has

@@ -31,7 +31,7 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | `drift.rs` | which games are refused at a new run, as they play on from a save in another way | how the run plays |
 | `player.rs` | which bytes hold the player's position, once at a new run | places, saves, what a button is called |
 | `keep.rs`, `archive.rs` | who stays at a place, who is its foremost, who goes when there are too many | how a try is played |
-| `choice.rs` | which save is next, that every other free turn goes by room, newer ones more often, who joins those going to an end between rounds, that every end has as many turns as any other, and how many of them go by plans and fill up | how a try is played |
+| `choice.rs` | which save is next, that every other free turn goes by room, newer ones more often, who joins those going to an end between rounds, that every end has as many turns as any other, and how many of them go by plans | how a try is played |
 | `counts.rs`, `supplies.rs` | which bytes are items; which are supplies, by trying it; which say only where she is | choice |
 | `dreams.rs` | which numbers win something when they go on as they went; which rooms are dreamt in: all ever more seldom, the dead ends (`roads.rs`: beside) whenever there is more to lend, and the last end reached and the last room anybody first came to (`goals.rs`: fronts) while no goal is known | the run; only answers leave it, never a state |
 | `lend.rs` | which new rooms lent things lead to, and the fewest that are enough; since when there was how much to lend | the run; only answers leave it, never a state |
@@ -40,7 +40,6 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | `turns.rs` | who goes toward an end and with what, and who of them is next by the prices: the nearest, by turns of those who hold much and little | how a price is reckoned (`goals.rs`, `roads.rs`) |
 | `plans.rs` | who is sent to an end by what one dream took to come there: the nearest who holds as much of it as is insisted on | how dear a way is (`roads.rs`), and how many turns go by it (`choice.rs`) |
 | `progress.rs` | how far she is with each goal, as people are told: the diary, the log and `show` | who goes, and what steers play |
-| `walk.rs` | where a try to fill up for fights starts, and when it goes back or begins anew | which turns fill up (`choice.rs`) |
 | `roads.rs` | how many tries a room or a win lies away, by what she holds; which rooms lie beside each other | why anybody wants to go there |
 | `world.rs` | what a run knows. What it doesn't keep, nobody knows later | threads |
 | `run.rs`, `pool.rs` | the order of all this, and the threads that do it | |

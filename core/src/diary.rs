@@ -18,7 +18,7 @@ use crate::play::How;
 use crate::progress::Progress;
 
 /// Raised when an Entry changes. Some diaries of format 7 are from branches of Dec 30: `halvings` is another number there (FINDINGS, "Few groups, the nearest first").
-const FORMAT: u64 = 15;
+const FORMAT: u64 = 16;
 const LEVEL: i32 = 9; // of zstd
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -265,7 +265,7 @@ mod tests {
     fn diaries_hold_what_this_format_says() {
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &postcard::to_stdvec(&entries()).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 1603146063, "what a diary holds changed, and it is read by position, whatever a field's default: raise FORMAT, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 1951416935, "what a diary holds changed, and it is read by position, whatever a field's default: raise FORMAT, and then put this number here");
     }
 
     #[test]

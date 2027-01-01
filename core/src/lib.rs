@@ -34,7 +34,6 @@ pub mod supplies;
 pub mod translate;
 pub mod turns;
 pub mod verdict;
-pub mod walk;
 pub mod world;
 
 /// A line for people. Whoever plays goes on though nobody can be told.

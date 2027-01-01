@@ -1,7 +1,7 @@
 //! Which of the places' foremost saves is played next: rarely tried ones, with a rare look, on young ground. Every other free turn first draws a room, newer ones more often.
 #![forbid(unsafe_code)]
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
@@ -9,11 +9,10 @@ use rustc_hash::FxHashMap;
 
 use crate::archive::{Archive, Save};
 use crate::dice::Dice;
-use crate::goals::{rooms_wanted, Aim, Sent};
+use crate::goals::{rooms_wanted, Aim};
 use crate::lines::Id;
 use crate::progress::{progress, Progress};
 use crate::turns::{who_goes, Toward};
-use crate::walk::Walk;
 use crate::world::World;
 
 const NEWS: u64 = 50; // the saves are weighed anew once one in so many is new or gone: weighing takes 10 ms at 80,000 saves, and all wait
@@ -22,10 +21,6 @@ const TOWARD_GOALS: f64 = 0.5; // of the tries while there are goals (Josh, Dec 
 
 /// Of the turns toward an end; the others go by the prices. Nobody knows which of the two is better at a wall, so both have as many.
 const BY_PLANS: f64 = 0.5;
-
-/// Of the other turns toward a new end whose fights use something up: nobody knows whether more of it or going on is worth more. Only for the time being: it goes, and walk.rs with it, once filling up is a goal like any other (Josh, Dec 31).
-/// TODO by Jan 7, 2027: it is one now. Both go if the hungry game (tools/hungry) and a late start fill up without them.
-const FILL_UP: f64 = 0.5;
 
 const BY_ROOM: f64 = 0.5; // of the free turns: if all went by room, old rooms that need many tries would get too few; if none did, the newest would
 
@@ -81,7 +76,6 @@ pub struct Choice {
     pub turns: [u64; 2],
     /// All that everybody waited for who goes
     pub took: Duration,
-    pub walk: Walk,
 }
 
 /// Tries since the weights were found count at once.
@@ -116,14 +110,13 @@ impl Drawn {
 
 impl Choice {
     pub fn new(threads: usize) -> Self {
-        Choice { threads, crowd: Drawn::default(), rooms: Vec::new(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finder: Finder::new(find_who_goes), finding: None, progress: Vec::new(), has_news: true, priced_at: None, turns: [0; 2], took: Duration::ZERO, walk: Walk::default() }
+        Choice { threads, crowd: Drawn::default(), rooms: Vec::new(), weighed_at: None, gone: 0, toward: Vec::new(), newcomers: Vec::new(), finder: Finder::new(find_who_goes), finding: None, progress: Vec::new(), has_news: true, priced_at: None, turns: [0; 2], took: Duration::ZERO }
     }
 
     /// Saves may have gone, or hold something else, and who goes is asked anew. Call it from one thread always: malloc keeps the room of a freed copy for the thread that
     /// made it.
     pub fn new_round(&mut self, world: &World) {
         self.weighed_at = None;
-        self.walk = Walk::default();
         self.leave_out_unwanted(world);
         let began = Instant::now();
         if self.finding.is_none() && !rooms_wanted(world).is_empty() {
@@ -163,12 +156,11 @@ impl Choice {
         self.hear_who_goes(world);
         self.let_join(world);
         self.turns[0] += u64::from(!self.progress.is_empty());
-        let supplies = self.supplies();
         let mut toward: Vec<&mut Toward> = self.toward.iter_mut().filter(|toward| !toward.is_empty()).collect();
         let is_for_a_goal = !toward.is_empty() && dice.chance(TOWARD_GOALS);
         while is_for_a_goal && !toward.is_empty() {
             let turn = dice.below(toward.len() as u64) as usize;
-            if let Some((id, aim)) = who_is_sent(toward[turn], &mut self.walk, world, &supplies, dice) {
+            if let Some((id, aim)) = who_is_sent(toward[turn], world, dice) {
                 self.turns[1] += 1;
                 return (id, Some(aim));
             }
@@ -185,11 +177,6 @@ impl Choice {
                 None => self.gone += 1,
             }
         }
-    }
-
-    /// All that the fights on the way to any end use up
-    pub fn supplies(&self) -> BTreeSet<usize> {
-        self.toward.iter().flat_map(|toward| toward.search.asks.use_up()).collect()
     }
 
     /// Who was made joins those who go before the next is picked, not here: whoever writes a try keeps everybody waiting.
@@ -213,16 +200,8 @@ impl Choice {
     }
 }
 
-/// Plans come before filling up, which rests on the same reckoning as the prices. While nobody may go by them, all is as without them.
-fn who_is_sent(toward: &mut Toward, walk: &mut Walk, world: &World, supplies: &BTreeSet<usize>, dice: &mut Dice) -> Option<(Id, Aim)> {
-    if let Some(sent) = dice.chance(BY_PLANS).then(|| toward.by_a_plan(world, dice)).flatten() {
-        return Some(sent);
-    }
-    let fills_up = toward.fills_up(world) && dice.chance(FILL_UP);
-    if let Some(id) = fills_up.then(|| walk.starts(world, supplies)).flatten() {
-        return Some((id, Aim { end: toward.end, next: None, first: None, sent: Sent::FillsUp }));
-    }
-    toward.pick(world, dice)
+fn who_is_sent(toward: &mut Toward, world: &World, dice: &mut Dice) -> Option<(Id, Aim)> {
+    dice.chance(BY_PLANS).then(|| toward.by_a_plan(world, dice)).flatten().or_else(|| toward.pick(world, dice))
 }
 
 /// Running sums of 1, 1/2, 1/3 ...
@@ -254,7 +233,10 @@ pub fn rarely_tried(tries: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
+    use crate::goals::Sent;
     use crate::place::Point;
 
     use crate::counts::{Entry, Hoard, Kind};

@@ -226,11 +226,6 @@ impl Toward {
         all
     }
 
-    /// Not for an end that somebody stood in: who goes there is the fuller already, and who goes for a number of it fetches by the prices. Nor while nobody knows a way.
-    pub fn fills_up(&self, world: &World) -> bool {
-        self.is_priced() && !world.rooms.contains_key(&self.end) && self.search.asks.use_up().next().is_some()
-    }
-
     /// Each by the halvings that it allows. One that lets nobody nearer in is none.
     fn baskets(&self) -> Vec<u8> {
         let mut nearest: BTreeMap<u8, u64> = BTreeMap::new();
