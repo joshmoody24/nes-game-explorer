@@ -30,7 +30,11 @@ pub struct World {
     pub lines: Lines,
     pub tally: Tally,
     pub evidence: Evidence,
+    /// Each was lent all there is
     pub dreams: Vec<Dream>,
+    /// Those that only asked whether less is enough to come to a goal: what they took is what they were lent, not what it takes
+    #[serde(default)]
+    pub with_less: Vec<Dream>,
     /// What the dreams could be lent
     #[serde(default)]
     pub lent: Lent,
@@ -65,6 +69,7 @@ impl World {
             tally: Tally::new(origin, clocks),
             evidence: Evidence::default(),
             dreams: Vec::new(),
+            with_less: Vec::new(),
             lent: Lent::default(),
             pushed: Vec::new(),
             roads: Roads::default(),
@@ -129,6 +134,8 @@ impl World {
         (self.frames, self.dreamt) = (self.frames + frames, self.dreamt + frames);
         self.learned_at += frames; // or after many dreams nobody would play before the next
         self.roads.things.extend(goals::taken(&dreams)); // from here on tries say how much they held of it
+        let (with_less, dreams): (Vec<Dream>, Vec<Dream>) = dreams.into_iter().partition(|dream| dream.less.is_some());
+        self.with_less.extend(with_less);
         self.dreams.extend(dreams);
         self.learn_pushed();
     }
@@ -257,10 +264,10 @@ impl World {
 
     /// A copy of as much of it as turns::who_goes looks at.
     pub fn for_who_goes(&self) -> World {
-        let World { archive, tally, evidence, pushed, roads, costs, rooms, frames, dreamt, tries, .. } = self;
+        let World { archive, tally, evidence, pushed, roads, costs, rooms, frames, dreamt, tries, with_less, .. } = self;
         let dreams = self.dreams.iter().map(|dream| Dream { again: Vec::new(), ..dream.clone() }).collect();
         let (archive, pushed, roads) = (archive.clone(), pushed.clone(), roads.clone());
-        World { archive, tally: tally.clone(), evidence: evidence.clone(), pushed, roads, costs: costs.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
+        World { archive, tally: tally.clone(), evidence: evidence.clone(), pushed, roads, costs: costs.clone(), rooms: rooms.clone(), dreams, with_less: with_less.clone(), frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
     }
 
     /// The rooms a dream came to, but for those it came to by being lent another whereabouts: it saw no way there.
@@ -288,7 +295,7 @@ impl World {
 
     /// The askings of these rooms that tell what coming from there to end costs, with all there is. Once somebody stands in the end nobody is told of coming there: then those up to the last who came.
     pub fn asked_for(&self, end: Point, rooms: &BTreeSet<Point>) -> Vec<&Dream> {
-        let mut askings: Vec<&Dream> = self.dreams.iter().filter(|dream| rooms.contains(&dream.room) && dream.tries.is_some() && dream.less.is_none()).collect();
+        let mut askings: Vec<&Dream> = self.dreams.iter().filter(|dream| rooms.contains(&dream.room) && dream.tries.is_some()).collect();
         if self.rooms.contains_key(&end) {
             askings.truncate(askings.iter().rposition(|dream| self.came_to(end, dream).is_some()).map_or(0, |last| last + 1));
         }

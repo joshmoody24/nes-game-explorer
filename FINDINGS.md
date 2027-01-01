@@ -17069,7 +17069,7 @@ Two more walls, marks written before (all lent, 4 dice, by stored games; program
 | 41 missiles | 0 of 4 in 15 | |
 | 340 and 82 together | 1 of 4 | 10.0 |
 
-  So a need is a curve, and halving until nothing comes through would send her in too thin. In the program half counts as enough only if she comes there three times, each in a new world, at no more than twice the frames of who holds everything. What each amount cost stays in the run file (`less` of a dream).
+  So a need is a curve, and halving until nothing comes through would send her in too thin. In the program half counts as enough only if she comes there three times, each in a new world, at no more than twice the frames of who holds everything. What each amount cost stays in the run file (`with_less`). These answers have a list of their own: in one list with the others, each proof that less will do made the goal dearer for who lacked what had been lent beside it.
 - **The question was changed twice after a reading,** both told here because the marks no longer count as unseen: who stands at a door may have shots in it already, so the need is asked by who comes in; and "no item" had also taken from her what she holds herself. The table is with hers kept. In the program nothing is kept (found by the review: else a dream says "nothing needed" of her who has it already); so there a need may name what everybody who stands there holds.
 - **How long?** Nobody knows whether more dreams help or longer ones. Where she is stuck both grow alike, as the square root of what was dreamt there, until dreams took as much as play from there, as before.
 - **Out:** tries that went on from what a number had won, a state nobody could be in, and all that chose among those.
@@ -17083,7 +17083,7 @@ In play (one game for each of three dice, 4 threads, new beside main; not a proo
 | 1.0B, 2, to 1.25B | 261, 267 | 89M, 68M | 73K, 86K |
 | 1.0B, 3, to 1.25B | 245, 255 | 84M, 60M | 89K, 79K |
 
-The 1.0B start stands at the first red door, and all went through. No gain is seen: main had a few rooms more each time. In the fresh game 226 dreams asked for less, 22.5M frames, 112 said that was enough.
+The 1.0B start stands at the first red door, and all went through. No gain is seen: main had a few rooms more each time. All of these were played before plans came in, so they say nothing of the two together. In the fresh game 226 dreams asked for less, 22.5M frames, 112 said that was enough.
 
 Read from the diary of one more game (9834, stuck before that door at 300M, played on to 500M by 2d20d958, without a partner): 32M frames later a dream came through, 15M after that the room behind was a goal that took 5 missiles, 4 energy and no item, and within another 6M she stood in it. Dreams took 23% of the frames, the longest 1.6M. At the other red door met later 6 missiles were told to be enough and 3 not.
 

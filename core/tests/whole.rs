@@ -314,7 +314,7 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
 fn what_differs(one: &World, other: &World) -> Vec<&'static str> {
     let differs = [
         ("archive", one.archive != other.archive), ("lines", one.lines != other.lines), ("tally", one.tally != other.tally), ("evidence", one.evidence != other.evidence),
-        ("dreams", one.dreams != other.dreams), ("lent", one.lent != other.lent), ("roads", one.roads != other.roads), ("costs", one.costs != other.costs), ("rooms", one.rooms != other.rooms),
+        ("dreams", one.dreams != other.dreams), ("with_less", one.with_less != other.with_less), ("lent", one.lent != other.lent), ("roads", one.roads != other.roads), ("costs", one.costs != other.costs), ("rooms", one.rooms != other.rooms),
         ("tries", (one.tries, one.tries_for_goals, one.made) != (other.tries, other.tries_for_goals, other.made)), ("frames", (one.frames, one.dreamt) != (other.frames, other.dreamt)),
     ];
     differs.into_iter().filter(|(_, differs)| *differs).map(|(what, _)| what).collect()
@@ -383,7 +383,7 @@ fn is_told_in_full(run: &Path, world: &World) {
     assert_eq!(of(&|entry| usize::from(matches!(entry, Entry::Tried { aim: Some(_), .. }))) as u64, world.tries_for_goals);
     let new_rooms = |won: &[Goal]| won.iter().filter(|goal| matches!(goal, Goal::Stand(_))).count();
     assert_eq!(of(&|entry| if let Entry::Tried { won, .. } = entry { new_rooms(won) } else { 0 }), world.rooms.len(), "each is new once");
-    assert_eq!(of(&|entry| if let Entry::Dreamt(dreams) = entry { dreams.len() } else { 0 }), world.dreams.len());
+    assert_eq!(of(&|entry| if let Entry::Dreamt(dreams) = entry { dreams.len() } else { 0 }), world.dreams.len() + world.with_less.len());
 }
 
 #[test]

@@ -527,14 +527,15 @@ fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, to_lend: &[Thing]
     let more_to_lend_since = |room| if is_hall(room) { 0 } else { world.lent.since() };
     let due = dreams::to_ask(&rooms, &world.dreams, |dream, end| world.is_way(end).then(|| world.door(dream, end)), &may_count, more_to_lend_since, world.played());
     let played_in = |room: &Point| world.archive.played.get(room).copied().unwrap_or(0);
+    let all_dreams = || world.dreams.iter().chain(&world.with_less);
     let of_fronts = goals::fronts(world, &rooms).into_iter().flat_map(|room| {
-        let (times, frames) = dreams::more_of(room, &world.dreams, played_in(&room));
+        let (times, frames) = dreams::more_of(room, all_dreams(), played_in(&room));
         repeat_n((room, frames, None), times)
     });
-    let goals: Vec<(Point, dreams::Coming)> = goals::come_to(world, to_lend).into_iter().filter(|(room, _)| saves.contains_key(room)).collect();
+    let goals: Vec<(Point, dreams::Coming)> = goals::come_to(world, to_lend).into_iter().filter(|(room, coming)| coming.askings > 0 && saves.contains_key(room)).collect();
     let of_goals = goals.iter().flat_map(|(room, coming)| {
         let from_there = goals.iter().filter(|(other, _)| other == room).count();
-        let (times, frames) = dreams::more_with_less(*room, coming, from_there, &world.dreams, played_in(room));
+        let (times, frames) = dreams::more_with_less(*room, coming, from_there, all_dreams(), played_in(room));
         repeat_n((*room, frames, Some(coming.clone())), times)
     });
     let all: Vec<(Point, u64, Option<dreams::Coming>)> = due.into_iter().map(|room| (room, dreams::SHORTEST, None)).chain(of_fronts).chain(of_goals).collect();
@@ -747,9 +748,10 @@ mod tests {
         assert_eq!(asks(&world), vec![(vec![all[2], all[3]], 4); 6]);
         let in_vain = Dream { less: Some(Less { end: BEHIND, lent: vec![all[3]] }), tries: Some(99), ends: Vec::new(), ..came(FRONT, BEHIND) };
         let with_less = Dream { less: Some(Less { end: BEHIND, lent: vec![all[2], few] }), ..way(&[all[2], few], 5) };
-        world.dreams.extend([in_vain.clone(), with_less.clone(), in_vain.clone(), way(&[all[2], all[3]], 1)]);
+        world.dreams.push(way(&[all[2], all[3]], 1));
+        world.with_less.extend([in_vain.clone(), with_less, in_vain.clone()]);
         assert_eq!(asks(&world), vec![(vec![all[2], few], 3); 5]);
-        world.dreams.extend(vec![in_vain; 5]);
+        world.with_less.extend(vec![in_vain; 5]);
         assert_eq!(asks(&world), []);
     }
 

@@ -227,7 +227,7 @@ enum Told {
 pub fn to_ask(rooms: &[Point], before: &[Dream], door: impl Fn(&Dream, &End) -> Option<Point>, may_count: impl Fn(Move) -> bool, more_to_lend_since: impl Fn(Point) -> u64, played: u64) -> Vec<Point> {
     let mut told: FxHashMap<(Point, Told), usize> = FxHashMap::default();
     let mut askings: FxHashMap<Point, (u64, bool, &Dream)> = FxHashMap::default(); // since when its answer is waited for, whether the last left something unsure, and the last
-    for dream in before.iter().filter(|dream| dream.less.is_none()) {
+    for dream in before {
         let leads = dream.ends.iter().filter_map(|end| Some((door(dream, end)?, Told::LeadsTo(end.room))));
         let tells = leads.chain(dream.found.iter().filter(|found| may_count(found.number)).map(|found| (dream.room, Told::Wins(found.number))));
         let (mut is_news, mut is_unsure) = (false, false);
@@ -247,20 +247,20 @@ pub fn to_ask(rooms: &[Point], before: &[Dream], door: impl Fn(&Dream, &End) -> 
 
 /// How many dreams more a room gets at once that doesn't wait, and of how many frames each: as many frames as its dreams ever took, as far as they take no more in all than the tries
 /// begun there did. Nobody knows whether more dreams help or longer ones, so both grow alike.
-pub fn more_of(room: Point, before: &[Dream], played_there: u64) -> (usize, u64) {
+pub fn more_of<'a>(room: Point, before: impl IntoIterator<Item = &'a Dream>, played_there: u64) -> (usize, u64) {
     let dreamt = dreamt_in(room, before);
     let each = (dreamt * SHORTEST).isqrt().max(SHORTEST);
     ((played_there.saturating_sub(dreamt).min(dreamt) / each) as usize, each)
 }
 
 /// The same for dreams that ask whether she comes there with less: only so many wait to be asked. goals: to how many she comes from there, for they share what dreams may take.
-pub fn more_with_less(room: Point, coming: &Coming, goals: usize, before: &[Dream], played_there: u64) -> (usize, u64) {
+pub fn more_with_less<'a>(room: Point, coming: &Coming, goals: usize, before: impl IntoIterator<Item = &'a Dream>, played_there: u64) -> (usize, u64) {
     let each = DEARER * NO_LUCK as u64 * coming.tries.max(1) * A_TRY;
     (coming.askings.min((played_there.saturating_sub(dreamt_in(room, before)) / goals as u64 / each) as usize), each)
 }
 
-fn dreamt_in(room: Point, before: &[Dream]) -> u64 {
-    before.iter().filter(|dream| dream.room == room).map(|dream| dream.frames).sum()
+fn dreamt_in<'a>(room: Point, before: impl IntoIterator<Item = &'a Dream>) -> u64 {
+    before.into_iter().filter(|dream| dream.room == room).map(|dream| dream.frames).sum()
 }
 
 /// One room asked once, on one console.
@@ -834,7 +834,6 @@ pub(crate) mod tests {
         Rc::new(Moment { state: state.to_vec(), here: true })
     }
 
-    /// A red door of Metroid was hit in one try of 500, and mostly after what moves in every try had used up the frames for asking.
     #[test]
     fn dreams_with_less_take_no_more_frames_than_play_did_and_goals_share_them() {
         let (coming, before) = (Coming { end: [2, 0], took: Vec::new(), tries: 1, askings: 3 }, [Dream { room: HERE, frames: 70, ..Dream::default() }]);
@@ -843,6 +842,7 @@ pub(crate) mod tests {
         assert_eq!([askings(1, 69 + each), askings(1, 70 + each), askings(2, 70 + each), askings(2, 70 + 2 * each), askings(1, 70 + 9 * each)], [0, 1, 0, 1, 3]);
     }
 
+    /// A red door of Metroid was hit in one try of 500, and mostly after what moves in every try had used up the frames for asking.
     #[test]
     fn whoever_was_asked_least_comes_first_then_a_name_then_what_moved_in_the_fewest_of_all_the_tries() {
         let [often, sometimes, once] = [1200, 1201, 1202].map(|byte| Move { byte, rises: true }); // tiny leaves them alone
