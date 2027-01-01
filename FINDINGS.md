@@ -17137,8 +17137,20 @@ Six fresh games an arm (dice 9840-9845), by hand, 300M frames each (main and jun
 | whoever stands at the shut door is armed (ready-by-hand) | 928 | 250M |
 | both (both-by-hand) | 1,137 | 150M, all six |
 
-- **Each helps, together most.** Six dice, all by hand: this says where the time goes, not that a rule is found.
+- **Both together: sooner than main on 6 of 6 dice.** That holds. "Each helps" isn't shown (audit, Jan 1): junk out alone was sooner on 4 of these dice and later on 2. Over its ten dice it was past 110 rooms in 10 of 10 by 500M, main in 5 of 10, sooner on 7. Times are stops 50M apart and "through" is more than 110 rooms; the first two rows ran on the rented machine, the others on ours.
+- Arming her at the door gives her the key: it shows the rest is quick once she is armed, not that she can be got there armed.
 - **The delay, counted over 40 games:** 5 missiles are held somewhere at 26M, she stands at a door at 80M, a dream says it takes missiles at 160M (exactly 5 in 29 of 35), the first holder of any missile stands there at 387M, the door is open at 424M (medians, never = 500M).
 - **lasting-supplies-count:** no single question parts byte 800 from energy and missiles. Tries with and without a thing do throw out the notes of open doors (15/15, 13/13, 10/10) and keep missiles (15/0) and bombs (26/3), but 800 makes a true difference at some doors (225/0). Of the 13 goals that go when 800 is struck off, 9 are real rooms: the way is false, not the room.
-- **front-by-hand** (half of the door's goal turns begin at the holder of a missile who is furthest on the way) hardly happens beside the other goals: 24 to 30 tries a million frames. So it wasn't raced alone. With the junk out it gets 89 to 211; that race runs (front+junk).
+- **front-by-hand** (half of the door's goal turns begin at the holder of a missile who is furthest on the way) hardly happens beside the other goals: 24 to 30 tries a million frames. So it wasn't raced alone. With the junk out it gets 89 to 211. Raced so, same six dice: past 110 rooms at 200, 300, 200, 250M, not by 300M, 250M; the one at 250M was stopped there. The mark was 175M or sooner: **missed, no gain shown** over junk out alone (500, 300, 450, 150, 200, 350M): sooner on 3, later on 2, the same on 1.
 - **Dropped as branches, kept as tags:** diagnostic/ready-by-hand, both-by-hand, front-by-hand, lasting-supplies-count. They hold typed addresses or count only, so they never land.
+
+## Audit (Jan 01 2027, 00:53)
+
+Long form: ~/metroid-work/audits/jan01-0047.md. Top points, and what is done about each:
+
+1. **Dreams do name needs that are none, but nobody has shown that this holds her up at a late wall.** At the first red door the need was right in 29 of 35 games. Acting now: at the corridor, who would be sent is drawn with today's lists and with true ones. Under a quarter of the turns changed = not the delay there. This comes before any rebuild of dreams, which Josh decides on.
+2. **The wall set can't judge a change yet.** Twice as quick at every wall would be seen in some 33 of 100 tables of 4 dice; the corridor's end is too far for a die, the barriers' end is one missile above the start's best. Acting now: both ends are mended, no sum over walls, the die that set the ends stays out.
+3. **The two by two was told too strongly.** Corrected above. The last game of the foremost-holder race was stopped.
+4. **The measuring of true needs shows cost and shorter lists, not better play.** Acting now: what she holds herself isn't cleared at late walls, a failed question is asked again.
+5. **Six hours went to one door that is 2% of the time games stood at walls.** Guard from now on: before a helper starts, one line says which wall, how many frames stood there, and what the answer would change.
+6. **Never done: varia AND full into the last hall, nothing lent.** Next in line once the corridor is read.

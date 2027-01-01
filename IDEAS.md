@@ -178,3 +178,7 @@ It landed switched off on Dec 24 by a bar written first: with it off nothing cha
 - **Try it on** (J, Dec 31: would she notice what the suit is worth?): a new thing lent to some 60 savers, same buttons with and without: only the suit stands out, in two games. Goes in with the plans' costs.
 - **A switch nobody has pressed** (J, Dec 31): never on, beside known items, and tested by the game's code: one candidate, the suit. A backup, by J's word; never a goal.
 - **Backing off in rounds that double** (J, Dec 31): a hard goal gives turns to other ways and gets them back. Not by 1/(1 + misses): that starves the hard walls.
+- **One fact for every dream** (J leans to it, Jan 1): what she held, how many tries, how many came there; thresholds such as "at all" are views of these counts. Needs are found by playing anew with less (plain delta debugging), never by an exact replay (J, decided). First look at two red doors: missiles alone stay of 91 things. Being measured; built only on J's word.
+- **The foremost holder** (J: depth first, one main save): who carries what a goal takes and is furthest on the way keeps going. By hand at the first red door: no gain shown over junk out alone. Whether late walls starve her too is being counted.
+- **Wall set** (J, Dec 31: early and late, late ones weigh more): one command, six walls. Its late ends are being mended.
+- **Toll** (J, Dec 31): what a stretch costs her, as a test. Only looked at on paper (~/metroid-work/asking/toll.md).
