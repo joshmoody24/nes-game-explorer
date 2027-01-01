@@ -277,6 +277,11 @@ impl World {
         self.came(dream).find(|came| came.room == end)
     }
 
+    /// How much this dream played until it came there, or in vain, in steps of dreams::A_TRY
+    pub fn tries_until(&self, end: Point, dream: &Dream) -> u64 {
+        self.came_to(end, dream).map(|came| came.at).or(dream.tries).unwrap_or(0)
+    }
+
     /// From where this dream made its last step to the end: the last room on its way that somebody stood in by now.
     pub fn door(&self, dream: &Dream, end: &End) -> Point {
         end.through.iter().copied().rfind(|room| self.rooms.contains_key(room)).unwrap_or(dream.room)

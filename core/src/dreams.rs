@@ -134,9 +134,18 @@ pub struct Asked<S = Vec<u8>> {
     pub at: u64,
     /// At most; past SHORTEST it ends as soon as she came somewhere
     pub frames: u64,
-    /// A way from this room that some dream came: does she come there too with less than it took?
-    pub with_less: Option<End>,
+    /// Does she come there with less, too?
+    pub with_less: Option<Coming>,
     pub seed: i64,
+}
+
+/// What coming to a room from another takes, as far as dreams know.
+#[derive(Clone, Debug)]
+pub struct Coming {
+    pub end: Point,
+    pub took: Vec<Thing>,
+    /// What it costs who holds all there is, in steps of A_TRY
+    pub tries: u64,
 }
 
 impl<S> Asked<S> {
@@ -235,9 +244,9 @@ pub fn more_of(room: Point, before: &[Dream], played_there: u64) -> (usize, u64)
     ((may_take / each) as usize, each)
 }
 
-/// The same for dreams that ask whether she comes this way with less.
-pub fn more_with_less(room: Point, way: &End, before: &[Dream], played_there: u64) -> (usize, u64) {
-    let each = DEARER * NO_LUCK as u64 * way.at.max(1) * A_TRY;
+/// The same for dreams that ask whether she comes there with less.
+pub fn more_with_less(room: Point, coming: &Coming, before: &[Dream], played_there: u64) -> (usize, u64) {
+    let each = DEARER * NO_LUCK as u64 * coming.tries.max(1) * A_TRY;
     ((may_take(room, before, played_there).0 / each) as usize, each)
 }
 
@@ -251,7 +260,7 @@ fn may_take(room: Point, before: &[Dream], played_there: u64) -> (u64, u64) {
 pub fn ask(console: &mut Console, packer: &mut Packer, whereabouts: &Whereabouts, learned: Learned, asked: &Asked) -> Result<Dream> {
     let (mut player, mut dice) = (Dreamer::new(console, packer, whereabouts, learned.still()), Dice::new(&[asked.seed, asked.room[0], asked.room[1]]));
     let dream = match &asked.with_less {
-        Some(way) => ask_with_less(&mut player, &learned, asked, way, &mut dice)?,
+        Some(coming) => ask_with_less(&mut player, &learned, asked, coming, &mut dice)?,
         None => ask_with_all(&mut player, &learned, asked, &mut dice)?,
     };
     Ok(Dream { room: asked.room, asked_at: asked.at, frames: player.frames, seed: asked.seed, ..dream })
@@ -278,8 +287,8 @@ fn ask_with_all(player: &mut Dreamer, learned: &Learned, asked: &Asked, dice: &m
 }
 
 /// Whether half of something is enough: if she comes there NO_LUCK times, each time in a new world, before the frames are over.
-fn ask_with_less(player: &mut Dreamer, learned: &Learned, asked: &Asked, way: &End, dice: &mut Dice) -> Result<Dream> {
-    let less = lend::halved(&way.took.iter().filter(|took| learned.things.iter().any(|thing| (thing.byte, thing.bits) == (took.byte, took.bits))).copied().collect::<Vec<_>>(), dice);
+fn ask_with_less(player: &mut Dreamer, learned: &Learned, asked: &Asked, coming: &Coming, dice: &mut Dice) -> Result<Dream> {
+    let less = lend::halved(&coming.took.iter().filter(|took| learned.things.iter().any(|thing| (thing.byte, thing.bits) == (took.byte, took.bits))).copied().collect::<Vec<_>>(), dice);
     let (mut came, mut played) = (Vec::new(), 0);
     while came.len() < NO_LUCK && played < asked.frames {
         let mut its = OwnWorld::new(player, learned, asked.room, &asked.origins, &less, dice)?;
@@ -288,13 +297,13 @@ fn ask_with_less(player: &mut Dreamer, learned: &Learned, asked: &Asked, way: &E
         }
         let times = came.len();
         while came.len() == times && played < asked.frames {
-            let (segment, lines) = its.goes_on(player, learned, |room| room == way.room, dice, |_, _, _| ())?;
+            let (segment, lines) = its.goes_on(player, learned, |room| room == coming.end, dice, |_, _, _| ())?;
             played += segment.tried.frames;
             came.extend(lines.into_iter().next());
         }
     }
     let is_enough = came.len() == NO_LUCK;
-    let ends = came.pop().filter(|_| is_enough).map(|line| End { room: way.room, took: less.clone(), at: played.div_ceil(NO_LUCK as u64 * A_TRY), through: line.through });
+    let ends = came.pop().filter(|_| is_enough).map(|line| End { room: coming.end, took: less.clone(), at: played.div_ceil(NO_LUCK as u64 * A_TRY), through: line.through });
     Ok(Dream { ends: ends.into_iter().collect(), tries: Some(played.div_ceil(A_TRY)), lent: Some(less), ..Dream::default() })
 }
 

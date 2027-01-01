@@ -27,7 +27,6 @@ use crate::keep::shared;
 use crate::file::{self, Began, Stored};
 use crate::game::{enter, CELL, SETTLE_STEPS};
 use crate::lines::Id;
-use crate::lend::End;
 use crate::listening::{listens, settled, WaitsEnd, PROBE_FRAMES};
 use crate::memory::Memory;
 use crate::packed::{Packed, Packer};
@@ -553,11 +552,11 @@ fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) 
         let (times, frames) = dreams::more_of(room, &world.dreams, played_in(&room));
         repeat_n((room, frames, None), times)
     });
-    let of_goals = goals::come_to(world).into_iter().filter(|(room, _)| saves.contains_key(room)).flat_map(|(room, way)| {
-        let (times, frames) = dreams::more_with_less(room, &way, &world.dreams, played_in(&room));
-        repeat_n((room, frames, Some(way)), times)
+    let of_goals = goals::come_to(world).into_iter().filter(|(room, _)| saves.contains_key(room)).flat_map(|(room, coming)| {
+        let (times, frames) = dreams::more_with_less(room, &coming, &world.dreams, played_in(&room));
+        repeat_n((room, frames, Some(coming)), times)
     });
-    let all: Vec<(Point, u64, Option<End>)> = due.into_iter().map(|room| (room, dreams::SHORTEST, None)).chain(of_fronts).chain(of_goals).collect();
+    let all: Vec<(Point, u64, Option<dreams::Coming>)> = due.into_iter().map(|room| (room, dreams::SHORTEST, None)).chain(of_fronts).chain(of_goals).collect();
     all.into_iter().map(|(room, frames, with_less)| {
         let from = saves.get_mut(&room).expect("a room with saves");
         dice.shuffle(from);
@@ -591,10 +590,10 @@ fn dream(pool: &Pool, whereabouts: Whereabouts, run: &Arc<RwLock<Run>>, dice: &m
 mod tests {
     use super::*;
     use crate::archive::Entrance;
-    use crate::counts::{Hoard, Tally};
+    use crate::counts::{Entry, Hoard, Kind, Tally};
     use crate::dreams::{Dream, Found, Move, Pushed};
     use crate::fights::Costs;
-    use crate::lend::Thing;
+    use crate::lend::{End, Thing};
     use crate::roads::{Gave, Holding, Roads, Stand};
     use std::collections::BTreeSet;
 
@@ -716,7 +715,7 @@ mod tests {
     const BEHIND: Point = [2, -3];
 
     fn came(from: Point, to: Point) -> Dream {
-        Dream { room: from, asked_at: 129, frames: dreams::SHORTEST, ends: vec![crate::lend::End { room: to, took: Vec::new(), at: 1, through: vec![from] }], ..Dream::default() }
+        Dream { room: from, asked_at: 129, frames: dreams::SHORTEST, ends: vec![End { room: to, took: Vec::new(), at: 1, through: vec![from] }], ..Dream::default() }
     }
 
     /// Dec 31, 2026: dreams had told of a room, saves came there, and walked on into the next, of which no dream had. That was asked seven times in vain and not due again for
@@ -753,12 +752,13 @@ mod tests {
     #[test]
     fn where_dreams_came_to_a_goal_they_ask_whether_she_comes_with_less_than_the_fewest_items_it_took() {
         let mut world = at_the_wall();
-        world.tally.see(&[0, 7, 0, 0]); // or no dream could be lent them
+        world.tally.see(&[0, 7, 0, 0]);
+        world.archive.hoard = Hoard(vec![Entry { byte: 1, mask: 7, kind: Kind::Item }]);
         let took = |bits: &[u8]| bits.iter().map(|&bits| Thing { byte: 1, bits, least: bits }).collect::<Vec<_>>();
-        let way = |bits: &[u8], at| Dream { ends: vec![End { room: BEHIND, took: took(bits), at, through: vec![FRONT] }], ..came(FRONT, BEHIND) };
+        let way = |bits: &[u8], at| Dream { ends: vec![End { room: BEHIND, took: took(bits), at, through: vec![FRONT] }], tries: Some(16), ..came(FRONT, BEHIND) };
         world.dreams.extend([way(&[1, 2], 9), way(&[2], 1), way(&[4], 3), way(&[1, 4], 1)]);
         let asked = askings_now(&world);
-        assert!(!asked.is_empty() && asked.iter().all(|asked| asked.room == FRONT && asked.with_less.as_ref().is_some_and(|way| way.took == took(&[4])) && asked.frames == 3 * 2 * 3 * dreams::A_TRY), "{:?}", asked.iter().map(|asked| (asked.room, asked.frames, &asked.with_less)).collect::<Vec<_>>());
+        assert!(!asked.is_empty() && asked.iter().all(|asked| asked.room == FRONT && asked.with_less.as_ref().is_some_and(|coming| coming.took == took(&[4]) && coming.tries == 4)), "{:?}", asked.iter().map(|asked| (asked.room, &asked.with_less)).collect::<Vec<_>>());
         world.dreams.extend(vec![Dream { lent: Some(Vec::new()), frames: 999 * dreams::SHORTEST, ..came(FRONT, FRONT) }; 2]);
         assert!(askings_now(&world).is_empty(), "no more than play took there");
     }

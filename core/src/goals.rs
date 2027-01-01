@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
 use crate::counts::{fullness, level, most_of, Entry, Held, Hoard, Kind};
-use crate::dreams::{Dream, Pushed, Win, A_TRY, NO_LUCK};
+use crate::dreams::{Coming, Dream, Pushed, Win, A_TRY, NO_LUCK};
 use crate::fights::{fight, fights, line, to_go, to_its_end, won_next_door};
 use crate::lend::{End, Thing};
 use crate::place::Point;
@@ -346,13 +346,19 @@ pub fn fronts(world: &World, rooms: &[Point]) -> Vec<Point> {
     rooms.iter().filter(|&room| !has_goal && (wanted.contains_key(room) || Some(room) == newest)).copied().collect()
 }
 
-/// Of each new room that is a goal, the way that took the fewest items, and the room that dream was of: whether she comes there with less is still to be asked. The last of them,
-/// for it began with what those before it took.
-pub fn come_to(world: &World) -> Vec<(Point, End)> {
-    let items = |end: &End| end.took.iter().filter(|thing| !thing.is_amount()).count();
-    let ways = |room: Point| world.dreams.iter().rev().filter_map(move |dream| Some((dream.room, world.came_to(room, dream)?))).filter(|(_, end)| !end.took.is_empty());
+/// Of each new room that is a goal, what coming there takes as far as it is known, if anything: the way that took the fewest items, of those the last, for it began with what others
+/// took. And the room that dream was of.
+pub fn come_to(world: &World) -> Vec<(Point, Coming)> {
+    let many = |end: &End| (end.took.iter().filter(|thing| !thing.is_amount()).count(), end.took.len());
+    let fewest = |room: Point| world.dreams.iter().rev().filter_map(|dream| Some((dream.room, world.came_to(room, dream)?))).min_by_key(|(_, end)| many(end)).filter(|(_, end)| !end.took.is_empty());
     let wanted = rooms_wanted(world).into_keys().filter(|room| !world.rooms.contains_key(room));
-    wanted.filter_map(|room| ways(room).min_by_key(|(_, end)| items(end)).map(|(from, end)| (from, end.clone()))).collect()
+    wanted.filter_map(|room| {
+        let (from, end) = fewest(room)?;
+        let asked = world.asked_for(room, &BTreeSet::from([from]));
+        let came = asked.iter().filter(|dream| world.came_to(room, dream).is_some()).count() as u64;
+        let tries = asked.iter().map(|dream| world.tries_until(room, dream)).sum::<u64>().div_ceil(came.max(1));
+        Some((from, Coming { end: room, took: end.took.clone(), tries }))
+    }).collect()
 }
 
 /// As told by the hoard of today
@@ -553,8 +559,7 @@ fn doors(world: &World, roads: &Roads, end: Point, dreamt: &Dreamt, items: &BTre
         };
         let askings: Vec<&Dream> = rooms.iter().flat_map(could_come).collect();
         let came = askings.iter().filter(|dream| world.came_to(end, dream).is_some_and(|end| world.door(dream, end) == door)).count() as u64;
-        let until = |dream: &Dream| A_TRY * world.came_to(end, dream).map(|came| came.at).or(dream.tries).unwrap_or(0);
-        let tries = askings.iter().map(|dream| until(dream)).sum::<u64>().div_ceil(a_try).max(1);
+        let tries = (A_TRY * askings.iter().map(|dream| world.tries_until(end, dream)).sum::<u64>()).div_ceil(a_try).max(1);
         let room = *world.rooms.get(&door)?;
         let took = || dreamt.from.values().flatten().filter(is_through).map(|came| &came.took);
         let much = |thing: &Thing| ((thing.byte, thing.bits), if thing.is_amount() { level(thing.least) } else { thing.least });
