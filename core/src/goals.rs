@@ -2296,7 +2296,7 @@ mod tests {
     fn who_stands_there_with_the_number_set_anew_has_won() {
         let world = |saves: &[_]| {
             let mut world = world_with_hits(saves);
-            world.pushed[0] = Pushed { number: Move::down(1), at: Some(0), from: Some(!5), ..world.pushed[0].clone() };
+            world.pushed[0] = Pushed { number: Move::down(1), at: Some(0), from: Some(!42), ..world.pushed[0].clone() };
             world
         };
         let [fresh, hit, won] = [5, 2, 80].map(|left| ([0, left, 1], BEHIND));

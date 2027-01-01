@@ -215,10 +215,10 @@ mod tests {
     /// The fifth hit opens a door and sets its number to 80, which then runs down to 1 whatever she does: 40 steps that took no missile.
     #[test]
     fn what_a_number_does_once_a_win_set_it_anew_is_no_step() {
-        let door = Pushed { room: [0, 0], number: Move::down(0), leaves: vec![(1, 1, 1)], signs: Vec::new(), at: Some(0), from: Some(!5) };
+        let door = Pushed { room: [0, 0], number: Move::down(0), leaves: vec![(1, 1, 1)], signs: Vec::new(), at: Some(0), from: Some(!42) };
         let hoard = Hoard(vec![line(&door).unwrap().0]);
         let made = |door: &Pushed, from: u8, to: u8| fought(std::slice::from_ref(door), &hoard, [0, 0], &[], &hoard.held(&[from, 0]), &BTreeMap::from([(0, hoard.held(&[to, 0]))]))[0].made;
-        assert_eq!([(5, 4), (5, 1), (80, 40), (42, 1)].map(|(from, to)| made(&door, from, to)), [1, 4, 0, 0]);
+        assert_eq!([(5, 4), (5, 1), (80, 40), (43, 1)].map(|(from, to)| made(&door, from, to)), [1, 4, 0, 0]);
         assert_eq!(made(&Pushed { from: None, ..door }, 80, 40), 40, "which dreams of before Dec 31, 2026, don't tell");
     }
 
