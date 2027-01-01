@@ -173,7 +173,7 @@ pub struct Asks {
 
 impl Asks {
     /// How far all supplies together fall short of the most anybody holds. None: unreached room whose fights all use known supplies.
-    pub fn halvings_of_all(&self, holds: impl Fn(usize) -> u8) -> Option<u8> {
+    pub fn shortfall_of_all(&self, holds: impl Fn(usize) -> u8) -> Option<u8> {
         let all = |hers: &dyn Fn(usize, u8) -> u8| fullness(self.most.iter().map(|(&byte, &most)| (hers(byte, most), most)));
         (self.is_reached || self.fights.iter().any(|fight| fight.uses.is_empty())).then(|| shortfall(all(&|byte, _| holds(byte)), all(&|_, most| most)))
     }
@@ -442,7 +442,7 @@ pub fn to_lend(world: &World) -> Vec<Thing> {
     let items = hoard.items().filter(|entry| entry.mask.count_ones() == 1).map(|entry| (entry.byte, entry.mask));
     let bits = items.chain(left_behind(world)).filter(|&(byte, bits)| hoard.of_byte(&some, byte) & bits != 0).map(|(byte, bits)| Thing { byte, bits, least: bits });
     let amounts = hoard.0.iter().enumerate()
-        .filter(|&(k, entry)| entry.is_counted() && most[k] > u8::from(entry.is_amount()))
+        .filter(|&(k, entry)| entry.is_counted() && if entry.is_amount() { most[k] > 1 } else { most[k] > 0 })
         .map(|(k, entry)| Thing { byte: entry.byte, bits: 255, least: most[k] });
     bits.chain(amounts).collect::<BTreeSet<_>>().into_iter().collect()
 }
@@ -715,8 +715,8 @@ impl Search {
 /// Which tier sent her toward a goal (turns.rs)
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Sent {
-    /// price: estimated tries to the goal. missing: missing-item limit of the chosen basket. halvings: supply shortfall limit of the chosen basket (counts::shortfall).
-    Nearest { price: u64, missing: u64, halvings: u64 },
+    /// price: estimated tries to the goal. missing: missing-item limit of the chosen basket. shortfall: supply shortfall limit of the chosen basket (counts::shortfall).
+    Nearest { price: u64, missing: u64, shortfall: u64 },
 }
 
 /// What a try toward a goal went for.
@@ -1456,7 +1456,7 @@ mod tests {
     #[test]
     fn who_was_made_since_and_is_fuller_than_anybody_was_is_of_the_first_basket() {
         let asks = Asks { fights: vec![LastStep::to(1, None).into()], most: BTreeMap::from([(2, 10)]), ..Asks::default() };
-        assert_eq!([0, 4, 10, 40].map(|much| asks.halvings_of_all(|_| much).unwrap() > 0), [true, true, false, false]);
+        assert_eq!([0, 4, 10, 40].map(|much| asks.shortfall_of_all(|_| much).unwrap() > 0), [true, true, false, false]);
     }
 
     /// A dying save can hold any amount for a moment, and no more than what lasts counts as held.

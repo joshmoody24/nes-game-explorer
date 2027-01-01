@@ -37,7 +37,7 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | `lend.rs` | the small world a dream plays in, with the archive's own rules; which new rooms lent things lead to, and the fewest that are enough; since when there was how much to lend | the run; only answers leave it, never a state |
 | `goals.rs` | what an end is: the step into a new room that somebody could make, or while none is known one that moves a number on in the last end reached; what each way there takes, by the dreams that came that way | how a thing is lent and played on with (`lend.rs` says what came of it); who goes there (`turns.rs`) |
 | `fights.rs` | which number is to be moved on, step by step, which presses lately did, and what a step uses up | what a room or a monster is; how dear a step is (`roads.rs`) |
-| `turns.rs` | who goes toward an end and with what, and who of them is next by the prices: tiered by missing items then supply halvings, weighted 2x toward the best-prepared tier, nearest first, freshest spot and save first | how a price is reckoned (`goals.rs`, `roads.rs`) |
+| `turns.rs` | who goes toward an end and with what, and who of them is next by the prices: tiered by missing items then supply shortfall, weighted 2x toward the best-prepared tier, nearest first, freshest spot and save first | how a price is reckoned (`goals.rs`, `roads.rs`) |
 | `progress.rs` | how far she is with each goal, as people are told: the diary, the log and `show` | who goes, and what steers play |
 | `roads.rs` | how many tries a room or a win lies away, by what she holds; which rooms lie beside each other | why anybody wants to go there |
 | `world.rs` | what a run knows. What it doesn't keep, nobody knows later | threads |

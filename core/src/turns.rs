@@ -1,4 +1,4 @@
-//! Who goes toward an end, and who of them has the next turn. Saves are grouped by their tier: missing required items first, then supply halvings below the best held.
+//! Who goes toward an end, and who of them has the next turn. Saves are grouped by their tier: missing required items first, then supply shortfall below the best held.
 //! Only tiers that get strictly nearer form baskets, weighted 2x toward the best-prepared tier so fuller item-holders always get at least half the turns while closer
 //! partial saves still get tried. Within a room, fresher spots and saves are preferred via rarely_tried so dead or stuck saves fade out.
 #![forbid(unsafe_code)]
@@ -44,7 +44,7 @@ pub struct Means {
     /// Of what tells passages apart
     pub holding: Holding,
     /// Maximum supply shortfall across asked amounts, fight needs, and (for reached rooms or unpriced fights) all supplies together (counts::shortfall)
-    pub halvings: u8,
+    pub shortfall: u8,
 }
 
 impl Means {
@@ -55,13 +55,13 @@ impl Means {
         let much = |byte| hoard.of_byte(held, byte);
         let the_most = asks.amounts.iter().map(|&byte| (byte, asks.most.get(&byte).copied().unwrap_or(0)));
         let used_up = asks.fights.iter().flat_map(|fight| fight.needs(&asks.most)).filter_map(|need| Some((need.wins()?.0, need.least())));
-        let halvings = the_most.chain(used_up).map(|(byte, wanted)| shortfall(u64::from(much(byte)), u64::from(wanted)));
-        let halvings = halvings.chain(asks.halvings_of_all(much)).max().unwrap_or(0);
-        Means { holding: holding(&asks.things, hoard, held), halvings, missing, lacks }
+        let shortfall = the_most.chain(used_up).map(|(byte, wanted)| shortfall(u64::from(much(byte)), u64::from(wanted)));
+        let shortfall = shortfall.chain(asks.shortfall_of_all(much)).max().unwrap_or(0);
+        Means { holding: holding(&asks.things, hoard, held), shortfall, missing, lacks }
     }
 
     fn tier(&self) -> Tier {
-        (self.missing, self.halvings)
+        (self.missing, self.shortfall)
     }
 
     fn ways(&self, search: &Search) -> Ways {
@@ -252,19 +252,6 @@ impl Toward {
         }).map(|(tier, _)| tier).collect()
     }
 
-    /// Lowest estimated tries of any live save toward this goal, pruning evicted front stands. None: nobody live remains.
-    pub fn foremost_price(&mut self, archive: &Archive) -> Option<u64> {
-        self.teams.values_mut().filter_map(|team| {
-            while let Some((&stand, spots)) = team.rooms.first_key_value() {
-                if spots.values().flatten().any(|id| archive.find(*id).is_some()) {
-                    return Some(stand.0);
-                }
-                team.rooms.remove(&stand);
-            }
-            None
-        }).min()
-    }
-
     /// By the unified rule: pick a basket weighted 2x toward the best-prepared tier (via fair coin flips), then nearest-first inside it, then freshest spot/save.
     pub fn pick(&mut self, world: &World, dice: &mut Dice) -> Option<(Id, Aim)> {
         loop {
@@ -290,7 +277,7 @@ impl Toward {
                 let (price, way, room) = stand;
                 let first = world.rooms.get(&room).and_then(|room| ways[way].get(room)?.last.wins);
                 let next = next_room(world, &ways[way], room, self.end);
-                return Some((id, Aim { end: self.end, next, first, sent: Sent::Nearest { price, missing: tier.0 as u64, halvings: tier.1.into() } }));
+                return Some((id, Aim { end: self.end, next, first, sent: Sent::Nearest { price, missing: tier.0 as u64, shortfall: tier.1.into() } }));
             }
             rooms.remove(&stand);
         }
@@ -389,7 +376,7 @@ mod tests {
     }
 
     fn means(team: u8) -> Means {
-        Means { holding: Holding::new([((0, 255), team)]), lacks: BTreeSet::new(), missing: 0, halvings: team }
+        Means { holding: Holding::new([((0, 255), team)]), lacks: BTreeSet::new(), missing: 0, shortfall: team }
     }
 
     /// Of each saver her team, her room, and how far she has to go from there
@@ -461,8 +448,8 @@ mod tests {
         let saves = [(1, save(1, [1, 0])), (2, save(2, [0, 0]))];
         let world = world(&saves);
         let mut toward = Toward::default();
-        let with_item = Means { holding: Holding::default(), lacks: BTreeSet::new(), missing: 0, halvings: 0 };
-        let without_item = Means { holding: Holding::default(), lacks: BTreeSet::new(), missing: 1, halvings: 0 };
+        let with_item = Means { holding: Holding::default(), lacks: BTreeSet::new(), missing: 0, shortfall: 0 };
+        let without_item = Means { holding: Holding::default(), lacks: BTreeSet::new(), missing: 1, shortfall: 0 };
         for (means, (id, save), price) in [(with_item, &saves[0], 100), (without_item, &saves[1], 10)] {
             let team = toward.teams.entry(means).or_insert_with(|| Team::by(vec![Far::default()]));
             team.rooms.entry((price, 0, [0, 0])).or_default().entry(save.place).or_default().push(Id(*id));
@@ -482,16 +469,24 @@ mod tests {
         let has_one = Save::there(Place::Scroll { room: [0, 0], cell: [1, 0], pushed: None }, one_held);
         assert_eq!((Means::of(&asks, &hoard, &has_one).missing, Means::of(&asks, &hoard, &empty).missing), (255, 256));
 
-        let saves: Vec<(u64, Save)> = (1..=35).map(|k| (k as u64, save(k, [0, 0]))).collect();
-        let world = world(&saves);
-        let mut toward = Toward::default();
-        for (k, (id, save)) in saves.iter().enumerate() {
-            let means = Means { holding: Holding::default(), lacks: BTreeSet::new(), missing: k, halvings: 0 };
-            let team = toward.teams.entry(means).or_insert_with(|| Team::by(vec![Far::default()]));
-            team.rooms.entry(((100 - k) as u64, 0, [0, 0])).or_default().entry(save.place).or_default().push(Id(*id));
-        }
-        assert_eq!(toward.baskets().len(), 35);
-        assert!(parts(&mut toward, &world, 4000)[&1] > 0.50);
+        let build = |n: usize| {
+            let saves: Vec<(u64, Save)> = (1..=n).map(|k| (k as u64, save(k as i64, [0, 0]))).collect();
+            let world = world(&saves);
+            let mut toward = Toward::default();
+            for (k, (id, save)) in saves.iter().enumerate() {
+                let means = Means { holding: Holding::default(), lacks: BTreeSet::new(), missing: k, shortfall: 0 };
+                let team = toward.teams.entry(means).or_insert_with(|| Team::by(vec![Far::default()]));
+                team.rooms.entry(((100 - k) as u64, 0, [0, 0])).or_default().entry(save.place).or_default().push(Id(*id));
+            }
+            (world, toward)
+        };
+        let (world3, mut toward3) = build(3);
+        let p3 = parts(&mut toward3, &world3, 4000);
+        // Basket k includes all teams with tier <= k, so save 1 gets 4/7 + (2/7)/2 + (1/7)/4 = 3/4, save 2 gets 5/28, save 3 gets 1/14.
+        assert!(is_near(p3[&1], 0.75) && is_near(p3[&2], 5.0 / 28.0) && is_near(p3[&3], 1.0 / 14.0), "{p3:?}");
+        let (world35, mut toward35) = build(35);
+        assert_eq!(toward35.baskets().len(), 35);
+        assert!(is_near(parts(&mut toward35, &world35, 4000)[&1], 2.0 / 3.0));
     }
 
     #[test]
@@ -499,7 +494,7 @@ mod tests {
         let saves = four();
         let (world, mut toward) = (world(&saves), toward(saves.iter().map(|save| (save, 5 - save.0 as u8, save.0 as i64, 10 * save.0))));
         let mut dice = Dice::new(&[1]);
-        assert!((0..99).filter_map(|_| toward.pick(&world, &mut dice)).all(|(id, aim)| matches!(aim.sent, Sent::Nearest { price, missing: 0, halvings } if price == 10 * id.0 && halvings >= 5 - id.0)));
+        assert!((0..99).filter_map(|_| toward.pick(&world, &mut dice)).all(|(id, aim)| matches!(aim.sent, Sent::Nearest { price, missing: 0, shortfall } if price == 10 * id.0 && shortfall >= 5 - id.0)));
     }
 
     #[test]
@@ -538,8 +533,8 @@ mod tests {
     fn she_holds_as_much_as_half_the_most_if_she_does_so_of_each_amount() {
         let hoard = Hoard([2, 3].map(|byte| Entry { byte, mask: 255, kind: Kind::Proven }).to_vec());
         let asks = Asks { amounts: [2, 3].into(), most: [(2, 40), (3, 200)].into(), ..Asks::default() };
-        let halvings = |held: [u8; 2]| Means::of(&asks, &hoard, &save(0, held)).halvings;
-        assert_eq!([[40, 200], [40, 100], [20, 200], [40, 50], [40, 0]].map(halvings), [0, 2, 2, 4, 10]);
-        assert!(halvings([40, 200]) < halvings([40, 160]) && halvings([40, 160]) < halvings([40, 100]));
+        let shortfalls = |held: [u8; 2]| Means::of(&asks, &hoard, &save(0, held)).shortfall;
+        assert_eq!([[40, 200], [40, 100], [20, 200], [40, 50], [40, 0]].map(shortfalls), [0, 2, 2, 4, 10]);
+        assert!(shortfalls([40, 200]) < shortfalls([40, 160]) && shortfalls([40, 160]) < shortfalls([40, 100]));
     }
 }

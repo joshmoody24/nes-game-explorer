@@ -21,6 +21,7 @@ use crate::world::World;
 /// Fields are written by name, so a later program goes on with this one's files after it dropped a field, or added one that says what it is where there was
 /// none (serde's default). Raise this when a field anywhere means something else than before, or holds another type, or game.rs's
 /// PRESSES or CELL changed: then a file from before is refused.
+/// Format 37 files from before counted items were recorded whole-byte relearn those pickup rooms on new tries.
 pub const FORMAT: u32 = 37;
 
 const LEVEL: i32 = 9; // of zstd

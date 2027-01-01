@@ -156,17 +156,7 @@ impl Choice {
         let mut toward: Vec<&mut Toward> = self.toward.iter_mut().filter(|toward| !toward.is_empty()).collect();
         let is_for_a_goal = !toward.is_empty() && dice.chance(TOWARD_GOALS);
         while is_for_a_goal && !toward.is_empty() {
-            let mut live: Vec<(usize, u64)> = Vec::new();
-            for (k, one) in toward.iter_mut().enumerate() {
-                if let Some(price) = one.foremost_price(&world.archive) {
-                    live.push((k, rarely_tried(price).max(1)));
-                }
-            }
-            if live.is_empty() {
-                break;
-            }
-            let weights: Vec<u64> = cumulative(live.iter().map(|&(_, weight)| weight).collect()).collect();
-            let turn = live[dice.drawn(&weights)].0;
+            let turn = dice.below(toward.len() as u64) as usize;
             if let Some((id, aim)) = toward[turn].pick(world, dice) {
                 self.turns[1] += 1;
                 return (id, Some(aim));
@@ -302,7 +292,7 @@ mod tests {
         let mut choice = choice(&world);
         let mut aims: Vec<Aim> = (0..99).filter_map(|_| choice.pick(&world, &mut dice).1).collect();
         aims.dedup();
-        assert_eq!(aims, [Aim { end: [2, 0], next: Some([1, 0]), first: None, sent: Sent::Nearest { price: 2, missing: 0, halvings: 0 } }], "one try to come through, one to win");
+        assert_eq!(aims, [Aim { end: [2, 0], next: Some([1, 0]), first: None, sent: Sent::Nearest { price: 2, missing: 0, shortfall: 0 } }], "one try to come through, one to win");
     }
 
     /// Of who holds so much and stands next door.
@@ -343,40 +333,6 @@ mod tests {
         assert_eq!([13, 14, 15].map(|id| after.get(&Id(id))), [Some(&1), None, None]);
         choice.new_round(&world);
         assert_eq!(by_the_prices(&mut choice, &world, &mut dice), after, "found anew it is the same");
-    }
-
-    #[test]
-    fn harder_goals_get_rarer_turns_but_are_never_given_up() {
-        let world = world(true);
-        let mut choice = choice(&world);
-        let mut hard = Toward::by(vec![crate::roads::Far::from_iter([(0, 10_000.into())])]);
-        hard.end = [9, 9];
-        hard.send(&world, world.archive.saves());
-        choice.toward.push(hard);
-        let mut dice = Dice::new(&[1]);
-        let ends: Vec<Point> = (0..20_000).filter_map(|_| Some(choice.pick(&world, &mut dice).1?.end)).collect();
-        let hard_share = ends.iter().filter(|end| **end == [9, 9]).count() as f64 / ends.len() as f64;
-        assert!(hard_share > 0.005 && hard_share < 0.05, "{hard_share}");
-    }
-
-    #[test]
-    fn evicted_cheap_save_does_not_keep_stale_goal_weight() {
-        let mut world = world(true);
-        let one = world.archive.find(Id(1)).unwrap().clone();
-        world.archive.offer(Id(3), Save { place: Place::Scroll { room: [1, 0], cell: [0, 0], pushed: None }, ..one });
-        let mut choice = choice(&world);
-        let mut peer = Toward::by(vec![crate::roads::Far::from_iter([(0, 10_000.into())])]);
-        peer.end = [9, 9];
-        peer.send(&world, world.archive.saves());
-        let mut evicted_goal = Toward::by(vec![crate::roads::Far::from_iter([(0, 10_000.into()), (1, 1.into())])]);
-        evicted_goal.end = [8, 8];
-        evicted_goal.send(&world, world.archive.saves());
-        choice.toward = vec![peer, evicted_goal];
-        world.archive.lose(&[Id(3)]);
-        let mut dice = Dice::new(&[1]);
-        let ends: Vec<Point> = (0..20_000).filter_map(|_| Some(choice.pick(&world, &mut dice).1?.end)).collect();
-        let share = ends.iter().filter(|end| **end == [8, 8]).count() as f64 / ends.len() as f64;
-        assert!((0.45..0.55).contains(&share), "evicted save must not skew goal share: {share}");
     }
 
     /// Ten of the supply can be won, and then it is fifty tries to the end.
