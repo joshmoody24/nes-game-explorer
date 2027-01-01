@@ -17104,6 +17104,8 @@ What lands no longer asks for less. So 9835 again by it (5c90337e), six new dice
 
 Through in 4 games and in 3: **no harm by that mark, and no gain.** Where both got through main was sooner all three times, by 4 to 67M. One stored game is one situation.
 
+**What this look tested: saving inside short dreams, nothing else** (counted afterwards from the run files). None of the branch's 1,222 dreams in these six games played longer than 16 tries. Long ones are played only while no goal leads to a room nobody stood in, and all 47 lines of the six logs name a room to come to. Main's three games that were counted had 7 to 9 longer ones each, from going on after wins. Long dreams did play in a fresh game of the branch as it was before (10750, d81b95bc): 128 of 1,436, the longest 0.82M frames, and 32 of them came somewhere. Beside main that is one pair of games, 104 rooms v 105: no gain seen, and that version still asked for less as well.
+
 - **Weak:** numbers are asked about once, at the end of a dream, so a long one names hardly more than a short one: on the little game's door one long dream named it for 1 of 4 seeds, as many frames in short ones for 4 of 4 (a scratch test of the last reviewer). That could hurt at a boss nobody has named; asking after each 16 tries' worth of play mends it there. Of an easy room saves are no help: both doors of the little game with 16 shots each are opened by unbroken tries as fast. And what dreams of before today won on their way (`won_next_door`) still has its code.
 - Scripts: ~/metroid-work/saving-dreams/s, marks and readings in MARKS.md there.
 
