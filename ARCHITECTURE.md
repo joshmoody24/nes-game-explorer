@@ -31,7 +31,7 @@ All in `core/src/`. One line a file: its head says what it is for, and its funct
 | `drift.rs` | which games are refused at a new run, as they play on from a save in another way | how the run plays |
 | `player.rs` | which bytes hold the player's position, once at a new run | places, saves, what a button is called |
 | `keep.rs`, `archive.rs` | who stays at a place, who is its foremost, who goes when there are too many | how a try is played |
-| `choice.rs` | which save is next, that every other free turn goes by room, newer ones more often, who joins those going to an end between rounds, and that harder goals get rarer turns without being given up | how a try is played |
+| `choice.rs` | which save is next, why newer rooms get more free turns, who joins between rounds, and how to give each goal with a save to send an equal chance | how a try is played |
 | `counts.rs`, `supplies.rs` | which bytes are items; which are supplies, by trying it; which say only where she is | choice |
 | `dreams.rs` | which numbers win something when they go on as they went; which rooms are dreamt in: all ever more seldom, the dead ends (`roads.rs`: beside) whenever there is more to lend, and, more and longer, the newest room unless an open goal leads out of it, plus the last end reached while no unvisited goal is open (`goals.rs`: fronts) | the run; only answers leave it, never a state |
 | `lend.rs` | the small world a dream plays in, with the archive's own rules; which new rooms lent things lead to, and the fewest that are enough; since when there was how much to lend | the run; only answers leave it, never a state |

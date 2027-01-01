@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Save};
 use crate::console::Console;
-use crate::counts::level;
+use crate::counts::{level, Hoard};
 use crate::dice::Dice;
 use crate::dreams::{Dreamer, Learned, Mark, Origin, Win};
 use crate::lines::Id;
@@ -118,7 +118,7 @@ impl OwnWorld {
         let mut its = OwnWorld { room, things, archive, starts: Vec::new(), legs: Vec::new() };
         for Origin { state, position, way_in } in origins {
             let memory = player.memory_of(state);
-            let copy = player.poked(state, holding(&its.things, &memory, &its.things));
+            let copy = player.poked(state, holding(&its.archive.hoard, &its.things, &memory, &its.things));
             let (_, now, camera) = player.play(&copy, *position, way_in);
             let memory = player.memory_of(&now);
             let place = player.whereabouts.place(camera.position, camera.scroll, &memory, &learned.play.pushed);
@@ -194,7 +194,7 @@ impl OwnWorld {
         let start = &self.starts[line.start];
         let memory = player.memory_of(&start.state);
         let mut comes = |held: &[Thing]| {
-            let copy = player.poked(&start.state, holding(&self.things, &memory, held));
+            let copy = player.poked(&start.state, holding(&self.archive.hoard, &self.things, &memory, held));
             let (rooms, now, _) = player.play(&copy, start.position, &line.presses);
             rooms.contains(&line.room) && player.outlives_coming_to(&now)
         };
@@ -234,12 +234,13 @@ fn least(mut works: usize, mut is_enough: impl FnMut(usize) -> bool) -> usize {
     works
 }
 
-/// Her memory, holding of the things these alone. Of an amount one is left, never 0: a shot from none left makes 255.
-fn holding(things: &[Thing], memory: &[u8], held: &[Thing]) -> BTreeMap<usize, u8> {
+/// Leave one of a consumable supply if she has it. Spending from zero can wrap to 255.
+fn holding(hoard: &Hoard, things: &[Thing], memory: &[u8], held: &[Thing]) -> BTreeMap<usize, u8> {
     let mut values = BTreeMap::new();
     for thing in things {
         let value = values.entry(thing.byte).or_insert(memory[thing.byte]);
-        *value = if thing.is_amount() { (*value).min(1) } else { *value & !thing.bits };
+        let supply = thing.is_amount() && hoard.supplies().any(|byte| byte == thing.byte);
+        *value = if supply { (*value).min(1) } else { *value & !thing.bits };
     }
     held.iter().for_each(|thing| { values.entry(thing.byte).and_modify(|value| *value = if thing.is_amount() { thing.least } else { *value | thing.bits }); });
     values
@@ -251,6 +252,17 @@ mod tests {
 
     use super::*;
     use crate::dreams::tests::{in_the_first_room, up_from_the_first_room, START_AT, TINY};
+
+    #[test]
+    fn leaving_out_a_counted_item_removes_even_the_first_one() {
+        use crate::counts::{Entry, Kind};
+
+        let hoard = Hoard(vec![Entry { byte: 0, mask: 255, kind: Kind::Item }, Entry { byte: 1, mask: 255, kind: Kind::Proven }]);
+        let things = [0, 1].map(|byte| Thing { byte, bits: 255, least: 3 });
+        let without_both = |memory: &[u8]| holding(&hoard, &things, memory, &[]);
+        assert_eq!(without_both(&[1, 3]), BTreeMap::from([(0, 0), (1, 1)]));
+        assert_eq!(without_both(&[3, 0]), BTreeMap::from([(0, 0), (1, 0)]));
+    }
 
     #[test]
     fn there_is_more_to_lend_with_a_new_thing_or_a_higher_level_of_one_and_not_when_a_lost_one_is_back() {
