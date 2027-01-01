@@ -340,15 +340,25 @@ pub fn rooms_wanted(world: &World) -> Ends {
     last_reached(world, numbers).map(|room| (room, reached.get(&room).cloned().unwrap_or_default())).into_iter().collect()
 }
 
-/// Where dreams look for a goal: the newest room unless an open goal already leads out of it; and while no unvisited goal is open, also the last reached end.
+/// Of these, the rooms that at most one other is known to touch, newest first.
+pub fn dead_ends(world: &World, rooms: &[Point]) -> Vec<Point> {
+    let beside = world.roads.beside();
+    let is_hall = |room| world.rooms.get(room).and_then(|its| beside.get(its)).is_some_and(|others| others.len() > 1);
+    let mut ends: Vec<Point> = rooms.iter().filter(|&room| !is_hall(room)).copied().collect();
+    ends.sort_by_key(|room| Reverse(world.rooms.get(room)));
+    ends
+}
+
+/// Where dreams look for a goal: while no unvisited goal is open, first the last reached end; then the dead ends, newest first, but for those that an open goal already leads out of.
 pub fn fronts(world: &World, rooms: &[Point]) -> Vec<Point> {
     let wanted = rooms_wanted(world);
     let doors_of_open: BTreeSet<Point> = wanted.iter()
         .filter(|(room, _)| !world.rooms.contains_key(*room))
         .flat_map(|(_, dreamt)| dreamt.from.values().flatten().map(|came| came.door))
         .collect();
-    let newest = rooms.iter().max_by_key(|&room| world.rooms.get(room));
-    rooms.iter().filter(|&&room| !doors_of_open.contains(&room) && (wanted.contains_key(&room) || Some(&room) == newest)).copied().collect()
+    let last_end = rooms.iter().copied().filter(|room| wanted.contains_key(room));
+    let others = dead_ends(world, rooms).into_iter().filter(|room| !wanted.contains_key(room) && !doors_of_open.contains(room));
+    last_end.chain(others).collect()
 }
 
 /// As told by the hoard of today
@@ -785,6 +795,7 @@ mod tests {
     use crate::lines::Id;
     use crate::turns::{who_goes, Means, Toward};
     use crate::progress::{progress, KnownWay, Progress, Took};
+    use crate::roads::Stand;
     use crate::place::Place;
     use crate::archive::{Archive, Entrance};
     use crate::lend::End;
@@ -1589,13 +1600,19 @@ mod tests {
     }
 
     #[test]
-    fn newest_room_remains_a_front_when_another_room_has_an_open_goal() {
-        let mut world = world_of(&[([0; 3], START), ([0; 3], STATUES)]);
-        world.rooms.insert([5, 5], 9);
-        world.dreams = vec![came(START, BEHIND, &[]); 3];
-        assert_eq!(fronts(&world, &[START, STATUES, [5, 5]]), [[5, 5]]);
+    fn dreams_look_for_a_goal_where_the_last_end_was_reached_then_in_the_dead_ends_newest_first_but_not_where_an_open_goal_is_known() {
+        let rooms = [START, STATUES, BEHIND, [5, 5]];
+        let mut world = world_of(&rooms.map(|room| ([0; 3], room)));
+        world.rooms = rooms.into_iter().zip(0..).collect();
+        for (room, before) in [(1, 0), (2, 1), (3, 2)] {
+            world.roads.ended(Stand { room, before: Some(before) }, &nothing(), &Gave::new(), &[]);
+        }
+        world.dreams.clear();
+        assert_eq!(fronts(&world, &rooms), [[5, 5], START]);
+        world.dreams = vec![came(START, STATUES, &[]); 3];
+        assert_eq!(fronts(&world, &rooms), [STATUES, [5, 5], START]);
         world.dreams.extend(vec![came([5, 5], [6, 5], &[]); 3]);
-        assert!(fronts(&world, &[START, STATUES, [5, 5]]).is_empty());
+        assert_eq!(fronts(&world, &rooms), [START]);
     }
 
     #[test]

@@ -514,19 +514,19 @@ fn origins(world: &World, saves: &[Id]) -> Result<Vec<Origin<Packed>>> {
     (0..dreams::ORIGINS).map(|k| if k % 2 == 1 { world.comes_in(saves[k % saves.len()]) } else { world.stands(saves[k / 2 % saves.len()]) }).collect()
 }
 
-/// The rooms whose turn it is, and the fronts as often as they may be. A room asked twice begins elsewhere the second time.
+/// The rooms whose turn it is, and the fronts as often as they may be: the first until dreams took as much there as play did, each next one up to half the share of the one before.
+/// A room asked twice begins elsewhere the second time.
 /// Something new to lend has the dead ends asked again, not all rooms: nearly all that was new opened nothing, and what did, mostly from there.
 fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, dice: &mut Dice) -> Result<Vec<Asked<Packed>>> {
     let may_count = world.may_count();
     let names = dreams::names(&world.dreams, &may_count, |byte| world.tally.counts(byte));
     let rooms: Vec<Point> = saves.keys().copied().collect();
-    let beside = world.roads.beside();
-    let is_hall = |room| world.rooms.get(&room).and_then(|its| beside.get(its)).is_some_and(|others| others.len() > 1);
-    let more_to_lend_since = |room| if is_hall(room) { 0 } else { world.lent.since() };
+    let dead_ends = goals::dead_ends(world, &rooms);
+    let more_to_lend_since = |room| if dead_ends.contains(&room) { world.lent.since() } else { 0 };
     let due = dreams::to_ask(&rooms, &world.dreams, |dream, end| world.is_way(end).then(|| world.door(dream, end)), &may_count, more_to_lend_since, world.played());
     let played_in = |room: &Point| world.archive.played.get(room).copied().unwrap_or(0);
-    let of_fronts = goals::fronts(world, &rooms).into_iter().flat_map(|room| {
-        let (times, frames) = dreams::more_of(room, &world.dreams, played_in(&room));
+    let of_fronts = goals::fronts(world, &rooms).into_iter().zip(0..).flat_map(|(room, before)| {
+        let (times, frames) = dreams::more_of(room, &world.dreams, played_in(&room).checked_shr(before).unwrap_or(0));
         repeat_n((room, frames), times)
     });
     due.into_iter().map(|room| (room, dreams::SHORTEST)).chain(of_fronts).map(|(room, frames)| {
@@ -686,6 +686,7 @@ mod tests {
         assert_eq!([asked(clock), asked(health)], [(false, vec![]), (true, vec![Move::down(health)])]);
     }
 
+    const OLDER: Point = [7, -3];
     const TOLD: Point = [4, -3];
     const FRONT: Point = [3, -3];
     const BEHIND: Point = [2, -3];
@@ -697,11 +698,14 @@ mod tests {
     /// Dec 31, 2026: dreams had told of a room, saves came there, and walked on into the next, of which no dream had. That was asked seven times in vain and not due again for
     /// 1.5 billion frames, while one asking in fifteen shows the way on.
     fn at_the_wall() -> World {
-        let mut world = world(&[[7, -3], TOLD, FRONT]);
-        world.rooms = [[7, -3], TOLD, FRONT].into_iter().zip(0..).collect();
+        let mut world = world(&[OLDER, TOLD, FRONT]);
+        world.rooms = [OLDER, TOLD, FRONT].into_iter().zip(0..).collect();
+        for (room, before) in [(1, 0), (2, 1)] {
+            world.roads.ended(Stand { room, before: Some(before) }, &Holding::default(), &Gave::new(), &[]);
+        }
         let in_vain = [TOLD, FRONT].iter().flat_map(|&room| (1..=7).map(move |k| Dream { room, asked_at: 1 << k, frames: dreams::SHORTEST, ..Dream::default() }));
-        world.dreams = repeat_n(came([7, -3], TOLD), 5).chain(in_vain).collect();
-        (world.frames, world.archive.played) = (129, [([7, -3], 999), (TOLD, 999), (FRONT, 30)].map(|(room, dreams)| (room, dreams * dreams::SHORTEST)).into_iter().collect());
+        world.dreams = repeat_n(came(OLDER, TOLD), 5).chain(in_vain).collect();
+        (world.frames, world.archive.played) = (129, [(OLDER, 999), (TOLD, 999), (FRONT, 30)].map(|(room, dreams)| (room, dreams * dreams::SHORTEST)).into_iter().collect());
         world
     }
 
@@ -714,24 +718,24 @@ mod tests {
     }
 
     #[test]
-    fn while_no_new_room_is_a_goal_ever_more_and_longer_dreams_go_where_she_is_stuck_until_they_took_as_much_as_play_from_there() {
+    fn ever_more_and_longer_dreams_go_to_the_fronts_until_the_first_took_as_much_as_play_from_there_and_each_next_half_the_share_before() {
         let mut world = at_the_wall();
-        world.archive.played.insert(TOLD, 10 * dreams::SHORTEST);
+        world.archive.played = [(TOLD, 10), (FRONT, 60), (OLDER, 60)].map(|(room, dreams)| (room, dreams * dreams::SHORTEST)).into_iter().collect();
         let mut lists = Vec::new();
         while let asked @ [_, ..] = &askings_now(&world)[..] {
-            lists.push([TOLD, FRONT].map(|room| asked.iter().filter(|asked| asked.room == room).map(|asked| asked.frames / 1000).collect::<Vec<_>>()));
+            lists.push([TOLD, FRONT, OLDER].map(|room| asked.iter().filter(|asked| asked.room == room).map(|asked| asked.frames / 1000).collect::<Vec<_>>()));
             world.dreams.extend(asked.iter().map(|asked| Dream { room: asked.room, asked_at: 129, frames: asked.frames, ..Dream::default() }));
         }
-        assert_eq!(lists, [[vec![59], vec![59, 59]], [vec![], vec![78, 78, 78]], [vec![], vec![106]]]);
+        assert_eq!(lists, [[vec![59], vec![59, 59], vec![50, 50]], [vec![], vec![78, 78, 78], vec![68]], [vec![], vec![106], vec![]]]);
     }
 
     #[test]
-    fn once_a_new_room_is_a_goal_the_last_one_reached_waits_like_any_other() {
+    fn once_a_new_room_is_a_goal_the_dead_end_before_it_waits_like_any_other() {
         let mut world = at_the_wall();
         world.dreams.extend(vec![came(FRONT, BEHIND); 2]);
-        assert!(asked_now(&world).len() > 1, "two may be luck");
+        assert!(asked_now(&world).contains(&FRONT), "two may be luck");
         world.dreams.push(came(FRONT, BEHIND));
-        assert!(asked_now(&world).is_empty());
+        assert!(!asked_now(&world).contains(&FRONT));
         world.rooms.insert(BEHIND, 3);
         assert!(asked_now(&world).contains(&FRONT), "somebody was there and nobody lives there");
     }
