@@ -335,15 +335,15 @@ fn newest_first(world: &World, rooms: impl Iterator<Item = Point>) -> Vec<Point>
     rooms
 }
 
-/// Where dreams look for a goal. First where there is a way on of which they don't know yet what it takes, or only old dreams know, newest first, for what is begun there is told soonest; then, while no unvisited goal
-/// is open, the last reached end; then the dead ends, newest first, but for those that an open goal already leads out of.
+/// Where dreams look for a goal, by their turn. First where there is a way on of which they don't know yet all that it takes, or only old dreams know of it, newest first: what is begun there
+/// is told soonest. Then, while no unvisited goal is open, the last reached end. Then the dead ends, newest first, but for those that an open goal already leads out of.
 pub fn fronts(world: &World, rooms: &[Point]) -> Vec<Point> {
     let (wanted, ways_on, of_old) = (rooms_wanted(world), world.ways_on(), world.ways_of_old());
     let doors_of_open: BTreeSet<Point> = wanted.iter()
         .filter(|(room, _)| !world.rooms.contains_key(*room))
         .flat_map(|(_, dreamt)| dreamt.from.values().flatten().map(|came| came.door))
         .collect();
-    let untold = newest_first(world, rooms.iter().copied().filter(|room| ways_on.get(room).map_or(of_old.contains(room), |is_sure| !is_sure)));
+    let untold = newest_first(world, rooms.iter().copied().filter(|room| ways_on.get(room).map_or(of_old.contains(room), |is_told| !is_told)));
     let last_end = rooms.iter().copied().filter(|room| wanted.contains_key(room));
     let others = dead_ends(world, rooms).into_iter().filter(|room| !doors_of_open.contains(room));
     let mut seen = BTreeSet::new();

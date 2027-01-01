@@ -294,11 +294,12 @@ impl World {
         (!needs.is_some_and(|needs| needs.iter().any(|thing| self.evidence.says_where(thing.byte)))).then_some(needs.is_some())
     }
 
-    /// The rooms that dreams got on from to where nobody stood yet, each with whether it is known of all those ways what they take.
+    /// The rooms that dreams got on from to where nobody stood yet, each with whether more dreams can't tell more of what any of those ways takes.
     pub fn ways_on(&self) -> BTreeMap<Point, bool> {
-        let new = self.dreams.iter().flat_map(|dream| dream.ends.iter().map(|end| (dream.room, end.room))).filter(|(_, end)| !self.rooms.contains_key(end));
-        new.filter_map(|(from, end)| Some((from, self.is_sure(from, end)?))).fold(BTreeMap::new(), |mut all, (from, is_sure)| {
-            *all.entry(from).or_insert(true) &= is_sure;
+        let new: BTreeSet<(Point, Point)> = self.dreams.iter().flat_map(|dream| dream.ends.iter().map(|end| (dream.room, end.room))).filter(|(_, end)| !self.rooms.contains_key(end)).collect();
+        let is_told = |from, end| self.loans.get(&from).is_some_and(|loans| !loans.may_tell_more(end));
+        new.into_iter().filter_map(|(from, end)| Some((from, self.is_sure(from, end)? && is_told(from, end)))).fold(BTreeMap::new(), |mut all, (from, is_told)| {
+            *all.entry(from).or_insert(true) &= is_told;
             all
         })
     }

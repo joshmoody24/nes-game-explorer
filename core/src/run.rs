@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{stderr, stdout, BufRead, BufReader};
-use std::iter::repeat_n;
 use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -516,8 +515,7 @@ fn origins(world: &World, saves: &[Id]) -> Result<Vec<Origin<Packed>>> {
     (0..dreams::ORIGINS).map(|k| if k % 2 == 1 { world.comes_in(saves[k % saves.len()]) } else { world.stands(saves[k / 2 % saves.len()]) }).collect()
 }
 
-/// The rooms whose turn it is, and the fronts as often as they may be: the first until dreams took as much there as play did, each next one up to half the share of the one before.
-/// A room asked twice begins elsewhere the second time.
+/// The rooms whose turn it is, and the fronts as often as they may be (more_of). A room asked twice begins elsewhere the second time.
 /// Until dreams got on from a room they are lent all there is, for nothing less can find a way that nobody knows of; from then on what the dice draw, so that they tell what it takes.
 /// Something new to lend has the dead ends asked again, not all rooms: nearly all that was new opened nothing, and what did, mostly from there.
 fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, things: &[Thing], dice: &mut Dice) -> Result<Vec<Asked<Packed>>> {
@@ -527,11 +525,8 @@ fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, things: &[Thing],
     let dead_ends = goals::dead_ends(world, &rooms);
     let more_to_lend_since = |room| if dead_ends.contains(&room) { world.lent.since() } else { 0 };
     let due = dreams::to_ask(&rooms, &world.dreams, |from, end| world.is_sure(from, end), &may_count, more_to_lend_since, world.played());
-    let played_in = |room: &Point| world.archive.played.get(room).copied().unwrap_or(0);
-    let of_fronts = goals::fronts(world, &rooms).into_iter().zip(0..).flat_map(|(room, before)| {
-        let (times, frames) = dreams::more_of(room, &world.dreams, played_in(&room).checked_shr(before).unwrap_or(0), world.played());
-        repeat_n((room, frames), times)
-    });
+    let played_in = |room| world.archive.played.get(&room).copied().unwrap_or(0);
+    let of_fronts = dreams::more_of(&goals::fronts(world, &rooms), &world.dreams, played_in, world.played());
     let all_hold: BTreeMap<Point, Held> = world.ways_on().into_keys().filter_map(|room| Some((room, goals::all_hold(world, saves.get(&room)?)))).collect();
     let drawn = |room, dice: &mut Dice| all_hold.get(&room).map(|held| loans::draw(things, |thing| world.archive.hoard.of_byte(held, thing.byte) & thing.bits, dice));
     due.into_iter().map(|room| (room, dreams::SHORTEST)).chain(of_fronts).map(|(room, frames)| {
@@ -581,6 +576,7 @@ mod tests {
     use crate::lend::{End, Thing};
     use crate::roads::{Gave, Holding, Roads, Stand};
     use std::collections::BTreeSet;
+    use std::iter::repeat_n;
 
     #[test]
     fn threads_go_on_with_what_was_translated_meanwhile() {
@@ -726,7 +722,7 @@ mod tests {
     }
 
     #[test]
-    fn ever_more_and_longer_dreams_go_to_the_fronts_until_the_first_took_as_much_as_play_from_there_and_each_next_half_the_share_before() {
+    fn ever_more_and_longer_dreams_go_to_the_fronts_until_the_first_took_as_much_as_play_from_there_and_meanwhile_each_next_half_the_share_before() {
         let mut world = at_the_wall();
         world.archive.played = [(TOLD, 10), (FRONT, 60), (OLDER, 60)].map(|(room, dreams)| (room, dreams * dreams::SHORTEST)).into_iter().collect();
         let mut lists = Vec::new();
@@ -734,7 +730,9 @@ mod tests {
             lists.push([TOLD, FRONT, OLDER].map(|room| asked.iter().filter(|asked| asked.room == room).map(|asked| asked.frames / 1000).collect::<Vec<_>>()));
             world.dreams.extend(asked.iter().map(|asked| Dream { room: asked.room, asked_at: 129, frames: asked.frames, ..Dream::default() }));
         }
-        assert_eq!(lists, [[vec![59], vec![59, 59], vec![22; 5]], [vec![], vec![78, 78, 78], vec![22; 5]], [vec![], vec![106], vec![]]], "from the oldest she soon got on, so there no dream is long");
+        assert_eq!(lists, [
+            [vec![59], vec![59; 2], vec![22; 5]], [vec![], vec![78; 3], vec![22; 10]], [vec![], vec![106; 4], vec![22; 10]], [vec![], vec![145; 2], vec![]], [vec![], vec![], vec![22; 30]],
+        ], "who is through makes room for the next; from the oldest she soon got on, so there no dream is long");
     }
 
     #[test]

@@ -909,7 +909,7 @@ fn new_run_with_an_end(name: &str) -> (PathBuf, World) {
     let (began, mut world) = read(&path, &game()).unwrap();
     let room = world.archive.saves().find_map(|(_, save)| save.place.room()).unwrap();
     let dream = Dream { room, tries: Some(0), ends: vec![End { room: [1 << 40, 0], at: 0, through: Vec::new() }], frames: 0, seed: 0, ..Dream::default() };
-    let dreams = vec![dream; 9];
+    let dreams = vec![dream; 30];
     world.dreamt(dreams.iter().map(|dream| (dream.clone(), Some(Vec::new()))).collect());
     let mut diary = Diary::open(&path, world.frames).unwrap();
     diary.note(Entry::Dreamt(dreams)).unwrap();
@@ -948,7 +948,7 @@ fn a_goal_leads_somebody_to_a_room_that_nobody_stood_in() {
         let (began, mut world) = read(&path, &game()).unwrap();
         let is_new = !world.rooms.contains_key(&BEHIND);
         let end = End { room: BEHIND, at: 0, through: vec![[2, 1], [2, 0]] };
-        world.dreamt(vec![(Dream { room: [2, 1], tries: Some(0), ends: vec![end], drawn: true, ..Dream::default() }, Some(Vec::new())); 9]);
+        world.dreamt(vec![(Dream { room: [2, 1], tries: Some(0), ends: vec![end], drawn: true, ..Dream::default() }, Some(Vec::new())); 30]);
         std::fs::remove_file(&path).unwrap();
         file::begin(&path, &began, &world).unwrap();
         go_on(&path, &game(), &Limits { seed, ..limits(500_000, 1) }).unwrap();

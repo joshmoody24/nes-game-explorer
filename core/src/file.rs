@@ -248,7 +248,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.pushed.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world, &*PRESSES, CELL)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 4165685908, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 2143364000, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]

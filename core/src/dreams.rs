@@ -8,6 +8,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::hash::BuildHasher;
+use std::iter::repeat_n;
 use std::rc::Rc;
 
 use anyhow::Result;
@@ -33,7 +34,7 @@ pub const NO_LUCK: usize = 3; // dreams: what fewer have in common, or told, may
 pub(crate) const A_TRY: u64 = 350 * FRAMES_PER_STEP as u64; // frames. Of 24 ways behind Metroid's statues once they were lent, 21 took more than 200 steps
 pub const SHORTEST: u64 = ORIGINS as u64 * A_TRY; // few, so that each room soon has its first
 const PATIENCE: u64 = 3; // times as long as half of those took that got on: at a hard wall 12 of 14 did within that
-const LATELY: u64 = 20_000_000; // frames
+const LATELY: u64 = 80_000_000; // frames: longer than a round of play, which at 200,000 places takes 50M
 // By feel; at Kraid's and Ridley's rooms 124 of 125 false names went by both:
 const NEAR: i64 = 2; // rooms
 const OF_THE_PLACE: f64 = 0.5;
@@ -238,21 +239,33 @@ pub fn to_ask(rooms: &[Point], before: &[Dream], is_sure: impl Fn(Point, Point) 
     due
 }
 
-/// How many dreams more a room gets at once that doesn't wait, and of how many frames each: as many frames as its dreams ever took, until they took as many as the tries begun there did.
+/// The dreams that the fronts get at once, by their turn, and of how many frames each: as many frames as the dreams there ever took, until they took as many as the tries begun there did.
 /// These frames are played; what is asked about them comes on top, and counts the next time. Nobody knows whether more dreams help or longer ones, so both grow alike. Once some got on,
-/// those tell how long it takes, and no dream goes on for much longer. Until then they take only some of the frames played lately: a room where much was played before it was asked would
-/// have them all at once.
-pub fn more_of(room: Point, before: &[Dream], played_there: u64, played: u64) -> (usize, u64) {
-    let its = || before.iter().filter(move |dream| dream.room == room);
-    let dreamt: u64 = its().map(|dream| dream.frames).sum();
-    let mut took: Vec<u64> = its().filter_map(|dream| dream.ends.first()).map(|end| end.at * A_TRY).collect();
-    took.sort_unstable();
-    let (each, most) = match took.get(took.len() / 2) {
-        None => (u64::MAX, (LATELY / 4).saturating_sub(its().filter(|dream| dream.asked_at + LATELY > played).map(|dream| dream.frames).sum())),
-        Some(median) => (PATIENCE * median, u64::MAX),
+/// those tell how long it takes, and no dream goes on for much longer. Together they take only some of the frames played lately, or she would hardly play. Each next front has half of what
+/// the one before it has, of both; only of what is left of the frames played lately the last has as much as the one before it. Who has had all of hers has no turn, or those behind her
+/// would wait for nobody.
+pub fn more_of(fronts: &[Point], before: &[Dream], played_in: impl Fn(Point) -> u64, played: u64) -> Vec<(Point, u64)> {
+    let half = |frames: u64, times: usize| frames.checked_shr(times as u32).unwrap_or(0);
+    let lacks = |room: Point, turn: usize| {
+        let its = || before.iter().filter(move |dream| dream.room == room);
+        let dreamt: u64 = its().map(|dream| dream.frames).sum();
+        let mut took: Vec<u64> = its().filter_map(|dream| dream.ends.first()).map(|end| end.at * A_TRY).collect();
+        took.sort_unstable();
+        let longest = took.get(took.len() / 2).map_or(u64::MAX, |median| PATIENCE * median);
+        let each = (dreamt * SHORTEST).isqrt().min(longest).max(SHORTEST);
+        let in_all = half(played_in(room), turn).saturating_sub(dreamt).min(dreamt);
+        (in_all >= each).then_some((room, each, in_all))
     };
-    let each = (dreamt * SHORTEST).isqrt().min(each).max(SHORTEST);
-    ((played_there.saturating_sub(dreamt).min(dreamt).min(most) / each) as usize, each)
+    let in_turn = fronts.iter().fold(Vec::new(), |mut in_turn, &room| {
+        in_turn.extend(lacks(room, in_turn.len()));
+        in_turn
+    });
+    let lately: u64 = before.iter().filter(|dream| dream.asked_at + LATELY > played && fronts.contains(&dream.room)).map(|dream| dream.frames).sum();
+    let left = (LATELY / 4).saturating_sub(lately);
+    in_turn.iter().enumerate().flat_map(|(turn, &(room, each, in_all))| {
+        let part = half(left, (turn + 1).min(in_turn.len() - 1));
+        repeat_n((room, each), (in_all.min(part) / each) as usize)
+    }).collect()
 }
 
 /// One room asked once, on one console.
@@ -568,13 +581,18 @@ fn without(marks: &[Mark], others: &[Mark]) -> Vec<Mark> {
     marks.iter().copied().filter(|mark| !others.contains(mark)).collect()
 }
 
-/// A one-sided binomial test: whether luck explains that something came so often and so often not: would it bring as much, if it brings it with this chance each time, in WRONG of all cases?
-pub(crate) fn is_luck(came: u32, not: u32, chance: f64) -> bool {
+/// A one-sided binomial test: how often luck brings something so often or oftener and not the other times, if it brings it with this chance each time
+pub(crate) fn luck(came: u32, not: u32, chance: f64) -> f64 {
     let all = came + not;
     // In logarithms: of a hundred thousand none has a chance that a number can hold.
     let one_more = |cases: f64, k: u32| cases + (chance / (1.0 - chance) * f64::from(all - k) / f64::from(k + 1)).ln();
-    let (fewer, _) = (0..came).fold((0.0, f64::from(all) * (1.0 - chance).ln()), |(fewer, cases), k| (fewer + cases.exp(), one_more(cases, k)));
-    fewer <= 1.0 - WRONG
+    let just_so_often = (0..came).fold(f64::from(all) * (1.0 - chance).ln(), one_more);
+    (came..=all).scan(just_so_often, |cases, k| Some(std::mem::replace(cases, one_more(*cases, k)).exp())).sum()
+}
+
+/// Whether luck explains that something came so often and so often not: would it bring as much in WRONG of all cases?
+pub(crate) fn is_luck(came: u32, not: u32, chance: f64) -> bool {
+    luck(came, not, chance) >= WRONG
 }
 
 /// Whether she who holds this memory could still win something: she lacks some of what the wins of a number leave, or nobody knows what that is.
@@ -1011,13 +1029,41 @@ pub(crate) mod tests {
     fn once_dreams_got_on_none_is_much_longer_and_before_that_they_take_some_of_the_frames_played_lately() {
         let vain = |asked_at, frames| Dream { room: HERE, asked_at, frames, ..Dream::default() };
         let on = |at| Dream { ends: vec![End { room: FAR, at, through: Vec::new() }], ..vain(1, 10_000_000) };
-        let more = |before: &[Dream], played| more_of(HERE, before, u64::MAX, played);
-        let in_all = |(times, each): (usize, u64)| times as u64 * each;
+        let more = |before: &[Dream], played| more_of(&[HERE], before, |_| u64::MAX, played);
+        let in_all = |dreams: Vec<(Point, u64)>| dreams.iter().map(|(_, frames)| frames).sum::<u64>();
         let [lately, long_ago] = [LATELY, 2 * LATELY].map(|played| in_all(more(&[vain(1, 3_000_000)], played)));
         assert!(lately <= LATELY / 4 - 3_000_000 && (2_500_000..=3_000_000).contains(&long_ago), "{lately}, {long_ago}");
-        let (times, each) = more(&[on(50), on(100), on(5000), vain(1, 30_000_000)], 2);
-        assert_eq!(each, PATIENCE * 100 * A_TRY);
-        assert!(in_all((times, each)) > 59_000_000, "as many frames in more dreams: {times}");
+        let told = [on(50), on(100), on(5000), vain(1, 30_000_000)];
+        let dreams = more(&told, 2 * LATELY);
+        assert!(!dreams.is_empty() && dreams.iter().all(|dream| *dream == (HERE, PATIENCE * 100 * A_TRY)), "{dreams:?}");
+        assert!(more(&told, 2).is_empty(), "those that got on took their part too");
+    }
+
+    #[test]
+    fn each_next_front_has_half_as_many_frames_and_all_together_never_more_than_dreams_may_take() {
+        const DREAMT: u64 = 50_000_000;
+        let rooms: Vec<Point> = (0..47).map(|k| [k, 0]).collect();
+        let before: Vec<Dream> = rooms.iter().map(|&room| Dream { room, asked_at: 1, frames: DREAMT, ..Dream::default() }).collect();
+        let of = |fronts: usize, played_in: &dyn Fn(Point) -> u64| {
+            let more = more_of(&rooms[..fronts], &before, played_in, 2 * LATELY);
+            rooms.iter().map(|room| more.iter().filter(|(one, _)| one == room).map(|(_, frames)| frames).sum::<u64>()).collect::<Vec<_>>()
+        };
+        let all = LATELY / 4;
+        let are = |frames: &[u64], eighths: &[u64]| frames.iter().zip(eighths).all(|(&frames, eighths)| (all / 10 * eighths..=all / 8 * eighths).contains(&frames)) && frames.iter().sum::<u64>() <= all;
+        for (fronts, eighths) in [(1, [8, 0, 0]), (2, [4, 4, 0]), (3, [4, 2, 2]), (47, [4, 2, 1])] {
+            let frames = of(fronts, &|_| u64::MAX);
+            assert!(are(&frames, &eighths), "{fronts}: {frames:?}");
+        }
+        assert!(are(&of(3, &|room| if room == rooms[0] { DREAMT } else { u64::MAX }), &[0, 4, 4]), "the first has had all of hers");
+        assert!(are(&of(3, &|_| DREAMT * 2 - 1), &[8, 0, 0]), "the second may dream half as much as was played there");
+    }
+
+    #[test]
+    fn what_fronts_dreamt_lately_is_no_longer_there_for_others() {
+        let took = |room, asked_at, frames| Dream { room, asked_at, frames, ..Dream::default() };
+        let in_all = |before: &[Dream]| more_of(&[HERE, FAR], before, |room| if room == HERE { 30_000_000 } else { u64::MAX }, 2 * LATELY).iter().map(|(_, frames)| frames).sum::<u64>();
+        let [idle, spent] = [1, 2 * LATELY].map(|lately| in_all(&[took(HERE, lately, 15_000_000), took(HERE, 1, 15_000_000), took(FAR, 1, 50_000_000)]));
+        assert!(idle > LATELY / 5 && (1..=LATELY / 4 - 15_000_000).contains(&spent), "{idle}, {spent}");
     }
 
     #[test]

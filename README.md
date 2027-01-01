@@ -37,9 +37,10 @@ later rooms play joins it by itself while a run plays on. All that goes to `~/ex
 
 **Dreams.** Between rounds of play, rooms whose answer could be another by now (`to_ask`) are asked with throwaway copies of their saves whose memory is changed. Only what is learnt from them stays,
 never a save. A dream is play in a world of its own: some copies hold everything any save holds, she plays on and saves as in real play, and whatever happens is asked further. She got on
-to a new room, by way of another new one: from then on the dreams of that room are lent only part of it, by dice, and what all held who got on is what that takes (`loans.rs`; `explorer show`
+to a new room, by way of another new one: from then on the dreams of that room are lent only part of it, by dice, and what those who got on held far oftener than luck has it is what that takes (`loans.rs`; `explorer show`
 tells the counts). Of a supply half of these loans are of the top level that any save holds.
-What every save in the room holds is never taken from her: it may be what the place is made of. A number moved: does it win her something if that goes on happening (`dreams.rs`; so she learns to wear
+What every save in the room holds is never taken from her: it may be what the place is made of. Where dreams look for a goal (`goals.rs`: fronts) they are more
+and longer. These share up to a quarter as many frames as were played lately: the first front half of them, each next one half as many as the one before. A number moved: does it win her something if that goes on happening (`dreams.rs`; so she learns to wear
 a monster down)?
 
 **Goals.** Up to half of the tries are for something: a room that dreams got on to and nobody stood in yet, or while none is known, a number moved on in the

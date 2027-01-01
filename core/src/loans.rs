@@ -1,5 +1,5 @@
 //! What many dreams of one room tell together. Each is lent other things, by dice, and only counts are kept: how many dreams were lent what, and how many of those got on to where. What a
-//! way takes is a view over the counts: what every dream held that got on there, once that can't be luck. So the next dreams only add to them, in any order.
+//! way takes is a view over the counts: what those that got on there held oftener than luck would have it. So the next dreams only add to them, in any order.
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;
 
@@ -7,9 +7,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::counts::{least, level, most_of};
 use crate::dice::Dice;
-use crate::dreams::{Win, COIN, WRONG};
+use crate::dreams::{luck, Win, COIN, WRONG};
 use crate::lend::Thing;
 use crate::place::Point;
+
+/// Dreams that got on: after so many it is said what that takes, whatever is still in doubt. At two hard walls, where 9 of 10 that got on held what helps, fewer often named nothing.
+const ENOUGH: u32 = 30;
 
 /// A loan by dice: each bit by a coin's toss, and so is the top level of each amount; otherwise any level below is as likely as any other, from none on. Within its level it is as likely as
 /// much as any: most ways that take a supply take much of it, and the rest tells how much is enough.
@@ -40,14 +43,14 @@ pub struct Loans {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Counts {
     dreams: u32,
-    /// Who isn't counted here held none of it
-    held: BTreeMap<Win, Held>,
+    /// By the level of how much they held of it. Who isn't counted here held none of it
+    held: BTreeMap<Win, BTreeMap<u8, Held>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Held {
-    /// How many held so much of it, by its level
-    by_level: BTreeMap<u8, u32>,
+    dreams: u32,
+    /// That any of them held
     least: u8,
 }
 
@@ -55,20 +58,24 @@ impl Counts {
     fn add(&mut self, lent: &[Thing]) {
         self.dreams += 1;
         for thing in lent {
-            let held = self.held.entry((thing.byte, thing.bits)).or_insert_with(|| Held { by_level: BTreeMap::new(), least: thing.least });
-            *held.by_level.entry(level(thing.least)).or_default() += 1;
-            held.least = held.least.min(thing.least);
+            let held = self.held.entry((thing.byte, thing.bits)).or_default().entry(level(thing.least)).or_insert(Held { dreams: 0, least: thing.least });
+            *held = Held { dreams: held.dreams + 1, least: held.least.min(thing.least) };
         }
     }
 
-    /// How many held this, and as much of it by its level
+    /// Who held this, and as much of it by its level
+    fn who_held(&self, thing: &Thing) -> impl Iterator<Item = &Held> + use<'_> {
+        let as_much = level(thing.least)..;
+        self.held.get(&(thing.byte, thing.bits)).into_iter().flat_map(move |by_level| by_level.range(as_much.clone())).map(|(_, held)| held)
+    }
+
     fn with(&self, thing: &Thing) -> u32 {
-        self.held.get(&(thing.byte, thing.bits)).map_or(0, |held| held.by_level.range(level(thing.least)..).map(|(_, dreams)| dreams).sum())
+        self.who_held(thing).map(|held| held.dreams).sum()
     }
 
     fn of_level(&self, thing: Win, level: u8) -> u32 {
-        let by_level = self.held.get(&thing).map(|held| &held.by_level);
-        if level == 0 { self.dreams - by_level.map_or(0, |by_level| by_level.values().sum()) } else { by_level.and_then(|by_level| by_level.get(&level).copied()).unwrap_or(0) }
+        let by_level = self.held.get(&thing);
+        if level == 0 { self.dreams - by_level.map_or(0, |by_level| by_level.values().map(|held| held.dreams).sum()) } else { by_level.and_then(|by_level| by_level.get(&level)).map_or(0, |held| held.dreams) }
     }
 }
 
@@ -78,19 +85,47 @@ impl Loans {
         ends.into_iter().for_each(|end| self.got_on.entry(end).or_default().add(lent));
     }
 
-    /// What it takes to get on to each room: whatever all held who did, and the least that any of them held of it. Not said of a room while the dice alone may well have given some bit to
-    /// all of them: they were lent so many things that luck has as many chances. Nothing is said of what no dream went without.
+    /// What it takes to get on to each room: what those who did held so much oftener than all dreams that luck hardly gives that to any of the things they were lent. Of a way that takes this
+    /// or that it is whatever most went with. Nothing is said of what no dream went without.
     pub fn needs(&self) -> impl Iterator<Item = (Point, Vec<Thing>)> + '_ {
         self.got_on.iter().filter_map(|(&end, got_on)| Some((end, self.needs_of(got_on)?)))
     }
 
+    /// None: nothing can be said yet. That nothing helps is only said after the most: where that is so they soon get on so often.
     fn needs_of(&self, got_on: &Counts) -> Option<Vec<Thing>> {
-        let may_be_luck = |thing: &Thing| self.share_with(thing).powi(got_on.dreams as i32) * self.all.held.len() as f64 > WRONG;
-        let held = got_on.held.iter().map(|(&(byte, bits), held)| Thing { byte, bits, least: held.least });
-        let by_all_who_got_on = held.filter(|thing| got_on.with(thing) == got_on.dreams && self.all.with(thing) < self.all.dreams);
-        let (unsure, needs): (Vec<Thing>, Vec<Thing>) = by_all_who_got_on.partition(may_be_luck);
-        // Of a level that most dreams were lent it takes very long to be sure, and nearly everybody has as much.
-        unsure.iter().all(Thing::is_amount).then_some(needs)
+        let varied = self.varied();
+        let may_be_luck = COIN.powi(got_on.dreams as i32) * varied.len() as f64 > WRONG;
+        // A level says too little: of a door that takes 5 shots, 4.
+        let that_was_enough = |thing: Thing| Thing { least: got_on.who_held(&thing).map(|held| held.least).min().unwrap_or(thing.least), ..thing };
+        let needs: Vec<Thing> = self.by_luck(got_on, &varied).into_iter().filter(|(by_luck, _)| *by_luck <= WRONG).map(|(_, thing)| that_was_enough(thing)).collect();
+        (got_on.dreams >= ENOUGH || !needs.is_empty() && !may_be_luck).then_some(needs)
+    }
+
+    /// Whether more dreams may tell more of what it takes to get on to there: nothing can be said yet, or another thing may well help too.
+    pub fn may_tell_more(&self, end: Point) -> bool {
+        self.got_on.get(&end).is_none_or(|got_on| {
+            let helps_perhaps = |(by_luck, _): (f64, Thing)| by_luck > WRONG && by_luck <= 1.0;
+            got_on.dreams < ENOUGH && (self.needs_of(got_on).is_none() || self.by_luck(got_on, &self.varied()).into_iter().any(helps_perhaps))
+        })
+    }
+
+    /// Of how many of these things luck would make as much as of this one, for those who got on: of each amount only the level of which that is the least, and the higher if no dream tells
+    /// two apart: that one was enough.
+    fn by_luck(&self, got_on: &Counts, things: &[Thing]) -> Vec<(f64, Thing)> {
+        let of = |thing: &Thing| luck(got_on.with(thing), got_on.dreams - got_on.with(thing), self.share_with(thing)) * things.len() as f64;
+        things.iter().map(|&thing| (of(&thing), thing)).fold(BTreeMap::<Win, (f64, Thing)>::new(), |mut all, one| {
+            all.entry((one.1.byte, one.1.bits)).and_modify(|best| if one.0 <= best.0 { *best = one }).or_insert(one);
+            all
+        }).into_values().collect()
+    }
+
+    /// Each bit, and each amount once for each of its levels, that some dreams were lent and some were not
+    fn varied(&self) -> Vec<Thing> {
+        let levels = |(&(byte, bits), by_level): (&Win, &BTreeMap<u8, Held>)| {
+            let all_levels = if bits == 255 { 1 } else { level(bits) }..=by_level.keys().max().copied().unwrap_or(0);
+            all_levels.map(move |level| Thing { byte, bits, least: least(level) })
+        };
+        self.all.held.iter().flat_map(levels).filter(|thing| self.all.with(thing) < self.all.dreams).collect()
     }
 
     /// Of all its dreams, the part that held all of these, as the dice have it: each by itself.
@@ -116,7 +151,7 @@ impl Loans {
         let amounts = self.all.held.keys().filter(|(_, bits)| *bits == 255);
         amounts.map(|&thing| {
             let of = |counts: &Counts, level| counts.of_level(thing, level);
-            let most = self.all.held[&thing].by_level.keys().max().copied().unwrap_or(0);
+            let most = self.all.held[&thing].keys().max().copied().unwrap_or(0);
             (thing.0, (0..=most).map(|level| (level, of(&self.all, level), self.got_on.get(&end).map_or(0, |got_on| of(got_on, level)))).collect())
         }).collect()
     }
@@ -127,7 +162,7 @@ impl Loans {
     /// As if dreams had told that getting on to there takes this.
     pub fn takes(&mut self, end: Point, things: &[Thing]) {
         self.got_on.remove(&end);
-        (0..20).for_each(|_| self.add(things, [end]));
+        (0..ENOUGH).for_each(|_| self.add(things, [end]));
         (0..200).for_each(|_| self.add(&[], []));
     }
 }
@@ -178,41 +213,49 @@ mod tests {
     fn what_all_hold_is_always_lent_and_nothing_is_said_of_it_until_dreams_went_without() {
         let all_hold = |thing: &Thing| match *thing { KEY => KEY.least, Thing { bits: 255, .. } => 5, _ => 0 };
         let mut dice = Dice::new(&[1]);
-        let lent: Vec<Vec<Thing>> = (0..60).map(|_| draw(&[SUIT, KEY, shots(20)], all_hold, &mut dice)).collect();
+        let lent: Vec<Vec<Thing>> = (0..100).map(|_| draw(&[SUIT, KEY, shots(20)], all_hold, &mut dice)).collect();
         assert!(lent.iter().all(|lent| lent.contains(&KEY) && lent.iter().any(|thing| thing.is_amount() && thing.least >= 5)));
         let mut loans = Loans::default();
         lent.iter().for_each(|lent| loans.add(lent, lent.contains(&SUIT).then_some(END)));
         assert_eq!(loans.needs_there(), Some(vec![SUIT]));
-        (0..30).for_each(|_| loans.add(&[SUIT, shots(5)], []));
+        (0..100).for_each(|_| loans.add(&[SUIT, shots(5)], []));
         assert_eq!(loans.needs_there(), Some(vec![SUIT, KEY]));
     }
 
     #[test]
-    fn what_all_held_who_got_on_is_needed_and_the_least_of_it() {
+    fn what_those_who_got_on_held_is_needed_and_the_least_that_was_enough() {
         assert_eq!(told(&[SUIT], 200).needs_there(), Some(vec![SUIT]));
         assert_eq!(told(&[SUIT, KEY, shots(9)], 1000).needs_there(), Some(vec![SUIT, KEY, shots(9)]));
         assert_eq!(told(&[], 200).needs_there(), Some(Vec::new()));
     }
 
     #[test]
-    fn nothing_is_said_while_luck_may_have_given_a_bit_to_all_who_got_on() {
-        let mut loans = Loans::default();
-        (0..9).for_each(|_| { loans.add(&[SUIT, KEY], [END]); loans.add(&[], []); });
-        assert_eq!(loans.needs_there(), Some(vec![SUIT, KEY]), "one in 2^9");
-        let mut of_many = loans.clone();
-        of_many.add(&[0, 1, 2, 3, 4, 5, 6, 7].map(|bit| Thing { byte: 7, bits: 1 << bit, least: 1 << bit }), []);
-        assert_eq!(of_many.needs_there(), None, "of ten things some would be in all nine by luck in more than 1 of 100 cases");
-        (0..9).for_each(|_| loans.add(&[SUIT, KEY], []));
-        assert_eq!(loans.needs_there(), None, "two of three dreams were lent them");
-        loans.add(&[], [END]);
-        assert_eq!(loans.needs_there(), Some(Vec::new()), "one got on with nothing");
+    fn a_need_stands_though_some_got_on_without() {
+        let mut loans = told(&[KEY, shots(16)], 200);
+        let needs = Some(vec![KEY, shots(16)]);
+        assert_eq!(loans.needs_there(), needs);
+        (0..3).for_each(|_| loans.add(&[SUIT, shots(1)], [END]));
+        assert_eq!(loans.needs_there(), needs);
     }
 
     #[test]
-    fn an_amount_that_nearly_all_dreams_held_bars_no_answer() {
-        let mut loans = Loans::default();
-        (0..9).for_each(|_| { loans.add(&[SUIT, shots(1)], [END]); loans.add(&[shots(1)], []); });
-        assert_eq!(loans.needs_there(), Some(vec![SUIT]));
+    fn what_is_sure_is_said_at_once_and_goes_on_being_asked_while_another_thing_may_help_too() {
+        let of = |with: u32, without: u32| {
+            let mut loans = Loans::default();
+            (0..100).for_each(|_| { loans.add(&[SUIT, KEY], []); loans.add(&[], []); });
+            (0..with).for_each(|_| loans.add(&[SUIT, KEY], [END]));
+            (0..without).for_each(|_| loans.add(&[SUIT], [END]));
+            (loans.needs_there(), loans.may_tell_more(END))
+        };
+        assert_eq!([of(5, 0), of(3, 3)], [(None, true), (None, true)], "luck gives it to all five in 1 of 32 cases");
+        assert_eq!([of(13, 0), of(9, 3)], [(Some(vec![SUIT, KEY]), false), (Some(vec![SUIT]), true)], "the key may help");
+        assert_eq!([of(5, 15), of(22, 8)], [(Some(vec![SUIT]), false), (Some(vec![SUIT]), false)], "it hardly does, and that much is enough");
+        assert!(!told(&[shots(16)], 30).may_tell_more(END), "the lower levels of what is needed are no other thing");
+    }
+
+    #[test]
+    fn that_nothing_helps_is_said_last() {
+        assert_eq!([30, 200].map(|dreams| told(&[], dreams / 2).needs_there()), [None, Some(Vec::new())]);
     }
 
     #[test]
