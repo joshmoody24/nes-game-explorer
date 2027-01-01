@@ -1,4 +1,4 @@
-//! the_loop RUN OUT M_FRAMES SEED [price ROOM_X,ROOM_Y BYTE=AMOUNT,BYTE=AMOUNT ..]: plays on from a run's file toward its goals with a few at a time (see play_on), and tells its way as a story.
+//! the_loop RUN OUT M_FRAMES SEED [X,Y: until somebody stands there | price ROOM_X,ROOM_Y BYTE=AMOUNT,BYTE=AMOUNT ..]: plays on from a run's file toward its goals with a few at a time (see play_on), and tells its way as a story.
 //! With price: what the goals cost who holds so much there, before and after dreams of M_FRAMES at most.
 mod can;
 mod dream;
@@ -10,14 +10,14 @@ mod way;
 use std::{collections::BTreeMap, path::{Path, PathBuf}};
 
 use anyhow::{Context, Result};
-use explorer_core::{console::Console, dreams, game, pool::Game, run, translate};
+use explorer_core::{console::Console, dreams, game, place::Point, pool::Game, run, translate};
 
 use way::Way;
 
 /// The whole of it.
-fn play_on(way: &mut Way, budget: u64) -> Result<()> {
+fn play_on(way: &mut Way, budget: u64, until: Option<Point>) -> Result<()> {
     let mut rounds = BTreeMap::new(); // that each goal had
-    while way.frames < budget {
+    while way.frames < budget && until.is_none_or(|room| !way.was_in(room)) {
         let Some(goal) = way.goal_with_fewest(&rounds) else {
             way.dream(None, dreams::SHORTEST << rounds.len())?; // of a way on from the front
             continue;
@@ -53,5 +53,6 @@ fn main() -> Result<()> {
         way.dream(Some(goal), args[3].parse::<u64>()? * 1_000_000)?;
         return way.tell_prices(&args[6..]);
     }
-    play_on(&mut way, args[3].parse::<u64>()? * 1_000_000)
+    let until = args.get(5).map(|room| way::point(room)).transpose()?;
+    play_on(&mut way, args[3].parse::<u64>()? * 1_000_000, until)
 }

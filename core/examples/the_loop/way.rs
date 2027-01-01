@@ -37,6 +37,10 @@ impl Way {
         println!("{:7.1}M {:5.0}s {what}", self.frames as f64 / 1e6, self.began.elapsed().as_secs_f64());
     }
 
+    pub fn was_in(&self, room: Point) -> bool {
+        self.world().rooms.contains_key(&room)
+    }
+
     pub fn goal_with_fewest(&self, rounds: &BTreeMap<Goal, u32>) -> Option<Goal> {
         goals::searches(&self.world()).into_iter().map(|(end, search)| wished(end, &search)).min_by_key(|goal| rounds.get(goal).copied().unwrap_or(0))
     }
@@ -172,11 +176,11 @@ impl Way {
 
     /// x,y byte=amount,byte=amount ..: the price of each goal for who comes into that room, were she to hold so much
     pub fn tell_prices(&self, args: &[String]) -> Result<()> {
-        let at: Vec<i64> = args[0].split(',').map(str::parse).collect::<Result<_, _>>()?;
+        let at = point(&args[0])?;
         let world = self.world();
         let hoard = &world.archive.hoard;
         let came_in = |id: Id, save: &Save| save.came_in.as_ref().is_some_and(|entrance| entrance.by == id);
-        let (id, save) = world.archive.saves().find(|(id, save)| save.place.room() == Some([at[0], at[1]]) && came_in(*id, save)).context("nobody came in there")?;
+        let (id, save) = world.archive.saves().find(|(id, save)| save.place.room() == Some(at) && came_in(*id, save)).context("nobody came in there")?;
         for one in world.pushed.iter().filter(|one| Some(one.room) == save.place.room()) {
             let fight = fights::to_its_end(&world, one).and_then(|moves| fights::fight(&world, moves, None));
             println!("NUMBER {} at {:?} from {:?}, {} marks; steps {:?}, uses {:?}", one.number, one.at, one.from, one.leaves.len(), fight.as_ref().map(|way| way.last.upto), fight.map(|way| way.uses));
@@ -232,4 +236,10 @@ fn rooms_before(world: &World, goal: Goal) -> Vec<Point> {
 /// As turns.rs's Toward::goal has it
 fn wished(end: Point, search: &goals::Search) -> Goal {
     search.asks.last.iter().find_map(|way| way.moves).unwrap_or(Goal::Stand(end))
+}
+
+/// x,y
+pub fn point(written: &str) -> Result<Point> {
+    let (x, y) = written.split_once(',').context("x,y")?;
+    Ok([x.parse()?, y.parse()?])
 }
