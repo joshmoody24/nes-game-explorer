@@ -303,6 +303,11 @@ impl World {
         })
     }
 
+    /// The rooms from where old dreams came into one that nobody stood in yet. Whether she gets on from there, only new ones can tell.
+    pub fn ways_of_old(&self) -> BTreeSet<Point> {
+        self.dreams.iter().filter(|dream| dream.came_into.iter().any(|new| !self.rooms.contains_key(&new.room))).map(|dream| dream.room).collect()
+    }
+
     pub fn came_to<'a>(&'a self, end: Point, dream: &'a Dream) -> Option<&'a End> {
         self.came(dream).find(|came| came.room == end)
     }

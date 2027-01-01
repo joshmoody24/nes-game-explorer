@@ -334,15 +334,15 @@ fn newest_first(world: &World, rooms: impl Iterator<Item = Point>) -> Vec<Point>
     rooms
 }
 
-/// Where dreams look for a goal. First where there is a way on of which they don't know yet what it takes, newest first, for what is begun there is told soonest; then, while no unvisited goal
+/// Where dreams look for a goal. First where there is a way on of which they don't know yet what it takes, or only old dreams know, newest first, for what is begun there is told soonest; then, while no unvisited goal
 /// is open, the last reached end; then the dead ends, newest first, but for those that an open goal already leads out of.
 pub fn fronts(world: &World, rooms: &[Point]) -> Vec<Point> {
-    let (wanted, ways_on) = (rooms_wanted(world), world.ways_on());
+    let (wanted, ways_on, of_old) = (rooms_wanted(world), world.ways_on(), world.ways_of_old());
     let doors_of_open: BTreeSet<Point> = wanted.iter()
         .filter(|(room, _)| !world.rooms.contains_key(*room))
         .flat_map(|(_, dreamt)| dreamt.from.values().flatten().map(|came| came.door))
         .collect();
-    let untold = newest_first(world, rooms.iter().copied().filter(|room| ways_on.get(room) == Some(&false)));
+    let untold = newest_first(world, rooms.iter().copied().filter(|room| ways_on.get(room).map_or(of_old.contains(room), |is_sure| !is_sure)));
     let last_end = rooms.iter().copied().filter(|room| wanted.contains_key(room));
     let others = dead_ends(world, rooms).into_iter().filter(|room| !doors_of_open.contains(room));
     let mut seen = BTreeSet::new();
@@ -790,7 +790,7 @@ mod tests {
     use crate::counts::{least, Entry, Tally};
     use crate::fights::{Costs, Taken};
     use crate::dice::Dice;
-    use crate::dreams::{Pushed, Dream, Found, Move};
+    use crate::dreams::{Pushed, Dream, Entered, Found, Move};
     use crate::keep::Visit;
     use crate::play::Tried;
     use crate::packed::Packed;
@@ -1610,6 +1610,20 @@ mod tests {
         assert_eq!(fronts(&world, &rooms), [START, [5, 5]], "what is told is a goal");
         got_on(&mut world, [5, 5], [6, 5], &[], 3);
         assert_eq!(fronts(&world, &rooms), [START]);
+    }
+
+    #[test]
+    fn a_way_that_only_old_dreams_know_of_makes_the_first_front_until_new_ones_tell_or_somebody_went_it() {
+        let mut world = world_of(&[([0; 3], START), ([0; 3], STATUES)]);
+        world.rooms.insert([5, 5], 9);
+        world.dreams = vec![Dream { room: STATUES, came_into: vec![Entered { room: [8, 8] }], ..Dream::default() }];
+        let its = |world: &World| fronts(world, &[STATUES, [5, 5]]);
+        assert_eq!(its(&world), [STATUES, [5, 5]]);
+        let mut told = world.clone();
+        got_on(&mut told, STATUES, [8, 9], &[HIS], 3);
+        assert_eq!(its(&told), [[5, 5]]);
+        world.rooms.insert([8, 8], 4);
+        assert_eq!(its(&world), [[5, 5], STATUES], "a dead end like any other");
     }
 
     #[test]

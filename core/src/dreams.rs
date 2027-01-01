@@ -154,9 +154,12 @@ pub struct Dream {
     /// The frames played by then; 0: dreams of before Dec 31, 2026, don't say
     #[serde(default)]
     pub asked_at: u64,
-    /// Each room once. Dreams of before Jan 2, 2027, wrote another list, of the rooms she only came into: that is not read any more
+    /// Each room once
     #[serde(default, rename = "got_on")]
     pub ends: Vec<End>,
+    /// What dreams of before Jan 2, 2027, tell instead: new rooms she came into, whether she got on from there or not
+    #[serde(default, rename = "ends")]
+    pub came_into: Vec<Entered>,
     pub found: Vec<Found>,
     /// Of what an earlier asking or try had named
     pub again: Vec<Again>,
@@ -168,6 +171,11 @@ pub struct Dream {
     /// With all that was asked of what happened in them
     pub frames: u64,
     pub seed: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Entered {
+    pub room: Point,
 }
 
 /// How often a name held when it was asked again, and how often not; never either if its number didn't move, or she held already what it leaves.
@@ -265,7 +273,7 @@ pub fn ask(console: &mut Console, packer: &mut Packer, whereabouts: &Whereabouts
     }
     moves.ask(&mut player, &mut dice);
     let again = moves.again.into_iter().map(|(number, [held, failed])| Again { number, held, failed }).collect();
-    Ok(Dream { room: asked.room, asked_at: asked.at, ends, found: moves.found.into_values().collect(), again, drawn: asked.drawn.is_some(), tries: Some(played.div_ceil(A_TRY)), frames: player.frames, seed: asked.seed })
+    Ok(Dream { room: asked.room, asked_at: asked.at, ends, came_into: Vec::new(), found: moves.found.into_values().collect(), again, drawn: asked.drawn.is_some(), tries: Some(played.div_ceil(A_TRY)), frames: player.frames, seed: asked.seed })
 }
 
 /// A try, step by step.
@@ -986,6 +994,17 @@ pub(crate) mod tests {
         }
         assert_eq!(before.iter().map(|dream| dream.asked_at).collect::<Vec<_>>(), [10, 11, 13, 17, 25, 41, 73]);
         assert_eq!([73, 74].map(|since| to_ask(&[HERE], &before, anywhere, any, |_| since, 100)), [vec![], vec![HERE]]);
+    }
+
+    #[test]
+    fn a_room_that_an_old_dream_came_into_is_read_as_no_end() {
+        #[derive(Serialize)]
+        struct OldEnd { room: Point, took: Vec<(usize, u8, u8)>, at: u64 }
+        #[derive(Serialize)]
+        struct Old { room: Point, ends: Vec<OldEnd>, found: [(); 0], again: [(); 0], tries: u64, frames: u64, seed: i64 }
+        let old = Old { room: HERE, ends: vec![OldEnd { room: FAR, took: vec![(5, 255, 9)], at: 7 }], found: [], again: [], tries: 7, frames: 9, seed: 1 };
+        let read: Dream = rmp_serde::from_slice(&rmp_serde::to_vec_named(&old).unwrap()).unwrap();
+        assert_eq!((read.ends, read.came_into), (Vec::new(), vec![Entered { room: FAR }]));
     }
 
     #[test]
