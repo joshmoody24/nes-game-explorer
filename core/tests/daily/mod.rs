@@ -236,7 +236,7 @@ fn dreams_of_the_first_boss(standing: Option<u8>, killers: bool, names: Leaves) 
     let (rooms, play) = (&FxHashSet::from_iter([[1, 0]]), &with_shots(&[], [1, 0]));
     std::thread::scope(|scope| {
         let askings: Vec<_> = (0..4).map(|seed| {
-            let asked = Asked { room: [1, 0], origins: origins(), names: names.clone(), at: 0, frames: SHORTEST, seed };
+            let asked = Asked { room: [1, 0], origins: origins(), names: names.clone(), drawn: None, at: 0, frames: SHORTEST, seed };
             scope.spawn(move || asked_often(&mut game().console().unwrap(), Learned { never_changed, lasting, things, rooms, play }, asked))
         }).collect();
         askings.into_iter().map(|asking| asking.join().unwrap()).collect()
@@ -265,9 +265,9 @@ fn a_boss_out_of_reach_is_named_and_no_other_byte() {
 #[ignore = "tools/test daily"]
 fn a_name_is_asked_again_only_of_who_lacks_some_of_what_it_leaves() {
     const KILLED: Mark = (DEAD, 1, 1);
-    let times = |leaves: &[Mark]| dreams_of_the_first_boss(Some(5), false, Leaves::from([(Move::down(HEALTH), leaves.to_vec())])).iter().flat_map(|dream| &dream.again).map(|again| again.held + again.failed).sum::<u32>();
-    assert_eq!(times(&[KILLED]), 0);
-    assert!(times(&[KILLED, (HEALTH, 255, 255)]) > 0, "nobody holds the second");
+    let asking = |leaves: &[Mark]| dreams_of_the_first_boss(Some(5), false, Leaves::from([(Move::down(HEALTH), leaves.to_vec())])).iter().filter(|dream| dream.again.iter().any(|again| again.held + again.failed > 0)).count();
+    assert!(asking(&[KILLED]) <= 1, "2 of 48 dreams do, when this was written");
+    assert!(asking(&[KILLED, (HEALTH, 255, 255)]) >= 2, "nobody holds the second");
 }
 
 /// She has one shot and the door takes five: each hit raises a number, and from the fifth on every hit opens it.
@@ -285,10 +285,9 @@ fn a_door_that_takes_more_shots_than_she_has_is_named_by_its_hits() {
 #[test]
 #[ignore = "tools/test daily"]
 fn a_room_that_is_open_anyway_takes_nothing() {
-    let dreams = AtADoor::new("TINY_TWO_DOORS_ROM", 5, &[6, 2, 7], |memory| memory[795] != 0, &[]).dreams(&[SHOTS], &with_shots(&[], [1, 1]), 12, asked_often);
-    let took: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).map(|end| &end.took).collect();
-    println!("{took:?}");
-    assert!(took.len() >= 12 && took.iter().all(|took| took.is_empty()), "{took:?}");
+    let loans = AtADoor::new("TINY_TWO_DOORS_ROM", 5, &[6, 2, 7], |memory| memory[795] != 0, &[]).loans(&[SHOTS], &with_shots(&[], [1, 1]), 20, 100_000);
+    let needs: Vec<_> = loans.needs().collect();
+    assert!(!needs.is_empty() && needs.iter().all(|(_, needs)| needs.is_empty()), "{needs:?} of {loans:?}");
 }
 
 #[test]

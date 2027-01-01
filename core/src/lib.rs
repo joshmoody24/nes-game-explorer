@@ -18,6 +18,7 @@ pub mod keep;
 pub mod lend;
 pub mod lines;
 pub mod listening;
+pub mod loans;
 mod memory;
 pub mod packed;
 pub mod place;

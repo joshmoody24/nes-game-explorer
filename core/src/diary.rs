@@ -18,7 +18,7 @@ use crate::play::How;
 use crate::progress::Progress;
 
 /// Raised when an Entry changes. Some diaries of format 7 are from branches of Dec 30: `halvings` is another number there (FINDINGS, "Few groups, the nearest first").
-const FORMAT: u64 = 17;
+const FORMAT: u64 = 18;
 const LEVEL: i32 = 9; // of zstd
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -237,7 +237,7 @@ mod tests {
     use crate::counts::{self, Kind};
     use crate::goals::Sent;
     use crate::dreams::{Again, Found, Move};
-    use crate::lend::{End, Thing};
+    use crate::lend::End;
     use crate::progress::{KnownWay, Need, Saver, Took};
 
     fn told(run: &Path) -> Vec<u64> {
@@ -248,9 +248,8 @@ mod tests {
     fn entries() -> [Entry; 3] {
         let numbers = [Move::down(300), Move { byte: 300, rises: true }];
         let found = numbers.map(|number| Found { number, marks: vec![(1, 2, 2)], wins: 7, tries: 8, at: Some(3), before: None, began: None }).to_vec();
-        let took = vec![Thing { byte: 300, bits: 255, least: 4 }];
-        let ends = vec![End { room: [0, 0], took, at: 2, through: vec![[-1, 2]] }];
-        let dream = Dream { room: [-1, 2], asked_at: 3, ends, found, again: vec![Again { number: numbers[0], held: 5, failed: 6 }], tries: Some(16), frames: 9, seed: -5 };
+        let ends = vec![End { room: [0, 0], at: 2, through: vec![[-1, 2]] }];
+        let dream = Dream { room: [-1, 2], asked_at: 3, ends, found, again: vec![Again { number: numbers[0], held: 5, failed: 6 }], drawn: true, tries: Some(16), frames: 9, seed: -5 };
         let there = Place::Scroll { room: [1, 2], cell: [3, 4], pushed: Some((numbers[1], 5)) };
         let saves = [(1, there), (3, Place::Beaten)].map(|(id, place)| Made { id: Id(id), place, steps: 1 }).to_vec();
         let aim = Some(Aim { end: [7, 8], next: Some([6, 8]), first: Some((300, 2)), sent: Sent::Nearest { price: 400, missing: 1, shortfall: 5 } });
@@ -265,7 +264,7 @@ mod tests {
     fn diaries_hold_what_this_format_says() {
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &postcard::to_stdvec(&entries()).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 625039120, "what a diary holds changed, and it is read by position, whatever a field's default: raise FORMAT, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 1216285278, "what a diary holds changed, and it is read by position, whatever a field's default: raise FORMAT, and then put this number here");
     }
 
     #[test]

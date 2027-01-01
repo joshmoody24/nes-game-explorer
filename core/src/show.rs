@@ -8,9 +8,10 @@ use anyhow::{Context, Result};
 use serde::Deserialize;
 
 use crate::console::Console;
-use crate::counts::{Entry, Kind};
+use crate::counts::{least, Entry, Kind};
 use crate::goals::Goal;
 use crate::lines::Id;
+use crate::loans::Loans;
 use crate::packed::Packer;
 use crate::place::Point;
 use crate::progress::{progress, rooms, Need, Progress, Saver};
@@ -41,10 +42,14 @@ impl Names {
                 format!("to move byte {byte} {} in {}", if kind == Kind::Down { format!("down to {}", !least) } else { format!("up to {least}") }, at(room))
             }
             Goal::Hold { what, least, .. } if what.is_amount() => {
-                format!("{least} {}", self.most.iter().find(|(_, byte)| **byte == what.byte).map_or(format!("of byte {}", what.byte), |(name, _)| name.clone()))
+                format!("{least} {}", self.amount(what.byte).unwrap_or(format!("of byte {}", what.byte)))
             }
             Goal::Hold { what, .. } => self.has.iter().find(|(_, (byte, mask))| *byte == what.byte && mask & what.mask != 0).map_or(format!("{}&{}", what.byte, what.mask), |(name, _)| name.clone()),
         }
+    }
+
+    fn amount(&self, byte: usize) -> Option<String> {
+        self.most.iter().find(|(_, its)| **its == byte).map(|(name, _)| name.clone())
     }
 
     fn goals<'a>(&self, goals: impl IntoIterator<Item = &'a Goal>) -> String {
@@ -93,6 +98,22 @@ pub fn say(Progress { goal, ways, needs, going, lost, left_out, foremost, fulles
     let takes = if takes.is_empty() { "nothing that is known".into() } else { takes.join(", ") };
     let left_out = left_out.map_or(String::new(), |many| format!(", {many} are left out, for they are there already or hold no more than the fullest who came"));
     [names.goal(goal), format!("in the way: {in_the_way}"), format!("{going} go there, {lost} know no way{left_out}"), format!("foremost: {}", saver(foremost)), format!("fullest: {}", saver(fullest)), format!("takes {takes}")]
+}
+
+/// What dreams that were lent by dice tell of each way to where nobody stood yet: how many got on, what that takes, and of each supply how many got on with how much of it.
+fn ways_on(loans: &BTreeMap<Point, Loans>, is_new: impl Fn(Point) -> bool, is_supply: impl Fn(usize) -> bool, names: &Names) -> Vec<String> {
+    let ways = loans.iter().flat_map(|(from, loans)| loans.got_on().map(move |(end, got_on)| (from, loans, end, got_on))).filter(|(_, _, end, _)| is_new(*end));
+    ways.flat_map(|(from, loans, end, got_on)| {
+        let takes = loans.needs().find(|(room, _)| *room == end).map_or("nobody can say yet what it takes".into(), |(_, needs)| match &needs[..] {
+            [] => "it takes nothing".into(),
+            needs => format!("it takes {}", names.goals(&needs.iter().copied().map(Goal::from).collect::<Vec<_>>())),
+        });
+        let curve = |(byte, curve): (usize, Vec<(u8, u32, u32)>)| {
+            let levels: Vec<String> = curve.iter().map(|&(level, lent, got_on)| format!("{}: {got_on}/{lent}", least(level))).collect();
+            format!("    got on by the least {} lent: {}", names.amount(byte).unwrap_or(format!("of byte {byte}")), levels.join(", "))
+        };
+        std::iter::once(format!("way on: from {} to {}, {got_on} of {} dreams got on, {takes}", at(*from), at(end), loans.dreams())).chain(loans.curves(end).into_iter().filter(|(byte, _)| is_supply(*byte)).map(curve)).collect::<Vec<_>>()
+    }).collect()
 }
 
 /// The highest value of something that any of some saves has, how many have it, and the shortest way to one.
@@ -156,6 +177,8 @@ pub fn write(out: &mut impl Write, first: &[u8], world: &World, console: &Consol
     if goals.is_empty() {
         writeln!(out, "goal: none, for no dream surely showed a way on that anybody could go")?;
     }
+    let is_supply = |byte| world.archive.hoard.0.iter().any(|entry| entry.byte == byte && entry.is_amount());
+    ways_on(&world.loans, |room| !world.rooms.contains_key(&room), is_supply, names).iter().try_for_each(|line| writeln!(out, "{line}"))?;
     writeln!(out, "beaten: {}{}", u8::from(world.beaten.is_some()), world.beaten.map_or(String::new(), |id| format!("  (save {})", id.0)))?;
     writeln!(out, "{}", programs(world))?;
     for (name, has) in names.has.keys().zip(&has) {
@@ -170,6 +193,7 @@ pub fn write(out: &mut impl Write, first: &[u8], world: &World, console: &Consol
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lend::Thing;
     use crate::progress::{KnownWay, Took};
 
     #[test]
@@ -199,5 +223,16 @@ mod tests {
         assert!(told(hold(5, 255, Kind::Up, 7, Some([1, 2])), both(4), [4, 4]).contains("in the way: only to move it on, for 4 saves hold all"));
         assert!(told(Goal::Stand([0, 0]), Vec::new(), [4, 4]).contains("in the way: no dream tells what it takes; 3 go there"));
         assert!(told(hold(5, 255, Kind::Up, 7, Some([1, 2])), Vec::new(), [0, 0]).starts_with("to move byte 5 up to 7 in 1,2;"));
+    }
+    #[test]
+    fn of_a_way_on_it_is_told_what_it_takes_and_who_got_on_with_how_much_of_a_supply() {
+        let names = Names { has: [("kraid killed".to_string(), (1, 2))].into(), most: [("missiles".to_string(), 2)].into() };
+        let (his, missiles) = (Thing { byte: 1, bits: 2, least: 2 }, Thing { byte: 2, bits: 255, least: 3 });
+        let mut loans = Loans::default();
+        (0..9).for_each(|_| { loans.add(&[his, missiles], [[3, 0]]); loans.add(&[], []); });
+        loans.add(&[missiles, Thing { byte: 3, bits: 255, least: 1 }], [[4, 0]]);
+        let told = ways_on(&[([1, 0], loans)].into(), |room| room == [3, 0], |byte| byte == 2, &names);
+        assert_eq!(told, ["way on: from 1,0 to 3,0, 9 of 19 dreams got on, it takes kraid killed, 3 missiles", "    got on by the least missiles lent: 0: 0/9, 1: 0/0, 2: 9/10"]);
+        assert!(ways_on(&[([1, 0], Loans::default())].into(), |_| true, |_| true, &names).is_empty());
     }
 }

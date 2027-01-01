@@ -1,6 +1,6 @@
 //! All a run knows. Its file holds this and nothing else of what happened (file.rs): what isn't kept here is forgotten.
 #![forbid(unsafe_code)]
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
@@ -14,6 +14,7 @@ use crate::dice::Dice;
 use crate::fights::{fought, AllCosts};
 use crate::goals::{self, Goal};
 use crate::lend::{End, Lent, Thing};
+use crate::loans::Loans;
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
@@ -34,7 +35,13 @@ pub struct World {
     /// What the dreams could be lent
     #[serde(default)]
     pub lent: Lent,
-    #[serde(skip)] // these follow from the dreams (World::learn_pushed)
+    /// What the dreams of each room were lent by dice, and how many of those got on
+    #[serde(default)]
+    pub loans: BTreeMap<Point, Loans>,
+    /// What it takes to get on from one room to another, where enough dreams did; this and the next follow from the dreams (World::learn_pushed)
+    #[serde(skip)]
+    pub needs: BTreeMap<(Point, Point), Vec<Thing>>,
+    #[serde(skip)]
     pub pushed: Vec<Pushed>,
     /// By every try, whether or not a save was kept where it came to or of what it won: where the crowd has long been, nothing new is
     pub roads: Roads,
@@ -66,6 +73,8 @@ impl World {
             evidence: Evidence::default(),
             dreams: Vec::new(),
             lent: Lent::default(),
+            loans: BTreeMap::new(),
+            needs: BTreeMap::new(),
             pushed: Vec::new(),
             roads: Roads::default(),
             costs: AllCosts::new(),
@@ -126,13 +135,17 @@ impl World {
         self.roads.things.extend(self.archive.hoard.supplies().map(|byte| (byte, 255))); // a fight may use up what no dream took
     }
 
-    pub fn dreamt(&mut self, dreams: Vec<Dream>) {
-        let frames: u64 = dreams.iter().map(|dream| dream.frames).sum();
+    /// Each with what it was lent, if that was drawn by dice.
+    pub fn dreamt(&mut self, dreams: Vec<(Dream, Option<Vec<Thing>>)>) {
+        let frames: u64 = dreams.iter().map(|(dream, _)| dream.frames).sum();
         (self.frames, self.dreamt) = (self.frames + frames, self.dreamt + frames);
         self.learned_at += frames; // or after many dreams nobody would play before the next
-        self.roads.things.extend(goals::taken(&dreams)); // from here on tries say how much they held of it
-        self.dreams.extend(dreams);
+        for (dream, drawn) in dreams {
+            if let Some(lent) = drawn { self.loans.entry(dream.room).or_default().add(&lent, dream.ends.iter().map(|end| end.room)) }
+            self.dreams.push(dream);
+        }
         self.learn_pushed();
+        self.roads.things.extend(self.needs.values().flatten().map(|thing| (thing.byte, thing.bits))); // from here on tries say how much they held of it
     }
 
     /// Whether a number that dreams named can be a fight, whatever they say of it.
@@ -143,8 +156,13 @@ impl World {
         move |number| bytes.contains(&number.byte)
     }
 
-    /// Which numbers win something, by all that is known; and no save keeps a place by one that no longer does.
+    fn learn_needs(&mut self) {
+        self.needs = self.loans.iter().flat_map(|(&from, loans)| loans.needs().map(move |(end, needs)| ((from, end), needs))).collect();
+    }
+
+    /// What the ways on take and which numbers win something, by all that is known; and no save keeps a place by one that no longer does.
     pub fn learn_pushed(&mut self) {
+        self.learn_needs();
         let may_count = self.may_count();
         self.pushed = pushed(&self.dreams, |byte| self.tally.counts(byte)).into_iter().filter(|one| may_count(one.number)).collect();
         // What an end is may change with each dream. But places made one can't be parted again: so where numbers win, sure once is enough.
@@ -259,19 +277,30 @@ impl World {
 
     /// A copy of as much of it as turns::who_goes looks at.
     pub fn for_who_goes(&self) -> World {
-        let World { archive, tally, evidence, pushed, roads, costs, rooms, frames, dreamt, tries, .. } = self;
+        let World { archive, tally, evidence, loans, needs, pushed, roads, costs, rooms, frames, dreamt, tries, .. } = self;
         let dreams = self.dreams.iter().map(|dream| Dream { again: Vec::new(), ..dream.clone() }).collect();
         let (archive, pushed, roads) = (archive.clone(), pushed.clone(), roads.clone());
-        World { archive, tally: tally.clone(), evidence: evidence.clone(), pushed, roads, costs: costs.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
+        World { archive, tally: tally.clone(), evidence: evidence.clone(), loans: loans.clone(), needs: needs.clone(), pushed, roads, costs: costs.clone(), rooms: rooms.clone(), dreams, frames: *frames, dreamt: *dreamt, tries: *tries, ..World::new(Vec::new(), &[], 0) }
     }
 
-    /// The rooms a dream came to, but for those it came to by being lent another whereabouts: it saw no way there.
+    /// The rooms a dream got on to, where it is known what that takes.
     pub fn came<'a>(&'a self, dream: &'a Dream) -> impl Iterator<Item = &'a End> {
-        dream.ends.iter().filter(|end| self.is_way(end))
+        dream.ends.iter().filter(|end| self.is_sure(dream.room, end.room) == Some(true))
     }
 
-    pub fn is_way(&self, end: &End) -> bool {
-        end.took.iter().all(|thing| !self.evidence.says_where(thing.byte))
+    /// Of a way that some dream went, whether it is known what it takes. None: it is none, for it takes being lent another whereabouts.
+    pub fn is_sure(&self, from: Point, end: Point) -> Option<bool> {
+        let needs = self.needs.get(&(from, end));
+        (!needs.is_some_and(|needs| needs.iter().any(|thing| self.evidence.says_where(thing.byte)))).then_some(needs.is_some())
+    }
+
+    /// The rooms that dreams got on from to where nobody stood yet, each with whether it is known of all those ways what they take.
+    pub fn ways_on(&self) -> BTreeMap<Point, bool> {
+        let new = self.dreams.iter().flat_map(|dream| dream.ends.iter().map(|end| (dream.room, end.room))).filter(|(_, end)| !self.rooms.contains_key(end));
+        new.filter_map(|(from, end)| Some((from, self.is_sure(from, end)?))).fold(BTreeMap::new(), |mut all, (from, is_sure)| {
+            *all.entry(from).or_insert(true) &= is_sure;
+            all
+        })
     }
 
     pub fn came_to<'a>(&'a self, end: Point, dream: &'a Dream) -> Option<&'a End> {
@@ -308,10 +337,19 @@ impl World {
 }
 
 #[cfg(test)]
+impl World {
+    /// As if dreams had told that getting on from one room to the other takes this.
+    pub fn takes(&mut self, from: Point, end: Point, things: &[Thing]) {
+        self.loans.entry(from).or_default().takes(end, things);
+        self.learn_needs();
+    }
+}
+
+#[cfg(test)]
 mod tests {
 
     use super::*;
-    use crate::lend::{End, Thing};
+    use crate::lend::Thing;
     use crate::counts::{Entry, Held, Kind};
     use crate::dreams::Again;
     use crate::keep::Visit;
@@ -356,7 +394,7 @@ mod tests {
         (1..=places).for_each(|at| find(&mut world, at, Id(1), cell(at), vec![0; 4]));
         assert!(!learns(&mut world, places * LEARN_FRAMES_A_PLACE) && learns(&mut world, places * LEARN_FRAMES_A_PLACE + 1));
         assert!(!learns(&mut world, 1));
-        world.dreamt(vec![Dream { frames: 2 * places * LEARN_FRAMES_A_PLACE, ..Dream::default() }]);
+        world.dreamt(vec![(Dream { frames: 2 * places * LEARN_FRAMES_A_PLACE, ..Dream::default() }, None)]);
         assert!(!world.learns_next(), "after many dreams she plays first");
     }
 
@@ -488,22 +526,24 @@ mod tests {
     fn a_try_says_how_much_it_held_of_what_dreams_took_so_far_whatever_that_counts_as() {
         let mut world = World::new(vec![0; 4], &[], 1000);
         let hoard = |kinds: &[Kind]| Hoard((0..).zip(kinds).map(|(byte, &kind)| Entry { byte, mask: 255, kind }).collect());
-        let took = |byte| vec![Thing { byte, bits: 255, least: 3 }];
-        let dream = |byte| vec![Dream { ends: vec![End { room: [9, 9], took: took(byte), at: 1, through: Vec::new() }], ..Dream::default() }];
+        let told_of = |world: &mut World, byte| {
+            world.takes([byte as i64, 0], [9, 9], &[Thing { byte, bits: 255, least: 3 }]);
+            world.dreamt(Vec::new());
+        };
         let tried = |world: &mut World, held: Held| world.tried(Tried { held, came: vec![[0, 0], [1, 0]], ..Tried::default() });
         let mut noted = Vec::new();
         let by = |things: &[((usize, u8), u8)]| Holding::new(things.iter().copied());
         world.archive.rehoard(hoard(&[Kind::Proven, Kind::Item]), Vec::new());
         tried(&mut world, vec![5, 1]);
         noted.push(by(&[]));
-        world.dreamt(dream(0));
+        told_of(&mut world, 0);
         for kinds in [[Kind::Proven, Kind::Item], [Kind::Up, Kind::Item]] {
             world.archive.rehoard(hoard(&kinds), Vec::new());
             tried(&mut world, vec![5, 1]);
         }
         tried(&mut world, vec![0, 1]);
         noted.extend([by(&[((0, 255), 3)]), by(&[((0, 255), 0)])]);
-        world.dreamt(dream(1));
+        told_of(&mut world, 1);
         tried(&mut world, vec![5, 1]);
         noted.push(by(&[((0, 255), 3), ((1, 255), 1)]));
         world.archive.rehoard(hoard(&[Kind::Proven]), Vec::new());
@@ -528,7 +568,7 @@ mod tests {
         assert!(!is_item(&world));
 
         let found = crate::dreams::Found { number: Move::down(2), marks: vec![(1, 3, 2), (3, 1, 1)], wins: 9, tries: 9, at: None, before: None, began: None };
-        world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number: found.number, held: 2, failed: 0 }], ..Dream::default() }]);
+        world.dreamt(vec![(Dream { found: vec![found.clone()], again: vec![Again { number: found.number, held: 2, failed: 0 }], ..Dream::default() }, None)]);
         assert!(is_item(&world));
         let has_level = |memory: [u8; 4]| crate::dreams::still_to_go(&world.pushed, ROOM, &memory).is_some();
         assert_eq!([[0, 5, 9, 1], [0, 2, 9, 0]].map(has_level), [false, true], "a killer by another count, and one who only has the count");
@@ -545,7 +585,7 @@ mod tests {
         let mut world = World::new(vec![0; 4], &[], 1000);
         let found = [ROW, HEALTH].map(|byte| crate::dreams::Found { number: Move::down(byte), marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None, before: None, began: None });
         let again = found.iter().map(|one| Again { number: one.number, held: 2, failed: 0 }).collect();
-        world.dreamt(vec![Dream { found: found.to_vec(), again, ..Dream::default() }]);
+        world.dreamt(vec![(Dream { found: found.to_vec(), again, ..Dream::default() }, None)]);
         let mut fights_after = |tries: std::ops::Range<u8>| {
             for step in tries {
                 let up = step % 2;
@@ -566,14 +606,14 @@ mod tests {
         let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None, before: None, began: None };
         let asked = |held, failed| Dream { room: [0, 0], found: vec![found.clone(); held as usize], again: vec![Again { number, held, failed }], ..Dream::default() };
         let mut world = World::new(vec![0; 4], &[], 1000);
-        world.dreamt(vec![asked(2, 2)]);
+        world.dreamt(vec![(asked(2, 2), None)]);
         assert_eq!(world.pushed.len(), 1);
         for (id, left) in [(1, 90), (2, 50), (3, 60)] {
             find(&mut world, id, Id(id - 1), Place::Scroll { room: [0, 0], cell: [id as i64, 0], pushed: Some((number, left)) }, vec![0, 0, left, 0]);
         }
         let split = |world: &World| world.archive.split_by_numbers();
         assert_eq!(split(&world), 3);
-        world.dreamt(vec![asked(0, 9999)]);
+        world.dreamt(vec![(asked(0, 9999), None)]);
         assert_eq!((world.pushed.len(), split(&world), world.archive.saves().count()), (0, 0, 3));
     }
 
@@ -582,7 +622,7 @@ mod tests {
         let number = Move::down(0);
         let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None, before: None, began: None };
         let mut world = World::new(vec![0; 4], &[], 1000);
-        world.dreamt(vec![Dream { found: vec![found], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }]);
+        world.dreamt(vec![(Dream { found: vec![found], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }, None)]);
         find(&mut world, 1, Id(0), Place::Scroll { room: [0, 0], cell: [0, 0], pushed: Some((number, 9)) }, vec![9, 0, 0, 0]);
         let told = |world: &World| [world.pushed.len(), world.archive.split_by_numbers(), world.archive.len()];
         assert_eq!(told(&world), [1, 1, 1]);
@@ -603,19 +643,19 @@ mod tests {
         let asked = |room, sure: &[usize], once: &[usize]| Dream { room, found: sure.iter().chain(once).map(|&byte| found(byte)).collect(), again: sure.iter().map(|&byte| Again { number: Move::down(byte), held: 2, failed: 0 }).collect(), ..Dream::default() };
         let mut world = World::new(vec![0; 4], &[CLOCK], 1000);
         world.rooms.insert(HERE, 0);
-        world.dreamt(vec![asked(HERE, &[2], &[3, CLOCK])]);
+        world.dreamt(vec![(asked(HERE, &[2], &[3, CLOCK]), None)]);
         assert_eq!(world.pushed.iter().map(|one| one.number.byte).collect::<Vec<_>>(), [2, 3]);
         for (id, left) in [(1, 90), (2, 50)] {
             find(&mut world, id, Id(id - 1), Place::Scroll { room: HERE, cell: [0, 0], pushed: Some((Move::down(3), left)) }, vec![0, 0, 0, left]);
         }
         let again = |held, failed| Dream { again: vec![Again { number: Move::down(2), held, failed }], ..asked(HERE, &[], &[]) };
-        world.dreamt(vec![again(0, 20)]);
+        world.dreamt(vec![(again(0, 20), None)]);
         assert_eq!((goals::rooms_wanted(&world).len(), world.archive.split_by_numbers()), (0, 2), "what made it an end is doubted, and she keeps her place");
-        world.dreamt(vec![again(20, 0)]);
+        world.dreamt(vec![(again(20, 0), None)]);
         world.rooms.insert(ELSEWHERE, 1);
-        world.dreamt(vec![asked(ELSEWHERE, &[CLOCK], &[3])]);
+        world.dreamt(vec![(asked(ELSEWHERE, &[CLOCK], &[3]), None)]);
         assert_eq!(world.archive.split_by_numbers(), 2);
-        world.dreamt(vec![asked(ELSEWHERE, &[2], &[])]);
+        world.dreamt(vec![(asked(ELSEWHERE, &[2], &[]), None)]);
         assert_eq!(world.archive.split_by_numbers(), 0, "that is an end, and she reached it");
     }
 
@@ -625,7 +665,7 @@ mod tests {
         let found = crate::dreams::Found { number, marks: vec![(1, 1, 1)], wins: 9, tries: 9, at: None, before: None, began: None };
         let named = |clocks: &[usize]| {
             let mut world = World::new(vec![0; 4], clocks, 1000);
-            world.dreamt(vec![Dream { found: vec![found.clone()], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }]);
+            world.dreamt(vec![(Dream { found: vec![found.clone()], again: vec![Again { number, held: 2, failed: 0 }], ..Dream::default() }, None)]);
             world.pushed.len()
         };
         assert_eq!([named(&[]), named(&[2])], [1, 0]);

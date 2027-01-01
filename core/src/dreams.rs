@@ -1,5 +1,5 @@
-//! Dreams: play in a world of its own (lend.rs), where copies of a room's saves hold what any save holds. She gets on through a room nobody stood in: with how little of it do the same
-//! buttons still do that? A number that moved: what if that went on happening? The step that moved it is played again on what it made of it, and so on, whichever way it goes. Where
+//! Dreams: play in a world of its own (lend.rs), where copies of a room's saves hold what any save holds, or once she got on from there through a room nobody stood in, part of it by
+//! dice: many dreams together tell what that takes (loans.rs). A number that moved: what if that went on happening? The step that moved it is played again on what it made of it, and so on, whichever way it goes. Where
 //! that step does something new after what it had done before, she plays on from there, and we see whether something that never once changed in the whole run changes and stays: a
 //! barrier hit often enough is gone. The number becomes a level of the place (still_to_go), so that the crowd takes it further for real, and dreams too; that it is worth it is only a
 //! guess. Only what was found leaves this module, never a state.
@@ -27,7 +27,7 @@ use crate::player::Whereabouts;
 pub const ORIGINS: usize = 16;
 const STEPS: u32 = 200; // that a number moved on has to do something
 pub(crate) const LOOK: u32 = 75; // steps between looks at whether a change stays, some 5 s
-const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothing: when it is found, and at each number of its way that it is asked again at
+pub(crate) const WRONG: f64 = 0.01; // how often luck alone may name a byte that does nothing: when it is found, and at each number of its way that it is asked again at
 pub const COIN: f64 = 0.5; // luck wins as often as it loses
 pub const NO_LUCK: usize = 3; // dreams: what fewer have in common, or told, may be luck
 pub(crate) const A_TRY: u64 = 350 * FRAMES_PER_STEP as u64; // frames. Of 24 ways behind Metroid's statues once they were lent, 21 took more than 200 steps
@@ -96,7 +96,7 @@ pub struct Learned<'a> {
     pub never_changed: &'a [u8],
     /// Bytes that rise and never fall. All their bits count as unchanged, or one save that won hides from all others that something can be won
     pub lasting: &'a [usize],
-    /// All that some save holds (goals::to_lend)
+    /// All there is to lend (goals::to_lend)
     pub things: &'a [Thing],
     /// Where somebody stood
     pub rooms: &'a FxHashSet<Point>,
@@ -129,6 +129,8 @@ pub struct Asked<S = Vec<u8>> {
     pub origins: Vec<Origin<S>>,
     /// That earlier askings of the room gave
     pub names: Leaves,
+    /// What she is lent, drawn by dice (loans::draw). None: all there is
+    pub drawn: Option<Vec<Thing>>,
     /// The frames played by now
     pub at: u64,
     /// At most; past SHORTEST it ends as soon as she came somewhere
@@ -139,7 +141,7 @@ pub struct Asked<S = Vec<u8>> {
 impl<S> Asked<S> {
     pub fn with_states<T>(&self, mut change: impl FnMut(&S) -> Result<T>) -> Result<Asked<T>> {
         let origins = self.origins.iter().map(|Origin { state, position, way_in }| Ok(Origin { state: change(state)?, position: *position, way_in: way_in.clone() })).collect::<Result<_>>()?;
-        Ok(Asked { room: self.room, origins, names: self.names.clone(), at: self.at, frames: self.frames, seed: self.seed })
+        Ok(Asked { room: self.room, origins, names: self.names.clone(), drawn: self.drawn.clone(), at: self.at, frames: self.frames, seed: self.seed })
     }
 }
 
@@ -150,11 +152,15 @@ pub struct Dream {
     /// The frames played by then; 0: dreams of before Dec 31, 2026, don't say
     #[serde(default)]
     pub asked_at: u64,
-    /// Each room once
+    /// Each room once. Dreams of before Jan 2, 2027, wrote another list, of the rooms she only came into: that is not read any more
+    #[serde(default, rename = "got_on")]
     pub ends: Vec<End>,
     pub found: Vec<Found>,
     /// Of what an earlier asking or try had named
     pub again: Vec<Again>,
+    /// Whether what she was lent was drawn by dice; otherwise it was all there was
+    #[serde(default)]
+    pub drawn: bool,
     /// How much she played on, in steps of A_TRY; None: it lent nothing, as runs begun before Dec 27, 2026, tell of some
     pub tries: Option<u64>,
     /// With all that was asked of what happened in them
@@ -198,19 +204,20 @@ enum Told {
 
 /// The rooms whose answer could be another by now: nobody asked yet, or there is more to lend since then, where that counts; or what the last asking told may be luck, so that comes again
 /// at once, in the same round; or more than twice as much was played as by the last asking, counted from when the room last told something that wasn't sure before, or was first asked.
-/// So a no is asked ever more seldom, but always once more. door: from where a dream made its last step to an end, for each takes something else; None: she can't walk there.
+/// So a no is asked ever more seldom, but always once more. is_sure: whether it is known what a way takes; None: it is none.
 /// may_count: World's
-pub fn to_ask(rooms: &[Point], before: &[Dream], door: impl Fn(&Dream, &End) -> Option<Point>, may_count: impl Fn(Move) -> bool, more_to_lend_since: impl Fn(Point) -> u64, played: u64) -> Vec<Point> {
+pub fn to_ask(rooms: &[Point], before: &[Dream], is_sure: impl Fn(Point, Point) -> Option<bool>, may_count: impl Fn(Move) -> bool, more_to_lend_since: impl Fn(Point) -> u64, played: u64) -> Vec<Point> {
     let mut told: FxHashMap<(Point, Told), usize> = FxHashMap::default();
     let mut askings: FxHashMap<Point, (u64, bool, &Dream)> = FxHashMap::default(); // since when its answer is waited for, whether the last left something unsure, and the last
     for dream in before {
-        let leads = dream.ends.iter().filter_map(|end| Some((door(dream, end)?, Told::LeadsTo(end.room))));
-        let tells = leads.chain(dream.found.iter().filter(|found| may_count(found.number)).map(|found| (dream.room, Told::Wins(found.number))));
+        let leads = dream.ends.iter().filter_map(|end| Some(((dream.room, Told::LeadsTo(end.room)), is_sure(dream.room, end.room)?)));
+        let tells = leads.chain(dream.found.iter().filter(|found| may_count(found.number)).map(|found| ((dream.room, Told::Wins(found.number)), false)));
         let (mut is_news, mut is_unsure) = (false, false);
-        for what in tells {
+        for (what, is_sure) in tells {
+            let is_way = matches!(what.1, Told::LeadsTo(_));
             let times = told.entry(what).or_default();
             *times += 1;
-            (is_news, is_unsure) = (is_news || *times <= NO_LUCK, is_unsure || *times < NO_LUCK);
+            (is_news, is_unsure) = (is_news || *times <= NO_LUCK, is_unsure || !is_sure && (is_way || *times < NO_LUCK));
         }
         let since = askings.get(&dream.room).filter(|(.., last)| !is_news && last.asked_at > 0 && dream.asked_at > 0).map_or(dream.asked_at, |(since, ..)| *since);
         askings.insert(dream.room, (since, is_unsure, dream));
@@ -233,21 +240,21 @@ pub fn more_of(room: Point, before: &[Dream], played_there: u64) -> (usize, u64)
 pub fn ask(console: &mut Console, packer: &mut Packer, whereabouts: &Whereabouts, learned: Learned, asked: &Asked) -> Result<Dream> {
     let (mut player, mut dice) = (Dreamer::new(console, packer, whereabouts, learned.still()), Dice::new(&[asked.seed, asked.room[0], asked.room[1]]));
     let mut moves = Moves { names: asked.names.clone(), again: asked.names.keys().map(|&name| (name, [0, 0])).collect(), ..Moves::default() };
-    let mut its = OwnWorld::new(&mut player, &learned, asked.room, &asked.origins, &mut dice)?;
+    let mut its = OwnWorld::new(&mut player, &learned, asked.room, &asked.origins, asked.drawn.as_deref().unwrap_or(learned.things))?;
     let (mut ends, mut played): (Vec<End>, u64) = (Vec::new(), 0);
     while !its.is_empty() && (played < SHORTEST || played < asked.frames && ends.is_empty()) {
         let mut watched = Watched::new(asked.room);
         let whereabouts = player.whereabouts;
-        let (segment, line) = its.goes_on(&mut player, &learned, &mut dice, |console, camera, now| watched.see(console, whereabouts, camera, now))?;
+        let (segment, way) = its.goes_on(&mut player, &learned, &mut dice, |console, camera, now| watched.see(console, whereabouts, camera, now))?;
         played += segment.tried.frames;
-        if let Some(line) = line.filter(|line| ends.iter().all(|end| end.room != line.room)) {
-            ends.extend(its.took(&mut player, &learned, &line).map(|took| End { room: line.room, took, at: played.div_ceil(A_TRY), through: line.through }));
+        if let Some((&room, through)) = way.as_ref().and_then(|way| way.split_last()).filter(|(room, _)| ends.iter().all(|end| end.room != **room)) {
+            ends.push(End { room, at: played.div_ceil(A_TRY), through: through.to_vec() });
         }
         moves.see(&player, watched, &segment.presses, learned.things, &mut dice);
     }
     moves.ask(&mut player, &mut dice);
     let again = moves.again.into_iter().map(|(number, [held, failed])| Again { number, held, failed }).collect();
-    Ok(Dream { room: asked.room, asked_at: asked.at, ends, found: moves.found.into_values().collect(), again, tries: Some(played.div_ceil(A_TRY)), frames: player.frames, seed: asked.seed })
+    Ok(Dream { room: asked.room, asked_at: asked.at, ends, found: moves.found.into_values().collect(), again, drawn: asked.drawn.is_some(), tries: Some(played.div_ceil(A_TRY)), frames: player.frames, seed: asked.seed })
 }
 
 /// A try, step by step.
@@ -376,17 +383,16 @@ impl<'a> Dreamer<'a> {
         Dreamer { console, packer, whereabouts, waits_end: WaitsEnd::default(), still, frames: 0 }
     }
 
-    /// The rooms she is in after each of these presses, where that is sure, and where they end.
-    pub fn play(&mut self, state: &[u8], position: Point, presses: &[u8]) -> (Vec<Point>, Vec<u8>, Camera) {
-        let (mut now, mut camera, mut rooms) = (state.to_vec(), Camera::new(self.console, state, position), Vec::new());
+    /// Where these presses end.
+    pub fn play(&mut self, state: &[u8], position: Point, presses: &[u8]) -> (Vec<u8>, Camera) {
+        let (mut now, mut camera) = (state.to_vec(), Camera::new(self.console, state, position));
         self.load(state);
         for &press in presses {
             self.press(buttons(press));
             now = self.now();
             camera.step(self.console, &now);
-            rooms.extend(self.whereabouts.place(camera.position, camera.scroll, &self.memory_of(&now), &[]).room().filter(|_| camera.sure()));
         }
-        (rooms, now, camera)
+        (now, camera)
     }
 
     pub fn load(&mut self, state: &[u8]) {
@@ -780,7 +786,7 @@ pub(crate) mod tests {
         let room = in_the_first_room(&player, &states[0]);
         let learned = Learned { never_changed: &never_changed, lasting: &[], things: &[], rooms: &FxHashSet::from_iter([room]), play: &play };
         let origin = Origin { state: states[0].clone(), position: START_AT, way_in: Vec::new() };
-        let mut its = OwnWorld::new(&mut player, &learned, room, &[origin], &mut dice).unwrap();
+        let mut its = OwnWorld::new(&mut player, &learned, room, &[origin], &[]).unwrap();
         let asked = (0..10).map(|_| {
             let (mut states, mut watched, mut moves) = (Vec::new(), Watched::new(room), Moves::default());
             let (segment, _) = its.goes_on(&mut player, &learned, &mut dice, |console, camera, now| { states.push(now.to_vec()); watched.see(console, &TINY, camera, now) }).unwrap();
@@ -949,12 +955,12 @@ pub(crate) mod tests {
         true
     }
 
-    fn anywhere(dream: &Dream, _: &End) -> Option<Point> {
-        Some(dream.room)
+    fn anywhere(_: Point, _: Point) -> Option<bool> {
+        Some(true)
     }
 
     fn asked(room: Point, asked_at: u64, ends: &[Point], numbers: &[Move]) -> Dream {
-        let ends = ends.iter().map(|&room| End { room, took: Vec::new(), at: 1, through: Vec::new() }).collect();
+        let ends = ends.iter().map(|&room| End { room, at: 1, through: Vec::new() }).collect();
         let found = numbers.iter().map(|&number| Found { number, marks: Vec::new(), wins: 7, tries: 7, at: None, before: None, began: None }).collect();
         Dream { room, asked_at, ends, found, ..Dream::default() }
     }
@@ -974,10 +980,10 @@ pub(crate) mod tests {
     #[test]
     fn what_is_news_is_soon_asked_again_and_what_came_often_enough_is_not() {
         let quiet = [asked(HERE, 1, &[], &[]), asked(HERE, 50, &[], &[])];
-        for (ends, numbers, is_way, due) in [(&[FAR][..], &[][..], true, [false, true, true, false]), (&[], &[NUMBER], false, [false, true, true, false]), (&[FAR], &[], false, [false; 4])] {
+        for (ends, numbers, is_sure, due) in [(&[FAR][..], &[][..], Some(true), [false, true, true, false]), (&[FAR], &[], Some(false), [false, true, true, true]), (&[], &[NUMBER], None, [false, true, true, false]), (&[FAR], &[], None, [false; 4])] {
             let is_due = |times: u64| {
                 let told = (51..=50 + times).map(|at| asked(HERE, at, ends, numbers));
-                !to_ask(&[HERE], &quiet.iter().cloned().chain(told).collect::<Vec<_>>(), |dream, _| is_way.then_some(dream.room), any, |_| 0, 51 + times).is_empty()
+                !to_ask(&[HERE], &quiet.iter().cloned().chain(told).collect::<Vec<_>>(), |_, _| is_sure, any, |_| 0, 51 + times).is_empty()
             };
             assert_eq!([0, 1, 3, 5].map(is_due), due);
         }
@@ -986,16 +992,9 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn each_door_to_a_room_is_asked_until_it_is_sure_itself() {
-        let through = |door: Point| Dream { ends: vec![End { room: FAR, took: Vec::new(), at: 1, through: vec![HERE, door] }], ..asked(HERE, 5, &[], &[]) };
-        let is_due = |before: &[Dream]| !to_ask(&[HERE], before, |_, end| end.through.last().copied(), any, |_| 5, 5).is_empty();
-        assert_eq!([is_due(&vec![through(HERE); 3]), is_due(&[vec![through(HERE); 3], vec![through(BESIDE)]].concat())], [false, true]);
-    }
-
-    #[test]
     fn within_a_round_only_what_may_be_luck_is_asked_again() {
-        let is_due = |told: &[Point], times| !to_ask(&[HERE], &vec![asked(HERE, 5, told, &[]); times], anywhere, any, |_| 5, 5).is_empty();
-        assert_eq!([0, 1, 2, 3, 4].map(|times| [is_due(&[], times), is_due(&[FAR], times)]), [[true, true], [false, true], [false, true], [false, false], [false, false]]);
+        let is_due = |told: &[Move], times| !to_ask(&[HERE], &vec![asked(HERE, 5, &[], told); times], anywhere, any, |_| 5, 5).is_empty();
+        assert_eq!([0, 1, 2, 3, 4].map(|times| [is_due(&[], times), is_due(&[NUMBER], times)]), [[true, true], [false, true], [false, true], [false, false], [false, false]]);
     }
 
     #[test]

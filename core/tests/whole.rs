@@ -25,6 +25,7 @@ use explorer_core::hands::{Hands, Lesson};
 use explorer_core::lend::{End, Thing};
 use explorer_core::lines::{Id, Leg, Lines};
 use explorer_core::listening::{beaten_at_end, listens, start_leads_on, WaitsEnd};
+use explorer_core::loans::{draw, Loans};
 use explorer_core::packed::{Packed, Packer};
 use explorer_core::place::{Camera, Place, Point};
 use explorer_core::play::{explore, By, How, Learned as Listed, Start as From, FRAMES_PER_STEP};
@@ -203,12 +204,12 @@ impl AtADoor {
         states.truncate(20); // later ones may have shot at the door
         let position = [256 * at(room)[0], 240 * at(room)[1]];
         let origins = states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect();
-        let asked = Asked { room: at(room), origins, names: Leaves::new(), at: 0, frames: SHORTEST, seed: 0 };
+        let asked = Asked { room: at(room), origins, names: Leaves::new(), drawn: None, at: 0, frames: SHORTEST, seed: 0 };
         AtADoor { rom, asked, never_changed: never_changed(&seen), rooms: (0..12).filter(|room| !new.contains(room)).map(at).collect() }
     }
 
     /// What each of so many seeds dreams there. known: numbers that have a name, and how many count
-    fn dreams(&self, things: &[Thing], known: &Listed, seeds: i64, dream: impl Fn(&mut Console, Learned, Asked) -> Dream + Sync) -> Vec<Dream> {
+    fn dreams<T: Send>(&self, things: &[Thing], known: &Listed, seeds: i64, dream: impl Fn(&mut Console, Learned, Asked) -> T + Sync) -> Vec<T> {
         let learned = Learned { never_changed: &self.never_changed, lasting: &[], things, rooms: &self.rooms, play: known };
         std::thread::scope(|scope| {
             let askings: Vec<_> = (0..seeds).map(|seed| {
@@ -216,6 +217,22 @@ impl AtADoor {
                 scope.spawn(move || dream(&mut game_of(self.rom).console().unwrap(), learned, asked))
             }).collect();
             askings.into_iter().map(|asking| asking.join().unwrap()).collect()
+        })
+    }
+
+    /// What four times so many dreams tell, each lent these things by dice and played for so many frames at most.
+    fn loans(&self, things: &[Thing], known: &Listed, times: i64, frames: u64) -> Loans {
+        let told = self.dreams(things, known, 4, |console, learned, asked| {
+            let (mut dice, mut packer) = (Dice::new(&[asked.seed]), Packer::new(&asked.origins[0].state).unwrap());
+            (0..times).map(|_| {
+                let lent = draw(things, &mut dice);
+                let asked = Asked { drawn: Some(lent.clone()), frames, seed: dice.throw() as i64, ..asked.clone() };
+                (lent, ask(console, &mut packer, &whereabouts(), learned, &asked).unwrap().ends)
+            }).collect::<Vec<_>>()
+        });
+        told.iter().flatten().fold(Loans::default(), |mut loans, (lent, ends)| {
+            loans.add(lent, ends.iter().map(|end| end.room));
+            loans
         })
     }
 }
@@ -232,25 +249,27 @@ fn with_shots(numbers: &[(usize, usize)], room: Point) -> Listed {
 fn a_room_behind_two_doors_takes_the_shots_for_both() {
     const HITS: [(usize, usize); 2] = [(780, DOOR_OPEN), (796, 795)];
     let there = AtADoor::new("TINY_TWO_DOORS_ROM", 5, &[1, 2], |memory| memory[795] != 0, &HITS.map(|(hits, _)| (hits, 4)));
-    let long = |console: &mut Console, learned: Learned, asked: Asked| ask(console, &mut Packer::new(&asked.origins[0].state).unwrap(), &whereabouts(), learned, &Asked { frames: 1_000_000, ..asked }).unwrap();
-    let dreams = there.dreams(&[Thing { least: 40, ..SHOTS }], &with_shots(&HITS, [1, 1]), 4, long);
-    let took: Vec<&[Thing]> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [2, 0]).map(|end| &end.took[..]).collect();
+    let lent = |least, frames| there.dreams(&[Thing { least, ..SHOTS }], &with_shots(&HITS, [1, 1]), 4, |console, learned, asked| {
+        ask(console, &mut Packer::new(&asked.origins[0].state).unwrap(), &whereabouts(), learned, &Asked { frames, ..asked }).unwrap()
+    });
+    let behind = |dreams: &[Dream]| dreams.iter().filter(|dream| dream.ends.iter().any(|end| end.room == [2, 0])).count();
+    let dreams = lent(40, 1_000_000);
     assert!(dreams.iter().filter_map(|dream| Some((dream.ends.last()?, dream.tries?))).all(|(end, tries)| end.at == tries && tries < 500), "a long dream ends where she came somewhere: {dreams:?}");
-    assert!(took.len() >= 3 && took.iter().all(|took| matches!(took, [Thing { byte: AMMO, least: 32.., .. }])), "{took:?}");
+    assert!(behind(&dreams) >= 3, "{dreams:?}");
+    assert_eq!(behind(&lent(31, 500_000)), 0);
 }
 
 #[test]
 fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
     let kill = Thing { byte: DEAD, bits: 1, least: 1 };
-    let dreams = AtADoor::new("TINY_THROUGH_ROM", 5, &[1, 2], |memory| memory[DOOR_OPEN] != 0, &[(AMMO, 0)]).dreams(&[SHOTS, kill], &with_shots(&[], [1, 1]), 4, asked_often);
+    let there = AtADoor::new("TINY_THROUGH_ROM", 5, &[1, 2], |memory| memory[DOOR_OPEN] != 0, &[(AMMO, 0)]);
+    let dreams = there.dreams(&[SHOTS, kill], &with_shots(&[], [1, 1]), 4, asked_often);
     let behind: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [2, 0]).collect();
     let walks = |end: &End| end.through.first() == Some(&[1, 1]) && [&end.through[..], &[end.room]].concat().windows(2).all(|two| (0..2).map(|k| (two[0][k] - two[1][k]).abs()).sum::<i64>() == 1);
-    assert!(behind.iter().all(|end| walks(end)), "from room to room beside it: {behind:?}");
-    let of = |byte: usize| behind.iter().filter(|end| end.took.iter().any(|took| took.byte == byte)).count();
-    let shots: Vec<u8> = behind.iter().flat_map(|end| &end.took).filter(|took| took.byte == AMMO).map(|took| took.least).collect();
-    println!("{behind:?}");
-    assert!(!shots.is_empty() && shots.iter().all(|&shots| shots >= 5), "the door takes 5 shots, and there is a way around it: {behind:?}");
-    assert_eq!(of(kill.byte), 0, "{behind:?}");
+    assert!(!behind.is_empty() && behind.iter().all(|end| walks(end)), "from room to room beside it: {behind:?}");
+    let loans = there.loans(&[SHOTS, kill], &with_shots(&[], [1, 1]), 10, 100_000);
+    let needs: Vec<_> = loans.needs().filter(|(end, _)| *end == [2, 0]).flat_map(|(_, needs)| needs).collect();
+    assert!(matches!(needs[..], [Thing { byte: AMMO, least: 5.., .. }]), "the door takes 5 shots: {needs:?} of {loans:?}");
 }
 
 fn limits(frames: u64, threads: usize) -> Limits {
@@ -889,9 +908,9 @@ fn new_run_with_an_end(name: &str) -> (PathBuf, World) {
     go_on(&path, &game(), &limits(1_000_000, 4)).unwrap();
     let (began, mut world) = read(&path, &game()).unwrap();
     let room = world.archive.saves().find_map(|(_, save)| save.place.room()).unwrap();
-    let dream = Dream { room, tries: Some(0), ends: vec![End { room: [1 << 40, 0], took: Vec::new(), at: 0, through: Vec::new() }], frames: 0, seed: 0, ..Dream::default() };
+    let dream = Dream { room, tries: Some(0), ends: vec![End { room: [1 << 40, 0], at: 0, through: Vec::new() }], frames: 0, seed: 0, ..Dream::default() };
     let dreams = vec![dream; 9];
-    world.dreamt(dreams.clone());
+    world.dreamt(dreams.iter().map(|dream| (dream.clone(), Some(Vec::new()))).collect());
     let mut diary = Diary::open(&path, world.frames).unwrap();
     diary.note(Entry::Dreamt(dreams)).unwrap();
     diary.end_block(world.frames).unwrap();
@@ -928,8 +947,8 @@ fn a_goal_leads_somebody_to_a_room_that_nobody_stood_in() {
         go_on(&path, &game(), &Limits { seed, ..limits(50_000, 1) }).unwrap();
         let (began, mut world) = read(&path, &game()).unwrap();
         let is_new = !world.rooms.contains_key(&BEHIND);
-        let end = End { room: BEHIND, took: Vec::new(), at: 0, through: vec![[2, 1], [2, 0]] };
-        world.dreamt(vec![Dream { room: [2, 1], tries: Some(0), ends: vec![end], ..Dream::default() }; 9]);
+        let end = End { room: BEHIND, at: 0, through: vec![[2, 1], [2, 0]] };
+        world.dreamt(vec![(Dream { room: [2, 1], tries: Some(0), ends: vec![end], drawn: true, ..Dream::default() }, Some(Vec::new())); 9]);
         std::fs::remove_file(&path).unwrap();
         file::begin(&path, &began, &world).unwrap();
         go_on(&path, &game(), &Limits { seed, ..limits(500_000, 1) }).unwrap();

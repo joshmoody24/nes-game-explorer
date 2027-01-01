@@ -243,9 +243,10 @@ mod tests {
         Holding::new([((0, 1), item), ((2, 255), amount)])
     }
 
-    /// Three dreams that came from next door to the end, each taking this.
-    fn came(took: &[Thing]) -> Vec<Dream> {
-        vec![Dream { room: [1, 0], ends: vec![End { room: [2, 0], took: took.to_vec(), at: 1, through: vec![[1, 0]] }], ..Dream::default() }; 3]
+    /// Three dreams got on to there from next door, and that takes this.
+    fn got_on(world: &mut World, end: Point, takes: &[Thing]) {
+        world.dreams.extend(vec![Dream { room: [1, 0], ends: vec![End { room: end, at: 1, through: vec![[1, 0]] }], ..Dream::default() }; 3]);
+        world.takes([1, 0], end, takes);
     }
 
     /// One place's saves: more room for missiles but weak; and strong with less room. Both can do what dreams did next door.
@@ -263,7 +264,7 @@ mod tests {
             world.rooms = [([0, 0], 0), ([1, 0], 1)].into_iter().collect();
             world.roads.tried(0, &holds(0, 0));
             world.roads.came(0, &holds(0, 0), To::Room(1));
-            world.dreams = came(&[ITEM]);
+            got_on(&mut world, [2, 0], &[ITEM]);
         }
         world
     }
@@ -315,10 +316,10 @@ mod tests {
     const ITEM: Thing = Thing { byte: 0, bits: 1, least: 1 };
     const FIVE: Thing = Thing { byte: 2, bits: 255, least: 5 };
 
-    /// The dreams took the item and five of the supply.
+    /// It takes the item and five of the supply.
     fn world_of_a_door() -> World {
         let mut world = world(true);
-        world.dreams = came(&[ITEM, FIVE]);
+        world.takes([1, 0], [2, 0], &[ITEM, FIVE]);
         world
     }
 
@@ -562,7 +563,7 @@ mod tests {
 
     fn reached_and_another_dreamt_of(world: &mut World) {
         world.rooms.insert([2, 0], 2);
-        world.dreams.extend(came(&[]).into_iter().map(|dream| Dream { ends: vec![End { room: [3, 0], took: Vec::new(), at: 1, through: vec![[1, 0]] }], ..dream }));
+        got_on(world, [3, 0], &[]);
     }
 
     #[test]
@@ -675,7 +676,7 @@ mod tests {
         let mut world = world(true);
         let mut choice = choice(&world);
         assert_eq!(choice.toward[0].search.asks.things.len(), 1);
-        world.dreams = came(&[]);
+        world.takes([1, 0], [2, 0], &[]);
         choice.new_round(&world);
         assert_eq!(choice.toward[0].search.asks.things.len(), 0);
     }
