@@ -275,7 +275,7 @@ fn a_name_is_asked_again_only_of_who_lacks_some_of_what_it_leaves() {
 #[ignore = "tools/test daily"]
 fn a_door_that_takes_more_shots_than_she_has_is_named_by_its_hits() {
     const HITS: Move = Move { byte: 780, rises: true };
-    let dreams = AtADoor::new("TINY_ROM", [5, 1], |memory| memory[DOOR_OPEN] != 0, &[(AMMO, 1)]).dreams(&[], &with_shots(&[], [1, 1]), 12, asked_often);
+    let dreams = AtADoor::new("TINY_ROM", 5, &[1], |memory| memory[DOOR_OPEN] != 0, &[(AMMO, 1)]).dreams(&[], &with_shots(&[], [1, 1]), 12, asked_often);
     let tells = |dream: &&Dream| dream.found.iter().any(|found| found.number == HITS && found.marks.contains(&(DOOR_OPEN, 1, 1)));
     let told = dreams.iter().filter(tells).count();
     assert!(told >= 4, "{told} of 12, where 15 of 24 did when this was written: {:?}", dreams.iter().map(|dream| &dream.found).collect::<Vec<_>>());
@@ -285,8 +285,8 @@ fn a_door_that_takes_more_shots_than_she_has_is_named_by_its_hits() {
 #[test]
 #[ignore = "tools/test daily"]
 fn a_room_that_is_open_anyway_takes_nothing() {
-    let dreams = AtADoor::new("TINY_TWO_DOORS_ROM", [5, 6], |memory| memory[795] != 0, &[]).dreams(&[SHOTS], &with_shots(&[], [1, 1]), 12, asked_often);
-    let took: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [2, 1]).map(|end| &end.took).collect();
+    let dreams = AtADoor::new("TINY_TWO_DOORS_ROM", 5, &[6, 2, 7], |memory| memory[795] != 0, &[]).dreams(&[SHOTS], &with_shots(&[], [1, 1]), 12, asked_often);
+    let took: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).map(|end| &end.took).collect();
     println!("{took:?}");
     assert!(took.len() >= 12 && took.iter().all(|took| took.is_empty()), "{took:?}");
 }

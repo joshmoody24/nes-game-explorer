@@ -172,7 +172,7 @@ fn the_stack_holds_the_places_in_the_code_to_go_back_to() {
     }
 }
 
-/// A room of tiny/, all rooms but one stood in, and the states that the written win passes there until done, with these bytes set in them.
+/// A room of tiny/, all rooms but those that are new stood in, and the states that the written win passes there until done, with these bytes set in them.
 struct AtADoor {
     rom: &'static str,
     asked: Asked,
@@ -181,7 +181,7 @@ struct AtADoor {
 }
 
 impl AtADoor {
-    fn new(rom: &'static str, [room, new]: [u8; 2], done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)]) -> Self {
+    fn new(rom: &'static str, room: u8, new: &[u8], done: impl Fn(&[u8]) -> bool, set: &[(usize, u8)]) -> Self {
         let at = |room: u8| [i64::from(room % 4), i64::from(room / 4)];
         let mut console = game_of(rom).console().unwrap();
         let (mut seen, mut states, mut there_for) = (Vec::new(), Vec::new(), 0);
@@ -204,7 +204,7 @@ impl AtADoor {
         let position = [256 * at(room)[0], 240 * at(room)[1]];
         let origins = states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect();
         let asked = Asked { room: at(room), origins, names: Leaves::new(), at: 0, frames: SHORTEST, seed: 0 };
-        AtADoor { rom, asked, never_changed: never_changed(&seen), rooms: (0..12).filter(|room| *room != new).map(at).collect() }
+        AtADoor { rom, asked, never_changed: never_changed(&seen), rooms: (0..12).filter(|room| !new.contains(room)).map(at).collect() }
     }
 
     /// What each of so many seeds dreams there. known: numbers that have a name, and how many count
@@ -231,10 +231,10 @@ fn with_shots(numbers: &[(usize, usize)], room: Point) -> Listed {
 #[test]
 fn a_room_behind_two_doors_takes_the_shots_for_both() {
     const HITS: [(usize, usize); 2] = [(780, DOOR_OPEN), (796, 795)];
-    let there = AtADoor::new("TINY_TWO_DOORS_ROM", [5, 1], |memory| memory[795] != 0, &HITS.map(|(hits, _)| (hits, 4)));
+    let there = AtADoor::new("TINY_TWO_DOORS_ROM", 5, &[1, 2], |memory| memory[795] != 0, &HITS.map(|(hits, _)| (hits, 4)));
     let long = |console: &mut Console, learned: Learned, asked: Asked| ask(console, &mut Packer::new(&asked.origins[0].state).unwrap(), &whereabouts(), learned, &Asked { frames: 1_000_000, ..asked }).unwrap();
     let dreams = there.dreams(&[Thing { least: 40, ..SHOTS }], &with_shots(&HITS, [1, 1]), 4, long);
-    let took: Vec<&[Thing]> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).map(|end| &end.took[..]).collect();
+    let took: Vec<&[Thing]> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [2, 0]).map(|end| &end.took[..]).collect();
     assert!(dreams.iter().filter_map(|dream| Some((dream.ends.last()?, dream.tries?))).all(|(end, tries)| end.at == tries && tries < 500), "a long dream ends where she came somewhere: {dreams:?}");
     assert!(took.len() >= 3 && took.iter().all(|took| matches!(took, [Thing { byte: AMMO, least: 32.., .. }])), "{took:?}");
 }
@@ -242,8 +242,8 @@ fn a_room_behind_two_doors_takes_the_shots_for_both() {
 #[test]
 fn dreams_tell_that_a_door_takes_shots_and_no_kill() {
     let kill = Thing { byte: DEAD, bits: 1, least: 1 };
-    let dreams = AtADoor::new("TINY_ROM", [5, 1], |memory| memory[DOOR_OPEN] != 0, &[(AMMO, 0)]).dreams(&[SHOTS, kill], &with_shots(&[], [1, 1]), 4, asked_often);
-    let behind: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).collect();
+    let dreams = AtADoor::new("TINY_THROUGH_ROM", 5, &[1, 2], |memory| memory[DOOR_OPEN] != 0, &[(AMMO, 0)]).dreams(&[SHOTS, kill], &with_shots(&[], [1, 1]), 4, asked_often);
+    let behind: Vec<_> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [2, 0]).collect();
     let walks = |end: &End| end.through.first() == Some(&[1, 1]) && [&end.through[..], &[end.room]].concat().windows(2).all(|two| (0..2).map(|k| (two[0][k] - two[1][k]).abs()).sum::<i64>() == 1);
     assert!(behind.iter().all(|end| walks(end)), "from room to room beside it: {behind:?}");
     let of = |byte: usize| behind.iter().filter(|end| end.took.iter().any(|took| took.byte == byte)).count();
@@ -919,22 +919,28 @@ fn goals_go_on_over_every_write_of_the_file() {
     std::fs::remove_file(path).unwrap();
 }
 
-/// In 5 of 24 games a goal did so.
+/// What dreams told is made up: this game is so small that she has been everywhere before they tell anything. In 6 of 24 games the goal leads her.
 #[test]
 fn a_goal_leads_somebody_to_a_room_that_nobody_stood_in() {
+    const BEHIND: Point = [3, 0];
     let leads = |seed: i64| {
-        let path = new_run("led");
-        go_on(&path, &game(), &Limits { seed, ..limits(2_500_000, 1) }).unwrap();
-        let mut known = HashSet::new();
-        let leads = diary::read(&path).unwrap().any(|told| {
-            let Entry::Tried { aim, came, .. } = told.unwrap().1 else { return false };
-            let is_led = aim.is_some_and(|aim| came.contains(&aim.end) && !known.contains(&aim.end));
-            known.extend(came);
-            is_led
+        let path = new_run(&format!("led-{seed}"));
+        go_on(&path, &game(), &Limits { seed, ..limits(50_000, 1) }).unwrap();
+        let (began, mut world) = read(&path, &game()).unwrap();
+        let is_new = !world.rooms.contains_key(&BEHIND);
+        let end = End { room: BEHIND, took: Vec::new(), at: 0, through: vec![[2, 1], [2, 0]] };
+        world.dreamt(vec![Dream { room: [2, 1], tries: Some(0), ends: vec![end], ..Dream::default() }; 9]);
+        std::fs::remove_file(&path).unwrap();
+        file::begin(&path, &began, &world).unwrap();
+        go_on(&path, &game(), &Limits { seed, ..limits(500_000, 1) }).unwrap();
+        let first = diary::read(&path).unwrap().find_map(|told| match told.unwrap().1 {
+            Entry::Tried { aim, came, .. } if came.contains(&BEHIND) => Some(aim),
+            _ => None,
         });
-        println!("seed {seed}: {} rooms, {}", known.len(), if leads { "one of them by a goal" } else { "none by a goal" });
         std::fs::remove_file(path).unwrap();
-        leads
+        let is_led = first.flatten().is_some_and(|aim| aim.end == BEHIND);
+        println!("seed {seed}: new {is_new}, led {is_led}");
+        is_new && is_led
     };
     assert!((1..=24).any(leads));
 }

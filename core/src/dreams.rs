@@ -1,4 +1,4 @@
-//! Dreams: play in a world of its own (lend.rs), where copies of a room's saves hold what any save holds. She comes to a room nobody stood in: with how little of it do the same
+//! Dreams: play in a world of its own (lend.rs), where copies of a room's saves hold what any save holds. She gets on through a room nobody stood in: with how little of it do the same
 //! buttons still do that? A number that moved: what if that went on happening? The step that moved it is played again on what it made of it, and so on, whichever way it goes. Where
 //! that step does something new after what it had done before, she plays on from there, and we see whether something that never once changed in the whole run changes and stays: a
 //! barrier hit often enough is gone. The number becomes a level of the place (still_to_go), so that the crowd takes it further for real, and dreams too; that it is worth it is only a
@@ -238,11 +238,10 @@ pub fn ask(console: &mut Console, packer: &mut Packer, whereabouts: &Whereabouts
     while !its.is_empty() && (played < SHORTEST || played < asked.frames && ends.is_empty()) {
         let mut watched = Watched::new(asked.room);
         let whereabouts = player.whereabouts;
-        let is_new = |room| !learned.rooms.contains(&room) && ends.iter().all(|end| end.room != room);
-        let (segment, lines) = its.goes_on(&mut player, &learned, is_new, &mut dice, |console, camera, now| watched.see(console, whereabouts, camera, now))?;
+        let (segment, line) = its.goes_on(&mut player, &learned, &mut dice, |console, camera, now| watched.see(console, whereabouts, camera, now))?;
         played += segment.tried.frames;
-        for line in lines {
-            ends.extend(its.took(&mut player, &line).map(|took| End { room: line.room, took, at: played.div_ceil(A_TRY), through: line.through }));
+        if let Some(line) = line.filter(|line| ends.iter().all(|end| end.room != line.room)) {
+            ends.extend(its.took(&mut player, &learned, &line).map(|took| End { room: line.room, took, at: played.div_ceil(A_TRY), through: line.through }));
         }
         moves.see(&player, watched, &segment.presses, learned.things, &mut dice);
     }
@@ -377,9 +376,9 @@ impl<'a> Dreamer<'a> {
         Dreamer { console, packer, whereabouts, waits_end: WaitsEnd::default(), still, frames: 0 }
     }
 
-    /// The rooms she is in for sure after each of these presses, and where they end.
-    pub fn play(&mut self, state: &[u8], position: Point, presses: &[u8]) -> (FxHashSet<Point>, Vec<u8>, Camera) {
-        let (mut now, mut camera, mut rooms) = (state.to_vec(), Camera::new(self.console, state, position), FxHashSet::default());
+    /// The rooms she is in after each of these presses, where that is sure, and where they end.
+    pub fn play(&mut self, state: &[u8], position: Point, presses: &[u8]) -> (Vec<Point>, Vec<u8>, Camera) {
+        let (mut now, mut camera, mut rooms) = (state.to_vec(), Camera::new(self.console, state, position), Vec::new());
         self.load(state);
         for &press in presses {
             self.press(buttons(press));
@@ -388,12 +387,6 @@ impl<'a> Dreamer<'a> {
             rooms.extend(self.whereabouts.place(camera.position, camera.scroll, &self.memory_of(&now), &[]).room().filter(|_| camera.sure()));
         }
         (rooms, now, camera)
-    }
-
-    /// Whether she outlives some 10 s of any buttons there.
-    pub fn outlives_coming_to(&mut self, state: &[u8]) -> bool {
-        self.load(state);
-        self.outlives(Vec::new(), &[], &mut Dice::new(&[0])).is_some()
     }
 
     pub fn load(&mut self, state: &[u8]) {
@@ -782,15 +775,15 @@ pub(crate) mod tests {
     #[test]
     fn what_is_asked_about_a_number_is_the_press_that_moved_it() {
         let (mut console, mut packer, states) = up_from_the_first_room();
-        let (never_changed, rooms, play, mut dice) = (vec![0; 1 << 16], FxHashSet::default(), play::Learned::default(), Dice::new(&[0]));
-        let learned = Learned { never_changed: &never_changed, lasting: &[], things: &[], rooms: &rooms, play: &play };
+        let (never_changed, play, mut dice) = (vec![0; 1 << 16], play::Learned::default(), Dice::new(&[0]));
         let mut player = Dreamer::new(&mut console, &mut packer, &TINY, Vec::new());
         let room = in_the_first_room(&player, &states[0]);
+        let learned = Learned { never_changed: &never_changed, lasting: &[], things: &[], rooms: &FxHashSet::from_iter([room]), play: &play };
         let origin = Origin { state: states[0].clone(), position: START_AT, way_in: Vec::new() };
         let mut its = OwnWorld::new(&mut player, &learned, room, &[origin], &mut dice).unwrap();
         let asked = (0..10).map(|_| {
             let (mut states, mut watched, mut moves) = (Vec::new(), Watched::new(room), Moves::default());
-            let (segment, _) = its.goes_on(&mut player, &learned, |_| false, &mut dice, |console, camera, now| { states.push(now.to_vec()); watched.see(console, &TINY, camera, now) }).unwrap();
+            let (segment, _) = its.goes_on(&mut player, &learned, &mut dice, |console, camera, now| { states.push(now.to_vec()); watched.see(console, &TINY, camera, now) }).unwrap();
             moves.see(&player, watched, &segment.presses, &[], &mut dice);
             for question in moves.questions.values().flatten() {
                 assert!(player.after(&question.before.state, question.button()) == states[question.step + 1]);

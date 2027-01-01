@@ -1,10 +1,12 @@
 //! Lending: a world of a dream's own. Copies of saves of one room are lent the same things, once, and she plays on from any of them: random buttons, saves in between, kept by
-//! the rules of play (archive.rs), only in that room. A way that comes to a room nobody stood in is played again with fewer and fewer of the things, all else cleared: the fewest
-//! that are enough are what it took. Only answers leave this module, never a state.
+//! the rules of play (archive.rs), in that room and in those nobody stood in. To come into one of those shows nothing yet, for she may only die there: a way counts once she gets on
+//! from it to another new one. It is played again with fewer and fewer of the things, all else cleared: the fewest that are enough are what it took. Only answers leave this module,
+//! never a state.
 #![forbid(unsafe_code)]
 use std::collections::BTreeMap;
 
 use anyhow::Result;
+use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
 
 use crate::archive::{Archive, Save};
@@ -59,9 +61,10 @@ pub(crate) fn things(&(byte, bits, now): &Mark) -> impl Iterator<Item = Thing> {
     (0..8).map(|bit| 1 << bit).filter(move |bit| bits & now & bit != 0).map(move |bit| Thing { byte, bits: bit, least: bit })
 }
 
-/// A way to a room nobody stood in.
+/// A way on from a room nobody stood in to another.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct End {
+    /// Where she got on to. Dreams of before Jan 2, 2027, tell of the first new room instead, if she outlived some 10 s of any buttons there
     pub room: Point,
     /// The fewest things with which its buttons still come there, and as little of each. Dreams of before Dec 31, 2026, 20:00, also name what a number left that was moved on
     pub took: Vec<Thing>,
@@ -96,11 +99,11 @@ enum From {
 struct Leg {
     from: From,
     presses: Vec<u8>,
-    /// The rooms it was in, one after the other
+    /// The rooms it was in, one after the other, from where it began to where it ended
     through: Vec<Point>,
 }
 
-/// From a start to a room nobody stood in
+/// From a start to where she got on to
 pub(crate) struct Line {
     start: usize,
     presses: Vec<u8>,
@@ -144,40 +147,41 @@ impl OwnWorld {
         Ok(())
     }
 
-    /// One try, from any place's foremost save, the likelier the fewer began there. Returns the frames it played and the ways to rooms that are new, if she outlives coming there.
+    /// One try, from any place's foremost save, the likelier the fewer began there, and the way by which she got on, if she did: what comes after that is kept no more.
     /// saw: as in play.
-    pub fn goes_on(&mut self, player: &mut Dreamer, learned: &Learned, is_new: impl Fn(Point) -> bool, dice: &mut Dice, mut saw: impl FnMut(&Console, &Camera, &[u8])) -> Result<(Segment, Vec<Line>)> {
+    pub fn goes_on(&mut self, player: &mut Dreamer, learned: &Learned, dice: &mut Dice, mut saw: impl FnMut(&Console, &Camera, &[u8])) -> Result<(Segment, Option<Line>)> {
         let weighed: Vec<(Id, f64)> = self.archive.foremost().map(|(id, save)| (id, 1.0 / (1 + save.tries) as f64)).collect();
         let mut left = dice.share() * weighed.iter().map(|(_, weight)| weight).sum::<f64>();
         let id = weighed.iter().find(|(_, weight)| { left -= weight; left <= 0.0 }).unwrap_or(&weighed[0]).0;
         let save = self.archive.find(id).expect("a live save").clone();
         let start = play::Start { place: save.place, position: save.position, before: save.before, length: save.visit.length, state: player.packer.unpack(&save.state)?, by: By::Random, way: Vec::new() };
-        let mut rooms = Vec::new(); // after each step
+        let mut rooms = vec![save.place.room().expect("she stands in a room")]; // after so many steps, the last that was sure
         let whereabouts = player.whereabouts;
         let mut segment = explore(player.console, whereabouts, &mut player.waits_end, learned.play, &start, dice, |console, camera, now| {
-            rooms.push(whereabouts.place(camera.position, camera.scroll, &console.whole_memory(now), &[]).room().filter(|_| camera.sure()));
+            let here = whereabouts.place(camera.position, camera.scroll, &console.whole_memory(now), &[]).room().filter(|_| camera.sure());
+            rooms.push(here.unwrap_or(rooms[rooms.len() - 1]));
             saw(console, camera, now);
         })?;
         player.frames += segment.tried.frames;
-        self.archive.tried(id, Some(self.room), segment.tried.frames);
-        let mut lines: Vec<Line> = Vec::new();
+        self.archive.tried(id, save.place.room(), segment.tried.frames);
+        let leg = |steps: usize| Leg { from: From::Save(id), presses: segment.presses[..steps].to_vec(), through: one_after_the_other(rooms[..=steps].iter().copied()) };
+        let got_on = gets_on(&rooms, learned.rooms);
         for (place, finds) in std::mem::take(&mut segment.finds) {
-            let Some(room) = place.room().filter(|&room| room == self.room || is_new(room)) else { continue };
-            for find in finds {
-                let steps = (find.length - start.length) as usize;
-                let leg = Leg { from: From::Save(id), presses: segment.presses[..steps].to_vec(), through: one_after_the_other(rooms[..steps].iter().copied().flatten()) };
-                if room == self.room {
-                    self.keep(player, place, find, leg)?;
-                } else if lines.iter().all(|line| line.room != room) && player.outlives_coming_to(&find.state) {
-                    lines.push(self.line(leg, room));
+            if place.room().is_some_and(|room| room == self.room || !learned.rooms.contains(&room)) {
+                for find in finds {
+                    let steps = (find.length - start.length) as usize;
+                    if got_on.is_none_or(|until| steps < until) {
+                        self.keep(player, place, find, leg(steps))?;
+                    }
                 }
             }
         }
-        Ok((segment, lines))
+        let line = got_on.map(|until| self.line(&leg(until)));
+        Ok((segment, line))
     }
 
-    fn line(&self, last: Leg, room: Point) -> Line {
-        let mut legs = vec![&last];
+    fn line(&self, last: &Leg) -> Line {
+        let mut legs = vec![last];
         let start = loop {
             match legs[legs.len() - 1].from {
                 From::Save(id) => legs.push(&self.legs[id.0 as usize - 1]),
@@ -185,18 +189,19 @@ impl OwnWorld {
             }
         };
         let of = || legs.iter().rev();
-        let through = one_after_the_other(of().flat_map(|leg| leg.through.iter().copied()).take_while(|&one| one != room));
+        let mut through = one_after_the_other(of().flat_map(|leg| leg.through.iter().copied()));
+        let room = through.pop().expect("a leg was in some room");
         Line { start, presses: of().flat_map(|leg| leg.presses.iter().copied()).collect(), room, through }
     }
 
-    /// Delta debugging: the fewest things with which the whole line comes to its room; None: not even with all it had.
-    pub fn took(&self, player: &mut Dreamer, line: &Line) -> Option<Vec<Thing>> {
+    /// Delta debugging: the fewest things with which the whole line gets her on to its room; None: not even with all it had.
+    pub fn took(&self, player: &mut Dreamer, learned: &Learned, line: &Line) -> Option<Vec<Thing>> {
         let start = &self.starts[line.start];
         let memory = player.memory_of(&start.state);
         let mut comes = |held: &[Thing]| {
             let copy = player.poked(&start.state, holding(&self.archive.hoard, &self.things, &memory, held));
-            let (rooms, now, _) = player.play(&copy, start.position, &line.presses);
-            rooms.contains(&line.room) && player.outlives_coming_to(&now)
+            let (rooms, ..) = player.play(&copy, start.position, &line.presses);
+            gets_on(&rooms, learned.rooms).is_some_and(|at| rooms[at] == line.room)
         };
         if !comes(&self.things) {
             return None;
@@ -216,6 +221,11 @@ impl OwnWorld {
         }
         Some(took)
     }
+}
+
+/// Where in this row of rooms she first goes from one that nobody stood in to another.
+fn gets_on(rooms: &[Point], stood_in: &FxHashSet<Point>) -> Option<usize> {
+    rooms.windows(2).position(|two| two[0] != two[1] && two.iter().all(|room| !stood_in.contains(room))).map(|from| from + 1)
 }
 
 fn one_after_the_other(rooms: impl Iterator<Item = Point>) -> Vec<Point> {
@@ -273,19 +283,29 @@ mod tests {
         assert_eq!(since, [0, 2, 3, 3, 3, 6, 6, 8, 9, 10]);
     }
 
+    #[test]
+    fn she_gets_on_only_from_a_new_room_to_another_new_one() {
+        let [known, next_door, new, newer] = [0, 1, 2, 3].map(|x| [x, 0]);
+        let stood_in = FxHashSet::from_iter([known, next_door]);
+        let gets_on = |rooms: &[Point]| gets_on(rooms, &stood_in);
+        assert_eq!([&[][..], &[known, next_door], &[known, new, new], &[known, new, known, new]].map(gets_on), [None; 4], "she only came there, or nowhere");
+        assert_eq!(gets_on(&[known, new, known, newer, known]), None, "two rooms that both lie beside a known one");
+        assert_eq!([&[known, new, new, newer, new][..], &[new, newer], &[known, new, known, newer, new]].map(gets_on), [Some(3), Some(1), Some(4)]);
+    }
+
     /// A line is pieced together from tries that began at saves of tries: played in one go from the start it comes to where they came.
     #[test]
-    fn she_goes_on_from_saves_of_her_own_and_the_whole_way_plays_again_without_them() {
+    fn she_goes_on_from_saves_of_her_own_in_new_rooms_too_and_the_whole_way_plays_again_without_them() {
         let (mut console, mut packer, states) = up_from_the_first_room();
-        let (never_changed, rooms, play, mut dice) = (vec![0; 1 << 16], FxHashSet::default(), play::Learned::default(), Dice::new(&[0]));
-        let learned = Learned { never_changed: &never_changed, lasting: &[], things: &[], rooms: &rooms, play: &play };
+        let (never_changed, play, mut dice) = (vec![0; 1 << 16], play::Learned::default(), Dice::new(&[0]));
         let mut player = Dreamer::new(&mut console, &mut packer, &TINY, Vec::new());
-        let origin = Origin { state: states[0].clone(), position: START_AT, way_in: Vec::new() };
         let room = in_the_first_room(&player, &states[0]);
+        let learned = Learned { never_changed: &never_changed, lasting: &[], things: &[], rooms: &FxHashSet::from_iter([room]), play: &play };
+        let origin = Origin { state: states[0].clone(), position: START_AT, way_in: Vec::new() };
         let mut its = OwnWorld::new(&mut player, &learned, room, &[origin], &mut dice).unwrap();
-        let lines: Vec<Line> = (0..40).flat_map(|_| its.goes_on(&mut player, &learned, |_| true, &mut dice, |_, _, _| ()).unwrap().1).collect();
-        let begun_later = |leg: &Leg| matches!(leg.from, From::Save(id) if matches!(its.legs[id.0 as usize - 1].from, From::Save(_)));
-        assert!(!lines.is_empty() && its.legs.iter().any(begun_later), "{} ways out, {} saves", lines.len(), its.legs.len());
-        assert!(lines.iter().all(|line| its.took(&mut player, line) == Some(Vec::new())));
+        let lines: Vec<Line> = (0..400).filter_map(|_| its.goes_on(&mut player, &learned, &mut dice, |_, _, _| ()).unwrap().1).collect();
+        assert!(!lines.is_empty() && its.archive.saves().any(|(_, save)| save.place.room() != Some(room)), "{} ways on, {} saves", lines.len(), its.legs.len());
+        assert!(lines.iter().all(|line| line.through[0] == room && line.through.last() != Some(&room) && !line.through.contains(&line.room)));
+        assert!(lines.iter().all(|line| its.took(&mut player, &learned, line) == Some(Vec::new())));
     }
 }

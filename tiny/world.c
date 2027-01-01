@@ -37,6 +37,9 @@
 #ifndef DOORS
 #define DOORS 1 /* 2: another door that takes as many shots stands before that one */
 #endif
+#ifndef THROUGH
+#define THROUGH 0 /* 1: the first boss's room has a way on, to the room above the crossing */
+#endif
 #ifndef BOSSES
 #define BOSSES 2 /* 1: only the first; 0: none, the last door opens at once */
 #endif

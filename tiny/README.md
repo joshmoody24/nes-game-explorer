@@ -14,6 +14,9 @@ shows, every other time, and all is as before when she comes back. The way out i
 **The forgetful game** (`-DFORGETS=1`) is the first one, but for this: after a game over all is as when the game began, as in games without a password or a
 battery. It asks: does she still know that boots are worth having, though she has seen them lost? `winning_line.txt` wins it too.
 
+**The way through** (`-DTHROUGH=1`) is the first one, but for this: behind the first boss's room, a dead end otherwise, is another room. A dream asks how she gets
+on from a new room to another.
+
 **To find the piece that stops a run,** take pieces out or make them smaller: the `#ifndef`s at the head of `world.c` can be set from outside.
 
     tools/dev tiny/build roms/tiny.nes -DBOSSES=1 -DBOSS_HEALTH=1
