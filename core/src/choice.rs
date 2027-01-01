@@ -201,7 +201,7 @@ impl Choice {
 }
 
 fn who_is_sent(toward: &mut Toward, world: &World, dice: &mut Dice) -> Option<(Id, Aim)> {
-    dice.chance(BY_PLANS).then(|| toward.by_a_plan(world, dice)).flatten().or_else(|| toward.pick(world, dice))
+    toward.furthest_holder(world, dice).or_else(|| dice.chance(BY_PLANS).then(|| toward.by_a_plan(world, dice)).flatten()).or_else(|| toward.pick(world, dice))
 }
 
 /// Running sums of 1, 1/2, 1/3 ...

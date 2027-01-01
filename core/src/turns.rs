@@ -22,6 +22,28 @@ use crate::plans::Plans;
 use crate::roads::{Far, Holding, To};
 use crate::world::World;
 
+/// DIAGNOSTIC, NEVER TO LAND. Metroid's count of missiles.
+const MISSILES: usize = 4217;
+
+/// DIAGNOSTIC, NEVER TO LAND. The corners of the way that winners mostly went to one of the first two red doors, from where the first missiles lie to the room behind it, by hand;
+/// nothing: it's another end.
+fn way_by_hand(end: Point) -> &'static [Point] {
+    match end {
+        [22, -9] => &[[15, -3], [10, -3], [10, -7], [27, -7], [27, -9], [22, -9]],
+        [1, -12] => &[[15, -3], [10, -3], [10, -7], [8, -7], [8, -12], [1, -12]],
+        _ => &[],
+    }
+}
+
+/// How many rooms of that way lie behind her. None: she isn't on it, or there is none.
+fn how_far_by_hand(end: Point, room: Point) -> Option<usize> {
+    let rooms = way_by_hand(end).windows(2).flat_map(|two| {
+        let [x, y] = [0, 1].map(|k| two[1][k] - two[0][k]);
+        (0..x.abs().max(y.abs())).map(move |step| [two[0][0] + step * x.signum(), two[0][1] + step * y.signum()])
+    });
+    rooms.zip(0..).find(|(on_it, _)| *on_it == room).map(|(_, rooms)| rooms)
+}
+
 /// Who goes toward each end, and how.
 pub fn who_goes(world: &World) -> Vec<Toward> {
     searches(world).into_iter().map(|(end, search)| {
@@ -104,6 +126,8 @@ pub struct Toward {
     /// Those of teams whose ways aren't found yet
     waiting: BTreeMap<Means, Vec<Id>>,
     finding: Option<JoinHandle<Vec<(Ways, Means)>>>,
+    /// DIAGNOSTIC, NEVER TO LAND. Who holds a missile on the way by hand, by how far she is. Some gone since
+    holders: BTreeMap<usize, Vec<(Id, Aim)>>,
 }
 
 #[derive(Default)]
@@ -137,6 +161,12 @@ fn next_room(world: &World, far: &Far, room: Point, end: Point) -> Option<Point>
         Some(_) => None,
         None => Some(end),
     }
+}
+
+/// Of who goes there by the prices.
+fn aim(world: &World, ways: &Ways, end: Point, (price, way, room): Stand, halvings: u8) -> Aim {
+    let first = world.rooms.get(&room).and_then(|room| ways[way].get(room)?.last.wins);
+    Aim { end, next: next_room(world, &ways[way], room, end), first, sent: Sent::Nearest { price, halvings: halvings.into() } }
 }
 
 /// Any spot, and on it more often who was rarely tried. None: all are gone.
@@ -203,8 +233,25 @@ impl Toward {
         let Some(team) = self.teams.get_mut(means) else { return false };
         let cheapest = (0..).zip(&team.ways).filter_map(|(way, far)| Some((self.search.price(far, world, save)?, way))).min();
         let Some(((tries, way), room)) = cheapest.zip(save.place.room()) else { return false };
+        if let Some(far) = how_far_by_hand(self.end, room).filter(|_| world.archive.hoard.of_byte(&save.visit.held, MISSILES) > 0) {
+            self.holders.entry(far).or_default().push((id, aim(world, &team.ways, self.end, (tries, way, room), means.halvings)));
+        }
         team.rooms.entry((tries, way, room)).or_default().entry(save.place.plain()).or_default().push(id);
         true
+    }
+
+    /// DIAGNOSTIC, NEVER TO LAND. Every second turn: any of the holders who are furthest, more often who was rarely tried; she goes on as the prices say.
+    pub fn furthest_holder(&mut self, world: &World, dice: &mut Dice) -> Option<(Id, Aim)> {
+        while let Some(mut furthest) = self.holders.last_entry() {
+            let those = furthest.get_mut();
+            those.retain(|(id, _)| world.archive.find(*id).is_some());
+            if !those.is_empty() {
+                let turns: Vec<u64> = cumulative(those.iter().filter_map(|(id, _)| world.archive.find(*id)).map(|save| rarely_tried(save.tries)).collect()).collect();
+                return dice.chance(0.5).then(|| those[dice.drawn(&turns)].clone());
+            }
+            furthest.remove();
+        }
+        None
     }
 
     /// Who may go, those together who hold the same.
@@ -254,10 +301,7 @@ impl Toward {
             let at = dice.below(theirs.len() as u64) as usize;
             let (ways, rooms) = &mut theirs[at];
             if let Some(id) = any_of(rooms.get_mut(&stand)?, &world.archive, dice) {
-                let (price, way, room) = stand;
-                let first = world.rooms.get(&room).and_then(|room| ways[way].get(room)?.last.wins);
-                let next = next_room(world, &ways[way], room, self.end);
-                return Some((id, Aim { end: self.end, next, first, sent: Sent::Nearest { price, halvings: halvings.into() } }));
+                return Some((id, aim(world, ways, self.end, stand, halvings)));
             }
             rooms.remove(&stand);
         }
@@ -446,6 +490,34 @@ mod tests {
         assert_eq!(ids(&toward), [1, 1], "nothing is asked for");
         Arc::get_mut(&mut toward.search).unwrap().asks = Asks { amounts: [0].into(), most: [(0, 250)].into(), ..Asks::default() };
         assert_eq!(ids(&toward), [1, 2]);
+    }
+
+    /// DIAGNOSTIC, NEVER TO LAND. Three on the way to the door, and one off it; the second and the last but one hold missiles.
+    #[test]
+    fn every_second_turn_to_a_red_door_is_the_furthest_holders() {
+        let at = |id: u64, room, missiles: u8| (id, Save { ground: Id(id), ..Save::there(Place::Scroll { room, cell: [id as i64, 0], pushed: None }, vec![missiles]) });
+        let saves = [at(1, [15, -3], 1), at(2, [10, -5], 3), at(3, [27, -8], 0), at(4, [30, 0], 9)];
+        let mut world = World::new(Vec::new(), &[], 0);
+        world.archive = Archive::new(9);
+        world.archive.rehoard(Hoard(vec![Entry { byte: MISSILES, mask: 255, kind: Kind::Proven }]), Vec::new());
+        world.rooms = saves.iter().zip(0..).map(|((_, save), room)| (save.place.room().unwrap(), room)).collect();
+        saves.iter().for_each(|(id, save)| assert!(world.archive.offer(Id(*id), save.clone())));
+        let far: Far = (0..4).map(|room| (room, crate::roads::Step::from(5))).collect();
+        let toward = |end, world: &World| {
+            let mut toward = Toward { end, ..Toward::by(vec![far.clone()]) };
+            let means = toward.teams.keys().next().unwrap().clone();
+            saves.iter().for_each(|(id, save)| assert!(toward.goes(world, Id(*id), save, &means)));
+            toward
+        };
+        let sent = |toward: &mut Toward, world: &World| { let mut dice = Dice::new(&[1]); (0..999).filter_map(|_| toward.furthest_holder(world, &mut dice)).map(|(id, _)| id.0).collect::<Vec<_>>() };
+        let (mut door, mut other) = (toward([22, -9], &world), toward([22, -8], &world));
+        let to_the_door = sent(&mut door, &world);
+        assert!((450..550).contains(&to_the_door.len()) && to_the_door.iter().all(|id| *id == 2), "{to_the_door:?}");
+        assert!(sent(&mut other, &world).is_empty());
+        world.archive.lose(&[Id(2)]);
+        assert!(sent(&mut door, &world).iter().all(|id| *id == 1));
+        world.archive.lose(&[Id(1)]);
+        assert!(sent(&mut door, &world).is_empty());
     }
 
     #[test]
