@@ -48,6 +48,8 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **no** · Take a goal back at once when somebody reached it. No difference: barrier 2 in 6 of 16 against 7 of 16 (late; Dec 30, "Who is the first to have something goes toward goals at once").
 - **no** · Goals that only one dream saw, while none is sure. 0 of 5 games; the same three false goals each time (late; Dec 30, "Why goals fall silent at the last boss").
 - **no** · Make a dreamt win nobody made in play a goal. Missed in three ways of counting; 53 old wins look unmade (paper; Dec 30, "Why goals fall silent at the last boss").
+- **landed, play not seen yet** · A room is no goal while every dream that came there took something struck off the list since. Saves 3.3 of 9.9 million turns toward rooms nobody ever came to, and drops 3 of 172 that somebody did (paper, 12 games; Dec 31, "A room is no goal while every dream that came there").
+- **no** · Such dreams don't tell what a goal takes either. 6 of 164 real goals lose an item that only three dreams told of (paper, 10 games, never landed; the same entry).
 - **yes, not landed yet** · A goal is a wished-for state, not a place. Further in 23 of 24 pairs (late; Dec 31, "Audit (Dec 31, 00:50)"). *Two walls it was made on.*
 - **no** · One finely priced list of ways instead of today's. 143 and 248 s to find who goes, today 14.5 (paper; Dec 31, "Branches cleared out").
 
