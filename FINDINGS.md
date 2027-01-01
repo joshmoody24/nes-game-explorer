@@ -17154,3 +17154,16 @@ Long form: ~/metroid-work/audits/jan01-0047.md. Top points, and what is done abo
 4. **The measuring of true needs shows cost and shorter lists, not better play.** Acting now: what she holds herself isn't cleared at late walls, a failed question is asked again.
 5. **Six hours went to one door that is 2% of the time games stood at walls.** Guard from now on: before a helper starts, one line says which wall, how many frames stood there, and what the answer would change.
 6. **Never done: varia AND full into the last hall, nothing lent.** Next in line once the corridor is read.
+
+## Code review (Jan 01 2027, 01:24; main f5dad4aa, what changed since 4e4359cb)
+
+Long form with its tests: ~/metroid-work/audits/review-jan01-0113.md. 1 to 5 confirmed by small tests in made-up worlds; how often each strikes in real games isn't counted. Nothing mended yet.
+
+1. **Dead savers take the turns of plans** (plans.rs 232-273, lend.rs 242). A dream leaves her 1 of an amount, never 0, and doesn't name it; plans read that as "0 will do". So a dead saver at the door holds all that's asked for and is the nearest. In the test she got every turn, also after 100,000 in vain. How plans read a dream is Josh's to decide.
+2. **The clock of an open door counts as hits still to make** (plans.rs 130, 181-185; fights.rs 121 has it right): 80 instead of 5, so whoever brings enough falls from 59% of the turns to none.
+3. **Who has won and has nothing left** isn't sent through her open door (plans.rs 250).
+4. **One holder of an item without a road** empties the plan (plans.rs 244): anybody near goes.
+5. **The next room of a plan may not be next door** (plans.rs 142, roads.rs 401).
+6. Possible: a dream's try begun before an open door switches the clock's mend off (dreams.rs 678).
+
+Still open from before: halvings (4) and units (5; roads.rs 180, goals.rs 203: this file called it mended, wrongly); tanks and capacity are never lent; an item that one game over empties falls off the list for good. Play never asks whether who it starts from still plays (play.rs 320); `Dreamer::outlives` is a general test for it. "Does she hold it" is written five times.
