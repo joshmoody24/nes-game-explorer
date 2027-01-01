@@ -2,7 +2,7 @@
 use std::{collections::{BTreeMap, BTreeSet}, path::PathBuf, sync::{Arc, Mutex, RwLock, RwLockReadGuard}, time::Instant};
 
 use anyhow::{Context, Result};
-use explorer_core::{archive::Save, counts::Kind, dice::Dice, dreams::{self, Dream}, fights, file::Began, game, goals::{self, Goal}, keep::Visit, lines::Id, place::Point, play::Learned, player::Whereabouts, pool::{Game, Pool}, world::World};
+use explorer_core::{archive::Save, counts::Kind, dice::Dice, dreams::{self, Dream, Move}, fights, file::Began, game, goals::{self, Goal}, keep::Visit, lines::Id, place::{Place, Point}, play::Learned, player::Whereabouts, pool::{Game, Pool}, world::World};
 
 use crate::{dream::{self, Dreamers}, few::{self, FEW}, price::{self, Price}, can::can_use_up, tree::{Arrived, Saver, Tree}};
 
@@ -48,7 +48,7 @@ impl Way {
         Some(Arc::new(Price::new(goal, search, &self.world())))
     }
 
-    /// What does this goal take, or a way on from the newest room, if there is none? As long as half of something is enough, half of that is asked for next.
+    /// What does this goal take, or a way on from the newest room, if there is none? Of what is enough, half is asked for next, until that came to nothing often.
     pub fn dream(&mut self, goal: Option<Goal>, frames: u64) -> Result<()> {
         let rooms = goal.map_or(Vec::new(), |goal| rooms_before(&self.world(), goal));
         let dreams = self.dreamers().with_all(&rooms, frames)?;
@@ -59,9 +59,7 @@ impl Way {
             let dreams = self.dreamers().with_less(end, frames)?;
             if dreams.is_empty() { return Ok(()) }
             self.say(&format!("  DREAM, with less: {}", dream::told(&dreams)));
-            let is_enough = dreams.iter().any(|dream| !dream.ends.is_empty());
             self.wake(goal, dreams);
-            if !is_enough { return Ok(()) }
         }
     }
 
@@ -180,35 +178,43 @@ impl Way {
             let fight = fights::to_its_end(&world, one).and_then(|moves| fights::fight(&world, moves, None));
             println!("NUMBER {} at {:?} from {:?}, {} marks; steps {:?}, uses {:?}", one.number, one.at, one.from, one.leaves.len(), fight.as_ref().map(|way| way.last.upto), fight.map(|way| way.uses));
         }
+        let mut levels: BTreeMap<_, [usize; 2]> = BTreeMap::new();
+        for (id, its) in world.archive.saves().filter(|(_, its)| its.place.room() == save.place.room()) {
+            if let Place::Scroll { pushed, .. } = its.place { levels.entry(pushed).or_default()[usize::from(came_in(id, its))] += 1; }
+        }
+        println!("LEVELS {levels:?}");
         println!("HOARD {:?}", hoard.0.iter().filter(|entry| entry.kind != Kind::Item).map(|entry| (entry.byte, entry.mask, entry.kind)).collect::<Vec<_>>());
         for (end, search) in goals::searches(&world) {
             let price = Price::new(wished(end, &search), search, &world);
             println!("GOAL {:?} took {:?} supplies {:?}", price.goal, price.search.asks.last.iter().map(|way| &way.took).collect::<Vec<_>>(), price.supplies());
             for holder in &args[1..] {
-                let mut held = save.visit.held.to_vec();
+                let (mut held, mut place) = (save.visit.held.to_vec(), save.place);
                 for one in holder.split(',') {
                     let (byte, amount) = one.split_once('=').context("byte=amount")?;
                     let (byte, amount) = (byte.parse::<usize>()?, amount.parse::<u8>()?);
+                    if let (Place::Scroll { pushed, .. }, true) = (&mut place, hoard.0.iter().all(|entry| entry.byte != byte)) { *pushed = Some((Move::down(byte), amount)); }
                     for (entry, held) in hoard.0.iter().zip(&mut held).filter(|(entry, _)| entry.byte == byte) {
                         *held = if entry.kind == Kind::Down { !amount } else { amount & entry.mask };
                     }
                 }
-                let one = Save { visit: Visit { held: held.into(), ..save.visit.clone() }, ..save.clone() };
+                let one = Save { visit: Visit { held: held.into(), ..save.visit.clone() }, place, ..save.clone() };
                 println!("  {holder}: {}", self.told(&price, &[Saver { id, save: one }]));
             }
-            let (supplies, state, hoard) = (price.supplies(), save.state.clone(), hoard.clone());
-            let uses = self.pool.map(vec![()], move |player, _| {
-                let mut state = player.packer.unpack(&state)?;
+            let (supplies, its_hoard) = (price.supplies(), hoard.clone());
+            let there: Vec<_> = world.archive.saves().filter(|(_, its)| its.place.room() == save.place.room()).map(|(_, its)| its.state.clone()).take(200).collect();
+            let uses = self.pool.map(there, move |player, state| {
+                let mut state = player.packer.unpack(state)?;
                 supplies.iter().for_each(|&byte| state[player.console.offset(byte)] = 9);
-                let mut after = |press| -> Result<bool> {
+                [0, 4].into_iter().map(|press| {
                     player.console.load(&state)?;
-                    player.console.hold(press, 16);
+                    player.console.hold(game::PRESSES[press], 8);
                     let now = player.console.now()?;
-                    can_use_up(&mut player.console, &now, &hoard, &supplies)
-                };
-                (0..16).map(|k| if k == 0 { after(0) } else { after(game::PRESSES[k % game::PRESSES.len()]) }).collect::<Result<Vec<_>>>()
+                    supplies.iter().map(|&byte| can_use_up(&mut player.console, &now, &its_hoard, &[byte].into())).collect::<Result<Vec<_>>>()
+                }).collect::<Result<Vec<_>>>()
             })?;
-            println!("  can use it up, with 9 of each: as she came in, and after each press: {uses:?}");
+            let mut times = BTreeMap::new();
+            uses.into_iter().for_each(|one| *times.entry(one).or_insert(0) += 1);
+            println!("  who there can use up each, as she stands and after SELECT: {times:?}");
         }
         Ok(())
     }
