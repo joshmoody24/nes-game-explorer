@@ -20,6 +20,13 @@ fn main() -> Result<()> {
     let pool = Pool::new(&game, args[2].parse()?, &began.first)?;
     pool.begin_anew([1, 0])?;
     let mut dice = Dice::new(&[1]);
+    if args.get(4).is_some_and(|what| what == "rooms") {
+        for room in [[1, -12], [8, 1], [8, 2], [10, -2], [10, -1], [19, -5], [19, -4], [19, 1], [20, 1], [22, -9], [26, -2], [27, -6], [27, -5], [27, -3], [27, 2], [8, 0], [10, -3], [19, -3], [19, 0], [21, 1], [23, -9], [27, -2], [27, -7]] {
+            let living = world.archive.saves().filter(|(_, save)| save.place.room() == Some(room)).count();
+            println!("{room:?} stood in: {}, living {living}, ends of dreams there {}", world.rooms.contains_key(&room), world.dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == room).count());
+        }
+        return Ok(());
+    }
     if args.get(4).is_some_and(|what| what == "helps") { return helps(world, &pool, began.whereabouts, &truly, &mut dice); }
     let proven = world.evidence.proven();
     let listed: BTreeSet<usize> = world.archive.hoard.supplies().collect();
