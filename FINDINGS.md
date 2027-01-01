@@ -16892,8 +16892,20 @@ The bench of who gets through, at its four moments with known answers: 200,000 d
 - **Whether filling up is needless now, the bench can't say:** at none of the four does `FILL_UP` have a turn, for no fight there is known to use anything up.
 - **The diary** tells who sent her: `NextDoor`, `FillsUp` or `Nearest` with price and halvings (format 13). Diary, log and `explorer show` also tell with each goal how many stand next door.
 - **Cost:** none seen (who goes 1.6 to 1.8 s on both sides at 153,000 savers, a draw 1 to 2 µs).
-- **Weak:** the rule was made on two of these moments, and few wins stand behind each answer. Many saves in a last room can still hide the few who can: at the red door 0.03 is one in thirty. Nothing here was played.
+- **Weak:** the rule was made on two of these moments, and few wins stand behind each answer. Many saves in a last room can still hide the few who can: at the red door 0.03 is one in thirty.
 - Scripts: ~/metroid-work/half-next-door/s (draws.rs, score.py).
+
+**One look at play: harm by the mark written before it, but something else is mixed in.** Fresh games, 500M frames, thinkpad, 3 threads; main 2dc66476 beside 25fb44fa, which differs by this rule alone. One game a side and dice. The mark: fewer rooms with both dice, and together under 0.7 of them. It was 312 rooms against 452, 0.69.
+
+| dice | rooms, main | rooms, half next door | first past the red door, main | half next door |
+|---|---|---|---|---|
+| 9824 | 238 | 207 | 236M | 214M |
+| 9825 | 214 | 105 | 358M | never, 171,198 turns toward it |
+
+- **The rule does what it says:** 262,218 of 527,333 and 331,104 of 661,058 goal turns began next door.
+- **Mixed in:** in both games with the rule, and in neither without, room [19,-4] became a goal and took 246,760 and 256,852 goal turns, some four in ten. Three and four dreams came there; nobody has in any of eight games on these dice. A goal needs three such dreams, and they came by 38M frames.
+- **Two games of older mains without the rule had three such dreams as well** (jobs 10381, 10383). Over all eight, those with three or more have 105, 106, 155 and 207 rooms, those with fewer 164, 214, 233 and 238. That was seen afterwards, and the older games' turns weren't counted, so it's a guess and no proof.
+- **Open:** whether the rule harms. Next: is [19,-4] a place at all, and the same pair on dice where it is a goal on both sides or on neither.
 
 ## Code review (Dec 31, 13:13; main 4e4359cb, what changed since d8fdaf69)
 Read above all for what goes wrong where landings meet: some twenty changes of play in twelve hours. Each claim has a test that fails; none was counted in a stored game. Being mended, each by its own commit:

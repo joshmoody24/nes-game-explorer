@@ -106,7 +106,7 @@ An index to FINDINGS.md: one line for each idea, up to Dec 31. Look here before 
 - **never fairly tested** · Only the nearest of a team goes. 7 of 8 games against 6 of 8 (late; Dec 31, "Branches cleared out"). *Overtaken by the next row.*
 - **yes, not landed yet** · A few golden savers: the foremost of the fullest, then of half, a quarter ... (`few-golden`). Living savers with both bosses dead: 2,579 and 71,599 against 0 and 0 (late, 2 dice of one game; Dec 31, "Audit (Dec 31, 00:50)"). *Walls it was made on; price mend not raced apart.*
 - **no** · Free turns to rooms by when they last brought a place, not by newness. Rooms 60, 72, 60 against 77, 83, 77 (whole, 100M; Dec 31, "Free turns to rooms by when they last brought a place"). *Newness without the dry rooms: never tried.*
-- **landed, not raced** · Half of a goal's turns go to anybody in the last rooms before it, whatever the prices say. Time over the bench's four moments 52, before at least 188; at a door where the prices were right 2x as long (paper; Dec 31, "Half of a goal's turns go to anybody next door").
+- **landed, play not clear** · Half of a goal's turns go to anybody in the last rooms before it, whatever the prices say. Time over the bench's four moments 52, before at least 188; at a door where the prices were right 2x as long. Rooms at 500M 207, 105 against 238, 214, but with a doubtful goal in both games with the rule only (paper, whole, 2 dice; Dec 31, "Half of a goal's turns go to anybody next door").
 
 ## How to press
 - **no** · Leave a button out of play. Without SELECT no missile could ever be fired (whole; Nov 24, "Bug: SELECT was left out of the button set").
