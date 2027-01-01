@@ -51,28 +51,30 @@ pub struct Plans {
     plans: Vec<Vec<Checkpoints>>,
     /// Asks for nothing, for while nobody holds any of what the plans ask for
     open: Checkpoints,
+    /// The byte whose number is the goal. None: the goal is a room
+    number: Option<usize>,
 }
 
 impl Plans {
     /// end: the room the goal is in. savers: all, those in one who hold the same.
     pub fn of(world: &World, asks: &Asks, end: Point, goal: Goal, savers: &[Vec<(Id, &Save)>]) -> Self {
         let all = Plan::all_to(world, end, goal);
-        let beyond = matches!(goal, Goal::Stand(_)).then_some(end);
+        let (beyond, number) = match goal { Goal::Stand(_) => (Some(end), None), Goal::Hold { what, .. } => (None, Some(what.byte)) };
         let doors: BTreeSet<u32> = all.iter().map(|plan| plan.door).collect();
-        let steps: BTreeMap<u32, Steps> = doors.iter().map(|&door| (door, Steps::seen(world, door))).collect();
+        let steps: BTreeMap<u32, Steps> = doors.iter().map(|&door| (door, Steps::seen(world, door, number))).collect();
         let taken = all.iter().flat_map(|plan| &plan.takes).map(|thing| (thing.byte, thing.bits));
         let things: BTreeSet<Win> = taken.chain(steps.values().flat_map(|steps| steps.use_up.keys().map(|&byte| (byte, 255)))).collect();
-        let mut plans = Plans { roads: roads_to(world, doors, beyond), things: things.into_iter().collect(), ..Plans::default() };
-        let crowd = plans.crowd(world, asks, savers);
-        let checkpoints = |plan: &Plan| plan.and_doubted().iter().map(|takes| Checkpoints::asking(takes, plan.door, &steps[&plan.door], &plans.things, &crowd)).collect();
+        let mut plans = Plans { roads: roads_to(world, doors, beyond), things: things.into_iter().collect(), number, ..Plans::default() };
+        let savers = plans.seen(world, asks, savers);
+        let checkpoints = |plan: &Plan| plan.and_doubted().iter().map(|takes| Checkpoints::asking(takes, plan.door, &steps[&plan.door], &plans.things, &savers)).collect();
         plans.plans = all.iter().map(checkpoints).collect();
-        plans.each().for_each(|checkpoints| checkpoints.join(&crowd));
+        plans.each().for_each(|checkpoints| checkpoints.join(&savers));
         plans
     }
 
     pub fn join(&mut self, world: &World, asks: &Asks, savers: &[Vec<(Id, &Save)>]) {
-        let crowd = self.crowd(world, asks, savers);
-        self.each().for_each(|checkpoints| checkpoints.join(&crowd));
+        let savers = self.seen(world, asks, savers);
+        self.each().for_each(|checkpoints| checkpoints.join(&savers));
     }
 
     /// And the room that comes next on her way. None: nobody goes.
@@ -100,32 +102,34 @@ impl Plans {
         self.open.is_empty()
     }
 
-    /// How many may be sent, by one of them or another
+    /// How many may be sent now, by one of them or another
     pub fn going(&self) -> usize {
-        self.plans.iter().flatten().flat_map(Checkpoints::ids).collect::<BTreeSet<_>>().len()
+        let by_plans = self.plans.iter().flatten().flat_map(Checkpoints::ids).collect::<BTreeSet<_>>().len();
+        if by_plans == 0 { self.open.ids().count() } else { by_plans }
     }
 
     fn each(&mut self) -> impl Iterator<Item = &mut Checkpoints> {
         self.plans.iter_mut().flatten().chain([&mut self.open])
     }
 
-    fn crowd(&self, world: &World, asks: &Asks, savers: &[Vec<(Id, &Save)>]) -> Crowd {
+    fn seen(&self, world: &World, asks: &Asks, savers: &[Vec<(Id, &Save)>]) -> Savers {
         let hoard = &world.archive.hoard;
         let hers = |(byte, bits): Win, held: &[u8]| { let much = hoard.of_byte(held, byte); if bits == 255 { much } else { u8::from(much & bits == bits) } };
         let holds = |alike: &Vec<(Id, &Save)>| { let held = asks.goes_with(hoard, alike[0].1); self.things.iter().map(|&thing| hers(thing, &held)).collect() };
         let all = (0..).zip(savers).flat_map(|(alike, those)| those.iter().filter_map(move |(id, save)| {
             let room = world.room_of(&save.place)?;
-            Some(Saver { away: self.roads.get(&room).map(|road| road.away), room, to_go: to_go(save), alike, id: *id })
+            Some(Saver { away: self.roads.get(&room).map(|road| road.away), room, to_go: to_go(save, self.number), alike, id: *id })
         }));
         let mut all: Vec<Saver> = all.collect();
         all.sort_by_key(|her| her.away);
-        Crowd { holds: savers.iter().map(holds).collect(), savers: all }
+        Savers { holds: savers.iter().map(holds).collect(), all }
     }
 }
 
-/// How many steps the number in her room still takes, if one is noted there
-fn to_go(save: &Save) -> Option<u8> {
-    if let Place::Scroll { pushed: Some((_, to_go)), .. } = save.place { Some(to_go) } else { None }
+/// How many steps the number in her room still takes, if one is noted there. only: a byte, if no other number counts
+fn to_go(save: &Save, only: Option<usize>) -> Option<u8> {
+    let Place::Scroll { pushed: Some((moved, to_go)), .. } = save.place else { return None };
+    only.is_none_or(|byte| moved.byte == byte).then_some(to_go)
 }
 
 /// The way on from a room, the shortest that tries have passed, and of as short ones the most used
@@ -156,6 +160,7 @@ fn roads_to(world: &World, doors: BTreeSet<u32>, beyond: Option<Point>) -> FxHas
 }
 
 /// A number in a room that savers were seen to move on
+/// TODO by Jan 7, 2027: fights.rs reckons what a step uses too, from all tries, and five times as much in one room. Put that on the bench, and take it if it is no worse.
 struct Steps {
     /// Of each amount, by its byte, what the one in the middle of those seen used up a step; none that it used nothing of
     use_up: BTreeMap<usize, f64>,
@@ -164,8 +169,8 @@ struct Steps {
 }
 
 impl Steps {
-    fn seen(world: &World, door: u32) -> Self {
-        let there = |save: &Save| to_go(save).filter(|_| world.room_of(&save.place) == Some(door));
+    fn seen(world: &World, door: u32, number: Option<usize>) -> Self {
+        let there = |save: &Save| to_go(save, number).filter(|_| world.room_of(&save.place) == Some(door));
         let (hoard, archive) = (&world.archive.hoard, &world.archive);
         let moved_on = |after: &Save| {
             let (to_go, before) = (there(after)?, archive.find(after.parent)?);
@@ -188,11 +193,11 @@ fn middle(mut all: Vec<f64>) -> Option<f64> {
     (of > 0).then(|| (all[of / 2] + all[(of - 1) / 2]) / 2.0)
 }
 
-/// Savers as plans see them, the nearest first but for who knows no road, before all.
-struct Crowd {
+/// As plans see them, the nearest first but for who knows no road, before all.
+struct Savers {
     /// Of those who hold the same, how much of each thing that plans ask for; of an item 1 or 0
     holds: Vec<Vec<u8>>,
-    savers: Vec<Saver>,
+    all: Vec<Saver>,
 }
 
 struct Saver {
@@ -200,7 +205,7 @@ struct Saver {
     away: Option<u32>,
     room: u32,
     to_go: Option<u8>,
-    /// Her place in Crowd::holds
+    /// Her place in Savers::holds
     alike: usize,
     id: Id,
 }
@@ -223,20 +228,20 @@ struct Checkpoints {
 }
 
 impl Checkpoints {
-    fn asking(takes: &BTreeSet<Thing>, door: u32, steps: &Steps, things: &[Win], crowd: &Crowd) -> Self {
+    fn asking(takes: &BTreeSet<Thing>, door: u32, steps: &Steps, things: &[Win], savers: &Savers) -> Self {
         let taken = |win: &Win| takes.iter().find(|thing| (thing.byte, thing.bits) == *win);
         let amount = |k: usize, win: &Win| (k, taken(win).map_or(0.0, |thing| thing.least.into()), steps.use_up.get(&win.0).copied().unwrap_or(0.0));
         let amounts = (0..).zip(things).filter(|(_, (_, bits))| *bits == 255).map(|(k, win)| amount(k, win)).filter(|(_, took, a_step)| took + a_step > 0.0).collect();
         let items = (0..).zip(things).filter(|(_, win)| win.1 != 255 && taken(win).is_some()).map(|(k, _)| k).collect();
-        Checkpoints { door, from_the_start: steps.from_the_start, items, amounts, waiting: BTreeMap::new() }.without_what_nobody_brings(crowd)
+        Checkpoints { door, from_the_start: steps.from_the_start, items, amounts, waiting: BTreeMap::new() }.without_what_nobody_brings(savers)
     }
 
     /// An item that nobody holds together with all else and some of each amount is a goal of its own: the rarest are left out until somebody does.
-    fn without_what_nobody_brings(mut self, crowd: &Crowd) -> Self {
-        let holders = |item: &usize| crowd.savers.iter().filter(|her| crowd.holds[her.alike][*item] > 0).count();
+    fn without_what_nobody_brings(mut self, savers: &Savers) -> Self {
+        let holders = |item: &usize| savers.all.iter().filter(|her| savers.holds[her.alike][*item] > 0).count();
         self.items.sort_by_cached_key(|item| Reverse(holders(item)));
-        let commonest_held = |her: &Saver| self.items.iter().take_while(|item| crowd.holds[her.alike][**item] > 0).count();
-        let brought = crowd.savers.iter().filter(|her| self.part_of_amounts(her, &crowd.holds[her.alike]) > 0).map(commonest_held).max();
+        let commonest_held = |her: &Saver| self.items.iter().take_while(|item| savers.holds[her.alike][**item] > 0).count();
+        let brought = savers.all.iter().filter(|her| self.part_of_amounts(her, &savers.holds[her.alike]) > 0).map(commonest_held).max();
         self.items.truncate(brought.unwrap_or(0));
         self
     }
@@ -247,9 +252,9 @@ impl Checkpoints {
         parts.map(|(much, asked)| ((f64::from(much) / asked).min(1.0) * ALL as f64) as Part).min().unwrap_or(ALL)
     }
 
-    fn join(&mut self, crowd: &Crowd) {
-        for (away, her) in crowd.savers.iter().filter_map(|her| Some((her.away?, her))) {
-            let holds = &crowd.holds[her.alike];
+    fn join(&mut self, savers: &Savers) {
+        for (away, her) in savers.all.iter().filter_map(|her| Some((her.away?, her))) {
+            let holds = &savers.holds[her.alike];
             let part = if self.items.iter().all(|&item| holds[item] > 0) { self.part_of_amounts(her, holds) } else { 0 };
             let is_nearer = |those: &BTreeMap<Reverse<Part>, Vec<Id>>| those.first_key_value().is_some_and(|(Reverse(most), _)| *most >= part);
             if part > 0 && !self.waiting.range(..away).any(|(_, those)| is_nearer(those)) {
@@ -292,21 +297,26 @@ mod tests {
     use crate::turns::{who_goes, Toward};
 
     const KEY: Thing = Thing { byte: 0, bits: 1, least: 1 };
+    const ROPE: Thing = Thing { byte: 0, bits: 2, least: 1 };
     const FIVE: Thing = Thing { byte: 1, bits: 255, least: 5 };
     const DOOR: i64 = 1;
 
-    /// Who, in which room, holds [the key, missiles], so many shots still missing in the door, made by whose try
+    /// Who, in which room, holds [the key 1 and the rope 2, missiles], so many shots still missing in the door, made by whose try
     type Her = (u64, i64, [u8; 2], Option<u8>, u64);
+
+    fn dream(took: &[Thing]) -> Dream {
+        Dream { room: [DOOR, 0], ends: vec![End { room: [0, 0], took: took.to_vec(), at: 1, through: vec![[DOOR, 0]] }], ..Dream::default() }
+    }
 
     /// A road of four rooms; behind the door in the second is where three dreams came, each taking this.
     fn world(took: &[Thing], savers: &[Her]) -> World {
         let mut world = World::new(vec![0; 2], &[], 100);
-        world.archive.rehoard(Hoard(vec![Entry { byte: 0, mask: 1, kind: Kind::Item }, Entry { byte: 1, mask: 255, kind: Kind::Proven }]), Vec::new());
-        world.tally.see(&[1, 255]);
-        world.rooms = [([DOOR, 0], 0), ([2, 0], 1), ([3, 0], 2)].into_iter().collect();
-        world.roads.things = [(0, 1), (1, 255)].into();
+        world.archive.rehoard(Hoard(vec![Entry { byte: 0, mask: 3, kind: Kind::Item }, Entry { byte: 1, mask: 255, kind: Kind::Proven }]), Vec::new());
+        world.tally.see(&[3, 255]);
+        world.rooms = [([DOOR, 0], 0), ([2, 0], 1), ([3, 0], 2), ([4, 0], 3)].into_iter().collect();
+        world.roads.things = [(0, 1), (0, 2), (1, 255)].into();
         (1..3).for_each(|room| world.roads.came(room, &Holding::default(), To::Room(room - 1)));
-        world.dreams = vec![Dream { room: [DOOR, 0], ends: vec![End { room: [0, 0], took: took.to_vec(), at: 1, through: vec![[DOOR, 0]] }], ..Dream::default() }; 3];
+        world.dreams = vec![dream(took); 3];
         for &(id, room, held, missing, parent) in savers {
             let place = Place::Scroll { room: [room, 0], cell: [id as i64, 0], pushed: missing.map(|to_go| (Move::down(9), to_go)) };
             assert!(world.archive.offer(Id(id), Save { parent: Id(parent), ground: Id(id), ..Save::there(place, held.to_vec()) }));
@@ -359,6 +369,37 @@ mod tests {
     }
 
     #[test]
+    fn what_fewest_hold_is_left_out_if_nobody_brings_all() {
+        let savers = [(1, DOOR, [2, 9], None, 0), (2, 2, [1, 9], None, 0), (3, 3, [1, 9], None, 0)];
+        assert!(are(&goes(&world(&[KEY, ROPE], &savers)), &[(2, 1.0)]), "two hold the key, one the rope");
+    }
+
+    /// Half the turns are by the plan as it is, and the key is no part of it while nobody has both. The others forget the missiles.
+    #[test]
+    fn whoever_has_the_key_and_no_missile_does_not_bring_it() {
+        let savers = [(1, DOOR, [1, 0], None, 0), (2, 2, [0, 5], None, 0)];
+        let turns = goes(&world(&[KEY, FIVE], &savers));
+        assert!(are(&turns, &[(1, 0.5), (2, 0.5)]), "{turns:?}");
+    }
+
+    /// One dream took the key, two took missiles: half the turns are by the first, and a quarter each by the other as it is and without the missiles.
+    #[test]
+    fn what_different_dreams_took_has_as_many_turns_however_many_they_are() {
+        let mut world = world(&[FIVE], &[(1, DOOR, [1, 0], None, 0), (2, DOOR, [0, 5], None, 0)]);
+        world.dreams[0] = dream(&[KEY]);
+        let turns = goes(&world);
+        assert!(are(&turns, &[(1, 0.5 + 0.125), (2, 0.25 + 0.125)]), "{turns:?}");
+    }
+
+    /// Two shots took one missile each, a third nine: one each is reckoned, and all have enough.
+    #[test]
+    fn a_shot_is_reckoned_at_what_the_one_in_the_middle_took() {
+        let savers = [(1, DOOR, [1, 20], Some(5), 0), (2, DOOR, [1, 19], Some(4), 1), (3, DOOR, [1, 18], Some(3), 2), (4, DOOR, [1, 9], Some(2), 3)];
+        let turns = goes(&world(&[KEY], &savers));
+        assert!(are(&turns, &[(1, 0.25), (2, 0.25), (3, 0.25), (4, 0.25)]), "{turns:?}");
+    }
+
+    #[test]
     fn who_is_made_since_goes_at_once_and_whoever_is_gone_no_more() {
         let savers = [(1, DOOR, [0, 1], None, 0), (2, 2, [0, 5], None, 0), (3, DOOR, [0, 5], None, 0)];
         let mut toward = who_goes(&world(&[FIVE], &savers[..2])).remove(0);
@@ -377,14 +418,37 @@ mod tests {
     }
 
     #[test]
+    fn of_two_roads_as_short_she_takes_the_one_most_used() {
+        let mut world = world(&[KEY], &[(1, 3, [1, 0], None, 0)]);
+        [(2, 1), (2, 3), (3, 0)].into_iter().for_each(|(from, to)| world.roads.came(from, &Holding::default(), To::Room(to)));
+        assert_eq!(who_goes(&world)[0].by_a_plan(&world, &mut Dice::new(&[1])).unwrap().1.next, Some([2, 0]), "two tries went there, one to the other");
+    }
+
+    #[test]
     fn toward_a_number_goes_whoever_lasts_for_what_is_left_of_it() {
         let world = world(&[KEY], &[(1, DOOR, [0, 9], Some(10), 0), (2, DOOR, [0, 4], Some(8), 1)]);
+        let (turns, going) = toward_the_number(&world);
+        // 9 missiles for 10 steps at 2.5 each: 0.36. The other 4 for 8: 0.2
+        assert!(are(&turns, &[(1, (0.1 + 0.16) / 0.36), (2, 0.1 / 0.36)]), "{turns:?}");
+        assert_eq!(going, 2);
+    }
+
+    /// She moved on another number of the room, and has all of this one before her.
+    #[test]
+    fn what_is_left_of_another_number_says_nothing() {
+        let another = Place::Scroll { room: [DOOR, 0], cell: [3, 0], pushed: Some((Move::down(8), 1)) };
+        let mut world = world(&[KEY], &[(1, DOOR, [0, 9], Some(10), 0), (2, DOOR, [0, 4], Some(8), 1)]);
+        assert!(world.archive.offer(Id(3), Save { ground: Id(3), ..Save::there(another, vec![0, 9]) }));
+        let (turns, _) = toward_the_number(&world);
+        assert!((turns[&1] - turns[&3]).abs() < 0.03, "{turns:?}");
+    }
+
+    fn toward_the_number(world: &World) -> (BTreeMap<u64, f64>, usize) {
         let number = Goal::Hold { what: Entry { byte: 9, mask: 255, kind: Kind::Down }, least: 9, only_in: Some([DOOR, 0]), from: None };
         let savers: Vec<_> = world.archive.saves().map(|one| vec![one]).collect();
-        let mut plans = Plans::of(&world, &Asks::default(), [DOOR, 0], number, &savers);
-        let (mut dice, mut first) = (Dice::new(&[1]), 0);
-        (0..4000).for_each(|_| first += u64::from(plans.pick(&world, &mut dice).unwrap().0 == Id(1)));
-        // 9 missiles for 10 steps at 2.5 each: 0.36. The other 4 for 8: 0.2
-        assert!((first as f64 / 4000.0 - (0.1 + 0.16) / 0.36).abs() < 0.03, "{first}");
+        let mut plans = Plans::of(world, &Asks::default(), [DOOR, 0], number, &savers);
+        let (mut dice, mut turns) = (Dice::new(&[1]), BTreeMap::new());
+        (0..4000).for_each(|_| *turns.entry(plans.pick(world, &mut dice).unwrap().0.0).or_default() += 1.0 / 4000.0);
+        (turns, plans.going())
     }
 }
