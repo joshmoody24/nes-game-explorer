@@ -271,6 +271,27 @@ impl Console {
         let pressed = if buttons & TURBO != 0 { frames / 2 } else { frames };
         self.play(buttons & !TURBO, pressed);
         self.play(buttons & !TURBO & !ACTION, frames - pressed);
+        self.make_ready_by_hand();
+    }
+
+    /// DIAGNOSTIC, NEVER TO LAND. Metroid's own bytes, by hand: whoever stands before one of the first two red doors while it's shut has the missiles switched on, and one for
+    /// each hit that it still takes. To see how much sooner fresh games get through when nobody lacks that. By the state alone: the same buttons played again lead to the same.
+    fn make_ready_by_hand(&mut self) {
+        const MAP_YX_AND_SCREEN: [usize; 3] = [79, 80, 780];
+        const MISSILES_ON: usize = 270;
+        const HITS_LEFT: usize = 927;
+        const MISSILES: usize = 4217;
+        if self.memory_pieces().iter().map(Range::len).sum::<usize>() <= MISSILES {
+            return; // the little game
+        }
+        let mut state = self.now().expect("saving works");
+        let hits_left = self.byte(&state, HITS_LEFT);
+        let is_there = matches!(self.bytes(&state, &MAP_YX_AND_SCREEN)[..], [5, 26 | 27, 0] | [2, 5 | 6, 0]);
+        if is_there && (1..=5).contains(&hits_left) {
+            let missiles = hits_left.max(self.byte(&state, MISSILES));
+            [(MISSILES_ON, 1), (MISSILES, missiles)].into_iter().for_each(|(byte, value)| state[self.offset(byte)] = value);
+            self.load(&state).expect("it was just saved");
+        }
     }
 
     fn play(&mut self, buttons: u16, frames: u32) {
