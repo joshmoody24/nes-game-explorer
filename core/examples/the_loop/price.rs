@@ -6,11 +6,13 @@ use rustc_hash::FxHashMap;
 
 use crate::dream::told_things;
 
+type Ways = FxHashMap<(Holding, BTreeSet<Goal>), Arc<Vec<Far>>>;
+
 pub struct Price {
     pub goal: Goal,
     pub search: Arc<Search>,
     need: Need,
-    ways: Mutex<FxHashMap<(Holding, BTreeSet<Goal>), Arc<Vec<Far>>>>,
+    ways: Mutex<Ways>,
 }
 
 /// What is enough to come to the goal from the room before it

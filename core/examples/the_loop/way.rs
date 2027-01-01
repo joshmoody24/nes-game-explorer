@@ -116,6 +116,7 @@ impl Way {
         };
         let learned = { let world = self.world(); Arc::new(Learned { hoard: world.archive.hoard.clone(), pushed: world.pushed.clone() }) };
         let (mut arrived, mut tries, mut first_at): (Vec<Arrived>, usize, Option<usize>) = (Vec::new(), 0, None);
+        let mut came: BTreeMap<Point, usize> = BTreeMap::new();
         while self.frames < until && first_at.is_none_or(|first| tries < FEWEST_TRIES.max(2 * first)) {
             let (world, whereabouts, learned, price) = (self.world.clone(), self.whereabouts, learned.clone(), price.clone());
             let round = self.pool.map(trees.clone(), move |player, tree| {
@@ -126,12 +127,13 @@ impl Way {
             for (k, (tried, beside, one)) in round.into_iter().enumerate().flat_map(|(k, tries)| tries.into_iter().map(move |one| (k, one))) {
                 self.frames += tried.frames + beside;
                 tries += 1;
+                tried.came.iter().collect::<BTreeSet<_>>().into_iter().for_each(|&room| *came.entry(room).or_default() += 1);
                 world.tried(explorer_core::play::Tried { start: few[k % few.len()].id, for_a_goal: true, ..tried });
                 arrived.extend(one);
             }
             if !arrived.is_empty() { first_at.get_or_insert(tries); }
         }
-        if arrived.is_empty() { self.say(&format!("  TURNS BACK: nobody came nearer in {tries} tries, from {}", self.told(price, few))); }
+        if arrived.is_empty() { self.say(&format!("  TURNS BACK: nobody came nearer in {tries} tries, from {}; tries that came to each room: {came:?}", self.told(price, few))); }
         Ok(arrived)
     }
 
