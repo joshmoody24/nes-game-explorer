@@ -93,8 +93,7 @@ pub fn tried(world: &World, from: &Save, aim: &Option<Aim>, came: &[Point], kept
     }
     if world.frames >= counted.told_at + A_LINE_EVERY {
         counted.told_at = world.frames;
-        let toward: BTreeMap<String, u64> = counted.toward.iter().map(|((by, energy), many)| (format!("{by} {energy}"), *many)).collect();
-        let line = serde_json::json!({ "at": world.frames, "toward [all, with 290+]": counted.enough, "by energy": toward, "came in [all, kept], energy in hundreds": counted.came });
+        let line = format!("{{'at': {}, 'toward [all, with 290+]': {:?}, 'by energy': {:?}, 'came in [all, kept], energy in hundreds': {:?}}}", world.frames, counted.enough, counted.toward, counted.came);
         let told = std::fs::File::options().create(true).append(true).open(file).and_then(|mut file| writeln!(file, "{line}"));
         told.expect("HAND_LOG can't be written");
     }
