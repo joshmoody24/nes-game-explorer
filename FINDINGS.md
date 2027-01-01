@@ -17017,8 +17017,9 @@ Sooner on five, later on five, one not won: no better, perhaps worse, the game c
 
 ## Without the filling walk (Dec 31, branch no-walk)
 
-FILL_UP and walk.rs are out: half of a goal's turns go by plans, the others by the prices, and nobody is sent only to fill up. In the natural game half of all goal turns went there, 406,378 of 812,260. It makes the program 210 lines shorter without tests. The bench has never had the walk, so it can't say whether it is missed; fresh games beside plans-in-play are to say.
+FILL_UP and walk.rs are out: half of a goal's turns go by plans, the others by the prices, and nobody is sent only to fill up. In the natural game half of all goal turns went there, 406,378 of 812,260 (before half next door); beside plans it would be a quarter. It makes the program 210 lines shorter without tests. The bench has never had the walk, so this is the form it judged, and it can't say whether the walk is missed. The note in choice.rs asked that the hungry game and a late start fill up without it first: neither is shown.
 
-- **Our little game** (dice 1 to 4): the same game to the frame with it and without, as it never had a turn there.
-- **The hungry game** (60M frames, dice 9101 to 9104): lost by all. The most shots anybody had before the last boss, who takes 30: with the walk 14, 14, 8, 11, without 10, 10, 9, 8. A little fewer; neither comes near.
+- **Our little game** (dice 1 to 4): the same game to the frame with it and without, as it never had a turn there (jobs 10550, 10557).
+- **The hungry game** (60M frames, dice 9101 to 9104): lost by all. The most shots anybody had before the last boss, who takes 30: with the walk 14, 14, 8, 11, without 10, 10, 9, 8. A little fewer on three of four; neither comes near (job 10573).
+- **Fewer tries teach:** a try to fill up always pressed at random, and only those teach how she moves and what moves a number on. Its turns now go by hands and known presses too, as all others. So a game with it and one without differ in this as well.
 - **Diary** format 16: `FillsUp` is gone from who sent her. Run files are as before.
