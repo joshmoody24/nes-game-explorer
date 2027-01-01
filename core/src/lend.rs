@@ -225,13 +225,16 @@ fn one_after_the_other(rooms: impl Iterator<Item = Point>) -> Vec<Point> {
     all
 }
 
-/// Of one thing only half, by dice which: of an amount, or of all the items together each by a coin.
+/// Of one thing only half, by dice which: of an amount, or of the items.
 pub(crate) fn halved(things: &[Thing], dice: &mut Dice) -> Vec<Thing> {
-    let (amounts, items): (Vec<Thing>, Vec<Thing>) = things.iter().partition(|thing| thing.is_amount());
+    let (amounts, mut items): (Vec<Thing>, Vec<Thing>) = things.iter().partition(|thing| thing.is_amount());
     let which = dice.below(amounts.len() as u64 + u64::from(!items.is_empty())) as usize;
-    let kept = items.into_iter().filter(|_| which < amounts.len() || dice.below(2) == 0).collect::<Vec<_>>();
+    if which == amounts.len() {
+        dice.shuffle(&mut items);
+        items.truncate(items.len() / 2);
+    }
     let less = amounts.iter().enumerate().map(|(k, amount)| if k == which { Thing { least: amount.least.div_ceil(2), ..*amount } } else { *amount });
-    kept.into_iter().chain(less).collect()
+    items.into_iter().chain(less.filter(|amount| amount.least > 1)).collect() // one is always left her (holding)
 }
 
 /// By halves: how much is enough, where works is known to be and none not to.
@@ -259,7 +262,10 @@ fn holding(things: &[Thing], memory: &[u8], held: &[Thing]) -> BTreeMap<usize, u
 mod tests {
     use std::collections::BTreeSet;
 
+    use rustc_hash::FxHashSet;
+
     use super::*;
+    use crate::dreams::tests::{up_from_the_first_room, TINY};
 
     #[test]
     fn there_is_more_to_lend_with_a_new_thing_or_a_higher_level_of_one_and_not_when_a_lost_one_is_back() {
@@ -271,14 +277,29 @@ mod tests {
     }
 
     #[test]
-    fn half_of_one_amount_or_of_the_items_together_and_nothing_else_is_taken_away() {
-        let (items, [ammo, energy]) = ([1, 2, 4, 8].map(|bits| Thing { byte: 1, bits, least: bits }), [(2, 9), (3, 1)].map(|(byte, least)| Thing { byte, bits: 255, least }));
-        let all = [&items[..], &[ammo, energy]].concat();
+    fn half_of_one_amount_or_half_of_the_items_is_taken_away_and_nothing_else() {
+        let (items, [ammo, energy]) = ([1, 2, 4, 8].map(|bits| Thing { byte: 1, bits, least: bits }), [(2, 9), (3, 2)].map(|(byte, least)| Thing { byte, bits: 255, least }));
         let mut dice = Dice::new(&[0]);
-        let less: BTreeSet<Vec<Thing>> = (0..400).map(|_| halved(&all, &mut dice)).collect();
-        let half = [&items[..], &[Thing { least: 5, ..ammo }, energy]].concat();
-        assert!(less.contains(&half) && less.contains(&[ammo, energy][..]) && less.contains(&all), "{less:?}");
-        assert!(less.iter().all(|one| *one == half || one.ends_with(&[ammo, energy]) && one.iter().all(|thing| all.contains(thing))), "{less:?}");
-        assert_eq!(less.len(), 1 + 16, "one shot of energy has no half");
+        let less: BTreeSet<BTreeSet<Thing>> = (0..400).map(|_| halved(&[&items[..], &[ammo, energy]].concat(), &mut dice).into_iter().collect()).collect();
+        let pairs = (0..4).flat_map(|k| (k + 1..4).map(move |l| vec![items[k], items[l], ammo, energy]));
+        let of_amounts = [[&items[..], &[Thing { least: 5, ..ammo }, energy]].concat(), [&items[..], &[ammo]].concat()];
+        assert_eq!(less, pairs.chain(of_amounts).map(BTreeSet::from_iter).collect());
+    }
+
+    /// A line is pieced together from tries that began at saves of tries: played in one go from the start it comes to where they came.
+    #[test]
+    fn she_goes_on_from_saves_of_her_own_and_the_whole_way_plays_again_without_them() {
+        let (mut console, mut packer, states) = up_from_the_first_room();
+        let (never_changed, rooms, play, mut dice) = (vec![0; 1 << 16], FxHashSet::default(), play::Learned::default(), Dice::new(&[0]));
+        let learned = Learned { never_changed: &never_changed, lasting: &[], things: &[], rooms: &rooms, play: &play };
+        let mut player = Dreamer::new(&mut console, &mut packer, &TINY, Vec::new());
+        let origin = Origin { state: states[0].clone(), position: [0, 240], way_in: Vec::new() };
+        let here = Camera::new(player.console, &states[0], [0, 240]);
+        let room = TINY.place(here.position, here.scroll, &player.memory_of(&states[0]), &[]).room().unwrap();
+        let mut its = OwnWorld::new(&mut player, &learned, room, &[origin], &[], &mut dice).unwrap();
+        let lines: Vec<Line> = (0..40).flat_map(|_| its.goes_on(&mut player, &learned, |_| true, &mut dice, |_, _, _| ()).unwrap().1).collect();
+        let begun_later = |leg: &Leg| matches!(leg.from, From::Save(id) if matches!(its.legs[id.0 as usize - 1].from, From::Save(_)));
+        assert!(!lines.is_empty() && its.legs.iter().any(begun_later), "{} ways out, {} saves", lines.len(), its.legs.len());
+        assert!(lines.iter().all(|line| its.took(&mut player, &[], line) == Some(Vec::new())));
     }
 }

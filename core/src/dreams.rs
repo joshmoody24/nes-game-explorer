@@ -768,7 +768,7 @@ pub fn outdated(pushed: &[Pushed], room: Point, level: Option<Level>) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use proptest::prelude::*;
 
     use super::*;
@@ -801,10 +801,10 @@ mod tests {
         flags.iter().map(|&flag| still_to_go(&pushed, HERE, &[0, 0, 0, 0, 0, 0, 0, 3, 4, flag])).collect()
     }
 
-    const TINY: Whereabouts = Whereabouts { bytes: [Some(771), Some(772)], scrolled: [true, false] };
+    pub(crate) const TINY: Whereabouts = Whereabouts { bytes: [Some(771), Some(772)], scrolled: [true, false] };
 
     /// tiny/'s console, and where it comes to 12 steps up from its first room.
-    fn up_from_the_first_room() -> (Console, Packer, Vec<Vec<u8>>) {
+    pub(crate) fn up_from_the_first_room() -> (Console, Packer, Vec<Vec<u8>>) {
         let [core, rom] = ["QUICKNES_CORE", "TINY_ROM"].map(|name| std::env::var_os(name).expect("run in the flake's shell"));
         let mut console = Console::open(core.as_ref(), rom.as_ref(), None).unwrap();
         for (buttons, frames) in [(0, 90), (START, 5), (0, 20), (UP, 70)] {

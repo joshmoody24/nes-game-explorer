@@ -227,16 +227,16 @@ fn with_shots(numbers: &[(usize, usize)], room: Point) -> Listed {
     Listed { hoard: Hoard(vec![Listing { byte: AMMO, mask: 255, kind: Kind::Proven }]), pushed }
 }
 
-/// Each door takes 20 shots, more than any try has time for: she saves in between.
+/// Each door takes 20 shots and has taken four.
 #[test]
 fn a_room_behind_two_doors_takes_the_shots_for_both() {
     const HITS: [(usize, usize); 2] = [(780, DOOR_OPEN), (796, 795)];
-    let there = AtADoor::new("TINY_TWO_DOORS_ROM", [5, 1], |memory| memory[795] != 0, &[]);
-    let long = |console: &mut Console, learned: Learned, asked: Asked| ask(console, &mut Packer::new(&asked.origins[0].state).unwrap(), &whereabouts(), learned, &Asked { frames: 2_000_000, ..asked }).unwrap();
-    let dreams = there.dreams(&[Thing { least: 60, ..SHOTS }], &with_shots(&HITS, [1, 1]), 4, long);
+    let there = AtADoor::new("TINY_TWO_DOORS_ROM", [5, 1], |memory| memory[795] != 0, &HITS.map(|(hits, _)| (hits, 4)));
+    let long = |console: &mut Console, learned: Learned, asked: Asked| ask(console, &mut Packer::new(&asked.origins[0].state).unwrap(), &whereabouts(), learned, &Asked { frames: 1_000_000, ..asked }).unwrap();
+    let dreams = there.dreams(&[Thing { least: 40, ..SHOTS }], &with_shots(&HITS, [1, 1]), 4, long);
     let took: Vec<&[Thing]> = dreams.iter().flat_map(|dream| &dream.ends).filter(|end| end.room == [1, 0]).map(|end| &end.took[..]).collect();
     println!("{took:?}, {:?}", dreams.iter().map(|dream| (dream.tries, dream.frames)).collect::<Vec<_>>());
-    assert!(took.len() >= 3 && took.iter().all(|took| matches!(took, [Thing { byte: AMMO, least: 40.., .. }])), "{took:?}");
+    assert!(took.len() >= 3 && took.iter().all(|took| matches!(took, [Thing { byte: AMMO, least: 32.., .. }])), "{took:?}");
 }
 
 /// The door takes five.
