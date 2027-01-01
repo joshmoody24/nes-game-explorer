@@ -16963,3 +16963,20 @@ Played, a first look: from that moment (1,000.7M) to 1140M, two dice each, befor
 - Scripts: ~/metroid-work/used-up/s.
 
 **Two fresh games, 500M frames (dice 9824, 9825; 30d4d3aa beside main 25fb44fa, one game a side): no clear gain.** First red door passed at 227M and 393M frames, main 214M and not by 500M; rooms 180 and 112, main 207 and 105. In both of main's games a goal that nobody has reached took four in ten goal turns (see "Half of a goal's turns"); whether it did here isn't counted. The change stays as the mend of two faults, not as a gain.
+
+## Half of a goal's turns go by plans (Dec 31, branch plans-in-play)
+
+Each dream that reached the goal is one plan: start from here, hold this. The things nobody can bring together with the rest go out, the rarest first. How much of an amount it takes is what the dream used up, and the steps the checkpoint's savers are still short of it are added at what steps use there. Half of these turns insist on all of a plan, the other half forget one amount. Then the nearest by roads who holds it goes, and shots already in the door count as held (plans.rs). The other half of a goal's turns goes by the prices, as before. This takes the place of "anybody next door".
+
+**Why:** on the bench (seven walls, two of them never looked at while the rule was made; the mean of the best possible time over the rule's): plans and prices 0.21, the worst wall 0.10; plans alone 0.19, and 0.12 on the two unseen; prices alone 0.04; half next door 0.11. The rule was frozen before the two were opened.
+
+**Is it the bench's rule?** Who goes was drawn 200,000 times by the program and by the bench's Python from the same stored moments, seven files, 19 goals: no further apart than luck makes two such draws at 18. At the 19th, in our own little game, all turns go to others: to a room somebody stood in already main lets only those go who hold more, and the bench doesn't know that rule.
+
+**What it costs:** whom to send is found anew in the background. With 2.4 million savers the plans are built in 1.5 of the 11 s that takes, with 1.7 million in 2.2 of 16 s; a draw takes under 1 microsecond.
+
+**Played in our little game only:** won in all games, on dice 1, 11 and 12 after 15.9M, 26.3M and 17.0M frames, main 20.1M, 20.1M and 18.7M. That says it isn't broken, no more.
+
+- **Filling up stays** (FILL_UP, walk.rs), for the turns plans don't take. The bench has none of it, so it can't say whether it is still needed. A branch no-walk without the two is to play beside this one.
+- **The diary** tells `ByPlan` where it said `NextDoor` (format 15). Diary, log and `explorer show` tell with each goal how many may go by plans. Run files are as before.
+- **Weak:** nothing played in Metroid. What a step uses is the median of the tries at the checkpoint, a second reckoning beside that of the prices (fights.rs). A dream that names a supply the steps use too counts it twice. `explorer show` on a file leaves the steps out, as a file doesn't say which save came from which. The program is 290 lines longer without tests; without the filling up it would be 80.
+- Scripts: ~/metroid-work/plans-in-play/s.
