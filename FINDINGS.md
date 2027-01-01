@@ -17125,3 +17125,20 @@ Ten dice (9830 to 9839), each played from switching on to 500M frames by four ve
 - **The mark as written read "past the door" as more than 110 rooms.** The table takes the first frame in a room behind it. By rooms it is 6, 6, 5 and 2 of 10 in the table's order, and the answers are the same.
 - **What landed is none of the four:** half plans without the filling walk AND no-ghosts. It is the third row's program less the walk, with no-ghosts as its review left it. The second row lacks the review's mends of the plans too. The walk had 2% of the goal turns in the third row, so these games hardly tell what its going does.
 - Scripts and tables: ~/metroid-work/fresh-baseline (race-500.txt, insight-500.jsonl, MARKS.md).
+
+## What holds her up at the first red doors: four branches by hand, none to land (Jan 01 2027, 00:38)
+
+Six fresh games an arm (dice 9840-9845), by hand, 300M frames each (main and junk-out were played to 500M):
+
+| | rooms at 300M, all six | typically through by |
+|---|---|---|
+| main 386c08c5 | 675 | 350M or later, 3 of 6 never by 500M |
+| bytes 800, 812, 815 struck off (junk-by-hand) | 844 | 325M |
+| whoever stands at the shut door is armed (ready-by-hand) | 928 | 250M |
+| both (both-by-hand) | 1,137 | 150M, all six |
+
+- **Each helps, together most.** Six dice, all by hand: this says where the time goes, not that a rule is found.
+- **The delay, counted over 40 games:** 5 missiles are held somewhere at 26M, she stands at a door at 80M, a dream says it takes missiles at 160M (exactly 5 in 29 of 35), the first holder of any missile stands there at 387M, the door is open at 424M (medians, never = 500M).
+- **lasting-supplies-count:** no single question parts byte 800 from energy and missiles. Tries with and without a thing do throw out the notes of open doors (15/15, 13/13, 10/10) and keep missiles (15/0) and bombs (26/3), but 800 makes a true difference at some doors (225/0). Of the 13 goals that go when 800 is struck off, 9 are real rooms: the way is false, not the room.
+- **front-by-hand** (half of the door's goal turns begin at the holder of a missile who is furthest on the way) hardly happens beside the other goals: 24 to 30 tries a million frames. So it wasn't raced alone. With the junk out it gets 89 to 211; that race runs (front+junk).
+- **Dropped as branches, kept as tags:** diagnostic/ready-by-hand, both-by-hand, front-by-hand, lasting-supplies-count. They hold typed addresses or count only, so they never land.
