@@ -103,9 +103,7 @@ impl Holders {
 pub fn progress(world: &World, going: &[Toward]) -> Vec<Progress> {
     let rooms = rooms(world);
     let known = |way: &Way, holders: &Holders| {
-        let mut times: BTreeMap<&BTreeSet<Goal>, u64> = BTreeMap::new();
-        way.took.iter().for_each(|took| *times.entry(took).or_default() += 1);
-        let took = times.into_iter().map(|(items, dreams)| Took { items: items.clone(), dreams, held_by: holders.of(items) }).collect();
+        let took = way.took.iter().map(|(items, &dreams)| Took { items: items.clone(), dreams, held_by: holders.of(items) }).collect();
         KnownWay { room: rooms[way.last.room as usize], moves: way.moves, took }
     };
     going.iter().map(|toward| {

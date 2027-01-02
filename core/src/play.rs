@@ -243,8 +243,7 @@ impl Landed {
     }
 }
 
-/// What a try saw of each count: the most held at any judged refill, and every bit of it. The start's reading counts.
-/// A count can rise from 1 to 2 and lose the bit that marked a win, so the bits are kept beside the peak.
+/// What a try saw of each count: the most held at any judged refill, and every bit of it (Tried::seen_bits). The start's reading counts.
 pub(crate) struct Sights {
     pub(crate) most: Held,
     pub(crate) seen_bits: Held,

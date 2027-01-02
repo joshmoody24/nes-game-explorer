@@ -1,15 +1,14 @@
 //! What dreams won by moving a number on, the crowd has to win for real, one step of the number after the other. Each is one try more on the way to an end; what a
 //! step cost in play tells how much she needs to last to the last of them (goals.rs, Way::needs).
 #![forbid(unsafe_code)]
-use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
 use crate::archive::Save;
 use crate::counts::{Entry, Held, Hoard, Kind};
-use crate::dreams::{Pushed, Win, NO_LUCK};
-use crate::goals::{supplies, Came, Goal, Way};
+use crate::dreams::{Pushed, Win};
+use crate::goals::{supplies, Goal, Way};
 use crate::lend::Thing;
 use crate::lines::Id;
 use crate::place::Point;
@@ -136,19 +135,14 @@ pub fn line(one: &Pushed) -> Option<(Entry, u8)> {
     one.at.map(|at| (entry, if one.number.rises { at } else { !at }))
 }
 
-/// Of the numbers in a room whose end enough of these dreams from there took, the one thing left there that they took most often: a game may note the same win now here, now there. No dream
-/// was lent it, and one that began where it was won already doesn't tell of it: so not all of them do.
-pub fn won_next_door<'a>(world: &'a World, room: Point, dreams: &[Came]) -> BTreeMap<Thing, &'a Pushed> {
+/// Of the numbers in a room that leave any of what a way from there takes: the first thing of it that each leaves. She may be lent what a fight there wins.
+// TODO by Jan 16, 2027: since Jan 2, 2027, a way takes only what its dreams were lent, and `fights` knows a way to that too. Goes, in a change of its own, unless long runs need what this adds:
+// the line in the list that it keeps (goals::to_tell), and the dreams it leaves out of a door's price (goals::doors).
+pub fn won_next_door<'a>(world: &'a World, room: Point, took: &[Thing]) -> BTreeMap<Thing, &'a Pushed> {
     let numbers: Vec<&Pushed> = world.pushed.iter().filter(|one| one.room == room && one.at.is_some()).collect();
-    let times = |thing: &Thing| dreams.iter().filter(|came| came.took.contains(thing)).count();
-    let most = |one: &Pushed| {
-        // What two of them leave doesn't tell which it was.
-        let of_others: BTreeSet<Thing> = numbers.iter().filter(|other| other.number != one.number).flat_map(|other| other.wins()).collect();
-        let its_own: BTreeSet<Thing> = one.wins().filter(|thing| !of_others.contains(thing)).collect();
-        let took_its_end = dreams.iter().filter(|came| came.took.iter().any(|thing| its_own.contains(thing))).count();
-        its_own.into_iter().max_by_key(|thing| (times(thing), Reverse(*thing))).filter(|_| took_its_end >= NO_LUCK)
-    };
-    numbers.iter().filter_map(|&one| Some((most(one)?, one))).collect()
+    // What two of them leave doesn't tell which it was.
+    let is_of_another = |thing: &Thing, one: &Pushed| numbers.iter().any(|other| other.number != one.number && other.wins().any(|won| won == *thing));
+    numbers.iter().filter_map(|&one| Some((one.wins().filter(|thing| took.contains(thing) && !is_of_another(thing, one)).min()?, one))).collect()
 }
 
 /// To move on any number that leaves this.
@@ -171,7 +165,7 @@ pub fn fight(world: &World, moves: Goal, wins: Option<Win>) -> Option<Way> {
     // Of anything else roads don't tell what lacking it costs; and who has moved the number on isn't poorer.
     uses.retain(|&byte, _| byte != what.byte && supplies(world).contains(&(byte, 255)));
     // Some are back at the beginning by the time they win.
-    Some(Way { last: LastStep { wins, upto: upto.max(1), ..LastStep::to(*world.rooms.get(&room)?, Some(To::Step(what))) }, moves: Some(moves), uses, took: Vec::new() })
+    Some(Way { last: LastStep { wins, upto: upto.max(1), ..LastStep::to(*world.rooms.get(&room)?, Some(To::Step(what))) }, moves: Some(moves), uses, took: BTreeMap::new() })
 }
 
 /// The first save of each line in this room.

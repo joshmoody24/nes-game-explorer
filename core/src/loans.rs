@@ -117,7 +117,7 @@ impl Counts {
     }
 
     /// How often luck lends this to as many of them or more, by those for whom it was at stake. Where the dice stood otherwise for some of them than for others their mean chance stands for
-    /// all, which never makes luck look rarer than it is.
+    /// all. That makes luck look no rarer than it is where it matters: once at least one more held it than that chance gives.
     fn luck_with(&self, thing: &Thing) -> f64 {
         let this = level(thing.least);
         let at_stake: Vec<(Stakes, &BTreeMap<u8, Held>)> = self.by_stakes(thing).filter(|((all_hold, top), _)| (all_hold + 1..=*top).contains(&this)).collect();

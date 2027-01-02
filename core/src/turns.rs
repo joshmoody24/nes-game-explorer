@@ -51,7 +51,7 @@ impl Means {
     pub fn of(asks: &Asks, hoard: &Hoard, save: &Save) -> Self {
         let held = &asks.goes_with(hoard, save);
         let lacks: BTreeSet<Goal> = asks.items.iter().filter(|item| !item.is_held(hoard, held)).copied().collect();
-        let missing = asks.last.iter().flat_map(|way| &way.took).map(|took| took.intersection(&lacks).count()).min().unwrap_or(lacks.len());
+        let missing = asks.last.iter().flat_map(|way| way.took.keys()).map(|took| took.intersection(&lacks).count()).min().unwrap_or(lacks.len());
         let much = |byte| hoard.of_byte(held, byte);
         let the_most = asks.amounts.iter().map(|&byte| (byte, asks.most.get(&byte).copied().unwrap_or(0)));
         let used_up = asks.fights.iter().flat_map(|fight| fight.needs(&asks.most)).filter_map(|need| Some((need.wins()?.0, need.least())));
