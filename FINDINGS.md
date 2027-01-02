@@ -17200,23 +17200,36 @@ Status: landed after fresh-reader review. Raced on two walls.
 
 ## What a way takes, by dreams that are lent things by a coin's toss (Jan 01 2027, 17:05)
 
-Status: on a branch, not landed. Measured at walls that other games had come to. Files: `~/explorer/keep/wall-set` on the unit.
+Status: landed after fresh-reader review. Measured at walls that other games had come to. Files: `~/explorer/keep/wall-set` on the unit.
 
 - **Weak:**
-  - Live it never got to the end: in 150M frames from `corridor-16B` the dreams don't come to know what the corridor takes, so nobody is sent. That needs 58 to 77M dreamt frames there, and in 150M frames of play the corridor's room had 7.5M (job 11460, as the code is now) to 17M (job 11455, before the last change to whose turn it is).
+  - **A fresh game has goals later than main, and fewer tries go for them.** In 160M frames (Metroid; dreams are a third of all frames on both):
+
+    | | dice, threads | first goal at | tries for goals | rooms | live saves | job |
+    |---|---|---|---|---|---|---|
+    | main (`42cb2d9e`) | 1, 3 | 3.9M | 148,822 of 349,835 | 107 | 70K | 11477 |
+    | main | 2, 3 | 1.8M | 67,255 of 343,840 | 106 | 82K | 11477 |
+    | now | 1, 6 | 62.4M | 23,592 of 258,620 | 98 | 38K | 11476 |
+    | now | 2, 3 | 43.3M | 73,953 of 327,211 | 104 | 39K | 11478 |
+    | now | 3, 3 | 63.5M | 34,681 of 290,370 | 104 | 33K | 11478 |
+
+    Before three dreams were enough where there is nothing to lend, a reviewer saw no try for a goal by 60M, and 2,874 and 43,114 by 160M. Why only half as many saves live is not known.
+  - **No way back:** a run that this wrote can't be read by a program from before it (`missing field 'took'`), for old dreams are written without what they took. This reads theirs. Keep a copy of a late run before going on with it.
+  - Live it never got to the end: in 150M frames from `corridor-16B` the dreams don't come to know what the corridor takes, so nobody is sent. Before that is sure, some 58 to 77M frames of dreams lent by dice are to be dreamt there (112 to 114M at `corridor-12B`). In 150M frames the room had 3.3M of those, and 6.6M lent everything until one got on (job 11475).
   - Nobody came through. With the dreams done beforehand (job 11448) `[1,-3]` was a goal that takes ice, 11,472 tries went for it and all 7,274 savers among them that still lived had ice. They began far off, and none came even to [3,-3], the room before it.
   - A need that is only just sure comes and goes: in job 11448 the goal was there only after 103M frames, though ice had been sure before play began. By choice: counts are kept, and what is needed is only a view of them.
   - It can say "takes nothing" where something helps: in 9 of 100 drawings from the dreams at 16B and 4 of 100 at 12B (reckoned by an earlier form of the rule).
   - Either this or that is told as one need: at 16B ice, though a few got on with much energy and no ice.
   - What every save in the room holds is never lent nor missed, so it is never said to be needed. A saver from elsewhere who lacks it may be sent in vain.
-  - Only long dreams share the 20M. In 60M frames from `last-door-10B` 42M more were dreamt (job 11459): 22M of them short dreams in some 450 rooms, and the whole 20M at once. Over a longer play that evens out, which was not measured there.
+  - Only the dreams of the fronts share the quarter; each room's short askings come on top. In 60M frames from `last-door-10B` 42M were dreamt (job 11459, before the second review): 22M of them short ones in some 450 rooms, and 20M at once at the fronts. What fronts dreamt before this is not known from old files, so a run that goes on from one may begin with a whole quarter.
   - In `last-door-10B` four rooms with ways on from before this come before [6,-7]; [5,4] alone had 11M, [6,-7] 1.8M. No goal came of it in 60M frames.
-  - No fresh game was played with it.
+  - The odds are looked at after each dream that got on, so luck names something useless in about 2 of 100 rooms, not 1: 7 and 5 of 300 made-up ones.
   - `the_world_read_from_the_file_is_the_one_that_played` failed twice on this branch (job 11461, and 1 of 60 in 11462; main 0 of 60). It asks for at most 475 saves, and how many there are hangs on how the threads fall. Over 240 ends each, main had up to 458 and this 472, above 450 in 4 and in 7 (jobs 11463, 11464): most likely the bound is just tight, but that this makes it a bit likelier is not ruled out. Test left as it was.
   - Where a goal's dreams are of before this, all is dreamt anew: old dreams don't say what they were lent.
 - **Before:** each dream told the fewest things that one lucky way took. That was up to 22 things of which most were junk, and no goal before three dreams came to the same room.
-- **Now:** once a dream got on through a new room to another new one, the next dreams there are lent each thing by a coin's toss. What those who got on held oftener than luck gives to any of the things (one-sided binomial, 1 in 100 over all things) is what the way takes, and of a supply the least that any of them held at the level that tells best. As soon as something is sure it is a need; the room is dreamt in further until nothing else looks likely, or 30 got on. That nothing is needed is only said after those 30.
-- **Seen on dice that the rule was not made with** (tree `91a00a43`, before it was put on top of main; the truth about bombs is known, about the corridor it is not):
+- **Now:** once a dream got on through a new room to another new one, the next dreams there are lent each thing by a coin's toss. What those who got on held oftener than luck gives to any of the things (one-sided binomial, 1 in 100 over all things) is what the way takes, and of a supply the least that any of them held at the level that tells best. As soon as something is sure it is a need; the room is dreamt in further until nothing else looks likely, or 30 got on. That nothing is needed is only said after those 30, or if three got on before there was anything to lend that could help.
+- **Luck is what the dice give, not what all dreams there held:** a useless item that was found as she began to get on oftener was named in 47 of 300 made-up runs (a reviewer's; 209 in the harder ones of the test), for the dreams of before it counted as going without it. Now each thing is weighed only by the dreams in which it was there to lend, and an amount by how much there was then.
+- **Seen on dice that the rule was not made with** (tree `91a00a43`, before it was put on top of main; the truth about bombs is known, about the corridor it is not). Since the second review luck is reckoned by the dice themselves. The same dreams, told again by that, name the same: sooner at 16B with dice 3 (15 of 50, 49.7M) and at [27,1] (15 of 42, 11.4M), as soon at the others, but at 16B with dice 4 it isn't sure yet where the recording ends:
 
 | wall, dice | takes | got on, of those lent by dice | frames dreamt until then | job |
 |---|---|---|---|---|
@@ -17229,6 +17242,7 @@ Status: on a branch, not landed. Measured at walls that other games had come to.
 
 - **Why what all hold stays with her:** at the corridor a dream without anything that was lent got on in 0 of 60, and with eight bytes cleared in 48 of 60 (jobs 11413, 11414). Those eight, 8176 to 8183, are the monsters' own table of speeds: cleared, the monsters stand still. All in the room hold them, so they stay, and no such knowledge is needed. At 12B it takes 5.7M frames for each that got on, before 22.0M (jobs 11418, 11419).
 - **Why not "all who got on held it":** a single one who got on without ended the need. At 16B it said "takes nothing", while with ice 39 of 119 got on and without it 4 of 121 (jobs 11416, 11422).
-- **The fronts share by halves:** together 20M frames in 80M played; first where a way on is half told, then the last end, then the dead ends. A front that had all of hers gives up her turn. Without that, four rooms with old ways on and two others stood before [6,-7] in `last-door-10B`, and it had no long dream in 60M frames (job 11456); with it 1.8M, and 5 dreams got on from there (job 11459).
-- **How much is dreamt:** of 150M frames played on from `corridor-16B` 14% (job 11460), before the sharing 64% (job 11420, 150M too).
-- Scripts: `~/explorer/work/dreams-steps` on the unit (odds.rs for the walls, known.sh and live2.sh for play, queue.rs for the fronts).
+- **The fronts share by halves:** together a quarter of the last 80M frames played, or of all while there are fewer, also counting rooms that are no fronts any more. Before the second review that was 20M from the start (80% of a game of 5M), and five fronts one after the other took 61.6M. First where a way on is half told, then the last end, then the dead ends. A front that had all of hers gives up her turn. Without that, four rooms with old ways on and two others stood before [6,-7] in `last-door-10B`, and it had no long dream in 60M frames (job 11456); with it 1.8M, and 5 dreams got on from there (job 11459).
+- **Three at a time until one gets on:** before, [3,-3] had its whole share lent everything at once, though 6 of those dreams got on: 7.5M, and 0.1M by dice (job 11460). Now 6.6M until the first got on, and 3.3M by dice after that, in the same window (job 11475).
+- **How much is dreamt:** of 150M frames played on from `corridor-16B` 13% (job 11475), before the sharing 64% (job 11420, 150M too).
+- Scripts: `~/explorer/work/dreams-steps` on the unit (odds.rs for the walls, known.sh and live2.sh for play, queue.rs for the fronts, fresh2.sh for fresh games, replay.py for recorded dreams).
