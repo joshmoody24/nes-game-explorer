@@ -17242,7 +17242,37 @@ Status: landed after fresh-reader review. Measured at walls that other games had
 
 - **Why what all hold stays with her:** at the corridor a dream without anything that was lent got on in 0 of 60, and with eight bytes cleared in 48 of 60 (jobs 11413, 11414). Those eight, 8176 to 8183, are the monsters' own table of speeds: cleared, the monsters stand still. All in the room hold them, so they stay, and no such knowledge is needed. At 12B it takes 5.7M frames for each that got on, before 22.0M (jobs 11418, 11419).
 - **Why not "all who got on held it":** a single one who got on without ended the need. At 16B it said "takes nothing", while with ice 39 of 119 got on and without it 4 of 121 (jobs 11416, 11422).
-- **The fronts share by halves:** together a quarter of the last 80M frames played, or of all while there are fewer, also counting rooms that are no fronts any more. Before the second review that was 20M from the start (80% of a game of 5M), and five fronts one after the other took 61.6M. First where a way on is half told, then the last end, then the dead ends. A front that had all of hers gives up her turn. Without that, four rooms with old ways on and two others stood before [6,-7] in `last-door-10B`, and it had no long dream in 60M frames (job 11456); with it 1.8M, and 5 dreams got on from there (job 11459).
+- **The fronts share by halves** (otherwise since Jan 2, "Fronts that go by dice dream first")**:** together a quarter of the last 80M frames played, or of all while there are fewer, also counting rooms that are no fronts any more. Before the second review that was 20M from the start (80% of a game of 5M), and five fronts one after the other took 61.6M. First where a way on is half told, then the last end, then the dead ends. A front that had all of hers gives up her turn. Without that, four rooms with old ways on and two others stood before [6,-7] in `last-door-10B`, and it had no long dream in 60M frames (job 11456); with it 1.8M, and 5 dreams got on from there (job 11459).
 - **Three at a time until one gets on:** before, [3,-3] had its whole share lent everything at once, though 6 of those dreams got on: 7.5M, and 0.1M by dice (job 11460). Now 6.6M until the first got on, and 3.3M by dice after that, in the same window (job 11475).
 - **How much is dreamt:** of 150M frames played on from `corridor-16B` 13% (job 11475), before the sharing 64% (job 11420, 150M too).
 - Scripts: `~/explorer/work/dreams-steps` on the unit (odds.rs for the walls, known.sh and live2.sh for play, queue.rs for the fronts, fresh2.sh for fresh games, replay.py for recorded dreams).
+
+## Fronts that go by dice dream first, and a late front gets its dreams too (Jan 02 2027)
+
+Status: it opens goals at two walls. Fresh games show no gain, and fewer tries for goals in each of four pairs.
+
+- **Weak:**
+  - **Fresh games, 300M frames, 3 threads, main (`c6397618`) / now.** Rooms and items differ no more than games of one program do, but tries for goals are fewer in all four, 28% together. Four pairs can't say whether that is luck:
+
+    | dice | rooms | first goal at | tries for goals | items beyond the ball | fronts' share of all frames (of it by dice) | peak memory | job |
+    |---|---|---|---|---|---|---|---|
+    | 1 | 105 / 107 | 105.3M / 11.6M | 203,333 / 177,751 | none / bombs, long beam | 13% (11.2M) / 13% (1.8M) | 0.49 / 0.76 GB | 11785 |
+    | 2 | 114 / 106 | 79.0M / 130.0M | 63,040 / 35,874 | bombs, ice, long beam / none | 10% (3.4M) / 9% (0.0M) | 0.59 / 0.43 GB | 11786 |
+    | 3 | 104 / 104 | 19.2M / 2.3M | 199,105 / 174,464 | none / none | 14% (28.1M) / 12% (18.9M) | 0.45 / 0.40 GB | 11780 |
+    | 4 | 108 / 106 | 58.9M / 65.1M | 119,675 / 32,401 | bombs / long beam | 13% (9.7M) / 10% (0.7M) | 0.59 / 0.34 GB | 11781 |
+
+  - Dreams by dice were fewer in all four too, so these games mostly tried the other half of the change. Perhaps the newest front gets on later, for with many fronts its part is less than the half it had. Not looked at.
+  - Only two plays at `last-door-10B` and one at `corridor-16B`, on `cc2cfba6`, and nobody came through: at 10B die 3 had 14 hits and no goal in 300M (job 11701), and die 4 sent 123,741 tries in vain.
+  - While a front by dice lacks dreams she can take nearly all of the quarter, and the others wait.
+  - Among very many fronts the last still get none: a part smaller than one dream is no dream.
+- **The case:** with half as much for each next front, [6,-7] in `last-door-10B` was the sixth with 0.31M frames, and one dream there takes 0.35M. It had none, and main no new goal in five plays (jobs 11636, 11660 to 11663).
+- **Now** those that go by dice come first, for only many such dreams tell what a way takes. What they leave is for the others. Among either the second front gets half as much as the first, the third a third.
+- **At the walls (1 of 2 at the last door, 1 of 1 at the corridor):**
+
+  | start, dice | dreamt at the wall | goal, and what it takes | job |
+  |---|---|---|---|
+  | `corridor-16B`, 1 | 30.6M of 200M | [1,-3] at 179.6M, ice | 11703 |
+  | `last-door-10B`, 4 | 26.1M of 300M | [7,-6] at 226.8M, ice | 11702 |
+  | `last-door-10B`, 3 | 18.2M of 300M | none (14 hits) | 11701 |
+
+- **Why not the smaller parts alone:** at `last-door-10B` (dice 3) [6,-7] then had 10.4M frames in 300M, and what it takes wasn't known by the end (job 11690).

@@ -249,8 +249,9 @@ pub fn to_ask(rooms: &[Point], before: &[Dream], is_sure: impl Fn(Point, Point) 
 
 /// The next few dreams of the fronts, and of how many frames each, until they took as many as the tries begun there did. Nobody knows whether more dreams help or longer ones, so both grow
 /// alike. Once some got on, those tell how long it takes, and no dream goes on for much longer. is_by_dice: whether what dreams of that room are lent is drawn.
-/// Of the frames played lately all fronts together may take a quarter, or she would hardly play: whoever took some of it, also if it is no front any more. The first front may take half of
-/// that, each next one half as much, and the last as much as the one before it. Who has had all of hers has no turn, or those behind her would wait for nobody.
+/// Of the frames played lately all fronts together may take a quarter, or she would hardly play: whoever took some of it, also if it is no front any more. First come those that go by dice,
+/// for only many such dreams together tell what a way takes; the others share what these leave. Among either the second may take half as much as the first, the third a third, and so on: with
+/// half as much for each next one, the sixth got no dream. Who has had all of hers has no turn, or those behind her would wait for nobody.
 /// These frames are played; what is asked about them comes on top, and counts the next time.
 pub fn more_of(fronts: &[Point], before: &[Dream], is_by_dice: impl Fn(Point) -> bool, played_in: impl Fn(Point) -> u64, played: u64) -> Vec<(Point, u64)> {
     let lacks = |&room: &Point| {
@@ -263,17 +264,25 @@ pub fn more_of(fronts: &[Point], before: &[Dream], is_by_dice: impl Fn(Point) ->
         let in_all = played_in(room).saturating_sub(dreamt);
         (in_all >= each).then_some((room, each, in_all))
     };
-    let in_turn: Vec<(Point, u64, u64)> = fronts.iter().filter_map(lacks).collect();
+    let (by_dice, others): (Vec<_>, Vec<_>) = fronts.iter().filter_map(lacks).partition(|&(room, ..)| is_by_dice(room));
     let lately: Vec<&Dream> = before.iter().filter(|dream| dream.is_of_front && dream.asked_at + LATELY > played).collect();
     let took = |is_its: &dyn Fn(Point) -> bool| lately.iter().filter(|dream| is_its(dream.room)).map(|dream| dream.frames).sum::<u64>();
+    let shared = |in_turn: Vec<(Point, u64, u64)>, all: u64, left: u64, at_once: u64| -> Vec<(Point, u64)> {
+        let part = |turn: usize| 1.0 / (turn + 1) as f64;
+        let parts: f64 = (0..in_turn.len()).map(part).sum();
+        in_turn.into_iter().enumerate().scan(left, |left, (turn, (room, each, in_all))| {
+            let its = ((all as f64 * part(turn) / parts) as u64).saturating_sub(took(&|one| one == room));
+            let times = (in_all.min(its).min(*left) / each).min(at_once);
+            *left -= times * each;
+            Some(repeat_n((room, each), times as usize))
+        }).flatten().collect()
+    };
     let all = played.min(LATELY) / 4;
-    let share = |turn: usize| all.checked_shr((turn + 1).min(in_turn.len() - 1) as u32).unwrap_or(0);
-    in_turn.iter().enumerate().scan(all.saturating_sub(took(&|_| true)), |left, (turn, &(room, each, in_all))| {
-        let its = share(turn).saturating_sub(took(&|one| one == room));
-        let times = (in_all.min(its).min(*left) / each).min(if is_by_dice(room) { u64::from(ENOUGH) } else { AT_ONCE });
-        *left -= times * each;
-        Some(repeat_n((room, each), times as usize))
-    }).flatten().collect()
+    let left = all.saturating_sub(took(&|_| true));
+    let first = shared(by_dice, all, left, u64::from(ENOUGH));
+    let of_first: u64 = first.iter().map(|(_, frames)| frames).sum();
+    let rest = all.saturating_sub(took(&is_by_dice) + of_first);
+    first.into_iter().chain(shared(others, rest, left - of_first, AT_ONCE)).collect()
 }
 
 /// One room asked once, on one console.
@@ -1038,10 +1047,14 @@ pub(crate) mod tests {
         Dream { room, asked_at, frames, is_of_front: true, ..Dream::default() }
     }
 
-    /// The frames that each of these fronts dreams in vain until they may no more.
     fn in_vain(fronts: &[Point], before: &mut Vec<Dream>, played_in: &dyn Fn(Point) -> u64, played: u64) -> Vec<u64> {
+        in_vain_by_dice(&[], fronts, before, played_in, played)
+    }
+
+    /// The frames that each of these fronts dreams in vain until they may no more.
+    fn in_vain_by_dice(by_dice: &[Point], fronts: &[Point], before: &mut Vec<Dream>, played_in: &dyn Fn(Point) -> u64, played: u64) -> Vec<u64> {
         let first = before.len();
-        while let more @ [_, ..] = &more_of(fronts, before, |_| false, played_in, played)[..] {
+        while let more @ [_, ..] = &more_of(fronts, before, |room| by_dice.contains(&room), played_in, played)[..] {
             before.extend(more.iter().map(|&(room, frames)| of_front(room, played, frames)));
         }
         fronts.iter().map(|room| before[first..].iter().filter(|dream| dream.room == *room).map(|dream| dream.frames).sum()).collect()
@@ -1065,21 +1078,62 @@ pub(crate) mod tests {
         assert_eq!([false, true].map(times), [[AT_ONCE; 2], [u64::from(ENOUGH); 2]], "what the dice draw tells only together what it takes");
     }
 
+    const DREAMT: u64 = 50_000_000; // by each front before: her next dream takes 1.1M frames
+
+    fn dreamt_long_ago(fronts: &[Point]) -> Vec<Dream> {
+        fronts.iter().map(|&room| of_front(room, 1, DREAMT)).collect()
+    }
+
+    /// Whether they shared all by these parts, but for what is less than one more dream.
+    fn is_shared(frames: &[u64], all: u64, parts: &[u64]) -> bool {
+        const LONGEST: u64 = 1_300_000;
+        let its = parts.iter().map(|part| all * part / parts.iter().sum::<u64>());
+        frames.len() == parts.len() && frames.iter().zip(its).all(|(frames, its)| (its.saturating_sub(LONGEST)..=its).contains(frames))
+    }
+
     #[test]
-    fn each_next_front_has_half_as_many_frames_and_all_together_never_more_than_dreams_may_take() {
-        const DREAMT: u64 = 50_000_000;
-        let rooms: Vec<Point> = (0..47).map(|k| [k, 0]).collect();
-        let of = |fronts: usize, played_in: &dyn Fn(Point) -> u64| {
-            let mut before = rooms.iter().map(|&room| of_front(room, 1, DREAMT)).collect();
-            in_vain(&rooms[..fronts], &mut before, played_in, 2 * LATELY)
-        };
-        let all = LATELY / 4;
-        let are = |frames: &[u64], eighths: &[u64]| frames.iter().zip(eighths).all(|(&frames, eighths)| (all / 10 * eighths..=all / 8 * eighths).contains(&frames)) && frames.iter().sum::<u64>() <= all;
-        for (fronts, eighths) in [(1, &[8][..]), (2, &[4, 4]), (3, &[4, 2, 2]), (47, &[4, 2, 1])] {
-            let frames = of(fronts, &|_| u64::MAX);
-            assert!(are(&frames, eighths), "{fronts}: {frames:?}");
+    fn the_second_front_has_half_as_many_frames_as_the_first_the_third_a_third_and_who_had_all_of_hers_leaves_them_to_the_others() {
+        let rooms = [HERE, BESIDE, FAR];
+        let of = |fronts: &[Point], played_in: &dyn Fn(Point) -> u64| in_vain(fronts, &mut dreamt_long_ago(&rooms), played_in, 2 * LATELY);
+        for (fronts, parts) in [(1, &[1][..]), (2, &[2, 1]), (3, &[6, 3, 2])] {
+            let frames = of(&rooms[..fronts], &|_| u64::MAX);
+            assert!(is_shared(&frames, LATELY / 4, parts), "{fronts}: {frames:?}");
         }
-        assert!(are(&of(3, &|room| if room == rooms[0] { DREAMT } else { u64::MAX }), &[0, 4, 4]), "the first has had all of hers");
+        assert!(is_shared(&of(&rooms, &|room| if room == HERE { DREAMT } else { u64::MAX }), LATELY / 4, &[0, 2, 1]), "the first has had all of hers");
+    }
+
+    #[test]
+    fn the_seventh_front_dreams_too() {
+        let fronts: Vec<Point> = (0..7).map(|k| [k, 0]).collect();
+        let frames = in_vain(&fronts, &mut dreamt_long_ago(&fronts), &|_| u64::MAX, 2 * LATELY);
+        assert!(frames.iter().all(|&frames| frames > 0), "{frames:?}");
+    }
+
+    #[test]
+    fn who_goes_by_dice_dreams_first_and_the_others_share_what_is_left() {
+        let (fronts, all) = ([[0, 0], [1, 0], [2, 0], [3, 0]], LATELY / 4);
+        let of = |by_dice: &[Point], lack: u64| in_vain_by_dice(by_dice, &fronts, &mut dreamt_long_ago(&fronts), &|room| if by_dice.contains(&room) { DREAMT + lack } else { u64::MAX }, 2 * LATELY);
+        for (by_dice, parts) in [(&fronts[3..], [0, 0, 0, 1]), (&fronts[2..], [0, 0, 2, 1]), (&fronts[..], [12, 6, 4, 3])] {
+            let frames = of(by_dice, u64::MAX - DREAMT);
+            assert!(is_shared(&frames, all, &parts), "{by_dice:?}: {frames:?}");
+        }
+        let [others @ .., last] = &of(&fronts[3..], all / 4)[..] else { unreachable!() };
+        assert!(*last > 0 && is_shared(others, all - last, &[6, 3, 2]), "{others:?}, {last}");
+    }
+
+    #[test]
+    fn fronts_by_dice_or_not_that_come_and_go_never_take_more_than_a_quarter_of_what_was_played_lately() {
+        let rooms: Vec<Point> = (0..60).map(|k| [k, 0]).collect();
+        let by_dice: Vec<Point> = rooms.iter().copied().filter(|[k, _]| k % 3 == 1).collect();
+        let mut before = Vec::new();
+        for (round, fronts) in rooms.windows(8).enumerate() {
+            let played = round as u64 * LATELY / 20;
+            in_vain_by_dice(&by_dice, fronts, &mut before, &|_| u64::MAX, played);
+            let lately: u64 = before.iter().filter(|dream| dream.asked_at + LATELY > played).map(|dream| dream.frames).sum();
+            let may = played.min(LATELY) / 4;
+            assert!((may * 3 / 4..=may).contains(&lately), "{lately} of {may} at {played}");
+        }
+        assert!(more_of(&[], &before, |_| true, |_| u64::MAX, 2 * LATELY).is_empty());
     }
 
     #[test]

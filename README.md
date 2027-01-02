@@ -40,7 +40,7 @@ never a save. A dream is play in a world of its own: some copies hold everything
 to a new room, by way of another new one: from then on the dreams of that room are lent only part of it, by dice, and what those who got on held far oftener than luck has it is what that takes (`loans.rs`; `explorer show`
 tells the counts). Of a supply half of these loans are of the top level that any save holds.
 What every save in the room holds is never taken from her: it may be what the place is made of. Where dreams look for a goal (`goals.rs`: fronts) they are more
-and longer. These longer ones share up to a quarter as many frames as were played lately (short askings come on top): the first front half of them, each next one half as many as the one before. A number moved: does it win her something if that goes on happening (`dreams.rs`; so she learns to wear
+and longer. These longer ones share up to a quarter as many frames as were played lately (short askings come on top): first the fronts whose dreams are lent by dice, then the others share what is left; among either the second gets half as many as the first, the third a third. A number moved: does it win her something if that goes on happening (`dreams.rs`; so she learns to wear
 a monster down)?
 
 **Goals.** Up to half of the tries are for something: a room that dreams got on to and nobody stood in yet, or while none is known, a number moved on in the
