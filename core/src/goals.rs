@@ -173,10 +173,10 @@ pub struct Asks {
 }
 
 impl Asks {
-    /// How far all supplies together fall short of the most anybody holds. None: unreached room whose fights all use known supplies.
-    pub fn shortfall_of_all(&self, holds: impl Fn(usize) -> u8) -> Option<u8> {
-        let all = |hers: &dyn Fn(usize, u8) -> u8| fullness(self.most.iter().map(|(&byte, &most)| (hers(byte, most), most)));
-        (self.is_reached || self.fights.iter().any(|fight| fight.uses.is_empty())).then(|| shortfall(all(&|byte, _| holds(byte)), all(&|_, most| most)))
+    /// How far all proven supplies together fall short of the most anybody holds. None: unreached room whose fights all use known supplies.
+    pub fn shortfall_of_all(&self, hoard: &Hoard, holds: impl Fn(usize) -> u8) -> Option<u8> {
+        let supplies = || hoard.supplies().filter_map(|byte| Some((holds(byte), *self.most.get(&byte)?)));
+        (self.is_reached || self.fights.iter().any(|fight| fight.uses.is_empty())).then(|| shortfall(fullness(supplies()), fullness(supplies().map(|(_, most)| (most, most)))))
     }
 
     /// The supplies that the fights use up
@@ -1474,7 +1474,22 @@ mod tests {
     #[test]
     fn who_was_made_since_and_is_fuller_than_anybody_was_is_of_the_first_basket() {
         let asks = Asks { fights: vec![LastStep::to(1, None).into()], most: BTreeMap::from([(2, 10)]), ..Asks::default() };
-        assert_eq!([0, 4, 10, 40].map(|much| asks.shortfall_of_all(|_| much).unwrap() > 0), [true, true, false, false]);
+        let hoard = Hoard(vec![Entry { byte: 2, mask: 255, kind: Kind::Proven }]);
+        assert_eq!([0, 4, 10, 40].map(|much| asks.shortfall_of_all(&hoard, |_| much).unwrap() > 0), [true, true, false, false]);
+    }
+
+    #[test]
+    fn however_many_counted_items_she_has_all_of_she_falls_as_short_of_supplies_as_without_them() {
+        let shortfalls = |items: usize| {
+            let kinds = [Kind::Proven; 2].into_iter().chain(vec![Kind::Item; items]);
+            let hoard = Hoard(kinds.enumerate().map(|(byte, kind)| Entry { byte, mask: 255, kind }).collect());
+            let asks = Asks { is_reached: true, most: hoard.0.iter().map(|entry| (entry.byte, 100)).collect(), ..Asks::default() };
+            let holds = |supply| hoard.0.iter().map(|entry| if entry.is_amount() { supply } else { 100 }).collect();
+            [0, 30, 60, 100].map(|supply| Means::of(&asks, &hoard, &saver(START, holds(supply))).shortfall)
+        };
+        let without = shortfalls(0);
+        assert!(without.windows(2).all(|two| two[0] > two[1]), "{without:?}");
+        assert_eq!(shortfalls(10), without);
     }
 
     /// A dying save can hold any amount for a moment, and no more than what lasts counts as held.

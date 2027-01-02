@@ -43,7 +43,7 @@ pub struct Means {
     pub missing: usize,
     /// Of what tells passages apart
     pub holding: Holding,
-    /// Maximum supply shortfall across asked amounts, fight needs, and (for reached rooms or unpriced fights) all supplies together (counts::shortfall)
+    /// Maximum supply shortfall across asked amounts, fight needs, and (for reached rooms or unpriced fights) all proven supplies together (counts::shortfall)
     pub shortfall: u8,
 }
 
@@ -56,7 +56,7 @@ impl Means {
         let the_most = asks.amounts.iter().map(|&byte| (byte, asks.most.get(&byte).copied().unwrap_or(0)));
         let used_up = asks.fights.iter().flat_map(|fight| fight.needs(&asks.most)).filter_map(|need| Some((need.wins()?.0, need.least())));
         let shortfall = the_most.chain(used_up).map(|(byte, wanted)| shortfall(u64::from(much(byte)), u64::from(wanted)));
-        let shortfall = shortfall.chain(asks.shortfall_of_all(much)).max().unwrap_or(0);
+        let shortfall = shortfall.chain(asks.shortfall_of_all(hoard, much)).max().unwrap_or(0);
         Means { holding: holding(&asks.things, hoard, held), shortfall, missing, lacks }
     }
 
