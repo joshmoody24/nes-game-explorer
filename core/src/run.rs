@@ -526,13 +526,13 @@ fn askings(world: &World, mut saves: BTreeMap<Point, Vec<Id>>, things: &[Thing],
     let more_to_lend_since = |room| if dead_ends.contains(&room) { world.lent.since() } else { 0 };
     let due = dreams::to_ask(&rooms, &world.dreams, |from, end| world.is_sure(from, end), &may_count, more_to_lend_since, world.played());
     let played_in = |room| world.archive.played.get(&room).copied().unwrap_or(0);
-    let of_fronts = dreams::more_of(&goals::fronts(world, &rooms), &world.dreams, played_in, world.played());
     let all_hold: BTreeMap<Point, Held> = world.ways_on().into_keys().filter_map(|room| Some((room, goals::all_hold(world, saves.get(&room)?)))).collect();
+    let of_fronts = dreams::more_of(&goals::fronts(world, &rooms), &world.dreams, |room| all_hold.contains_key(&room), played_in, world.played());
     let drawn = |room, dice: &mut Dice| all_hold.get(&room).map(|held| loans::draw(things, |thing| world.archive.hoard.of_byte(held, thing.byte) & thing.bits, dice));
-    due.into_iter().map(|room| (room, dreams::SHORTEST)).chain(of_fronts).map(|(room, frames)| {
+    due.into_iter().map(|room| (room, dreams::SHORTEST, false)).chain(of_fronts.into_iter().map(|(room, frames)| (room, frames, true))).map(|(room, frames, is_of_front)| {
         let from = saves.get_mut(&room).expect("a room with saves");
         dice.shuffle(from);
-        Ok(Asked { room, origins: origins(world, from)?, names: names.get(&room).cloned().unwrap_or_default(), drawn: drawn(room, dice), at: world.played(), frames, seed: dice.throw() as i64 })
+        Ok(Asked { room, origins: origins(world, from)?, names: names.get(&room).cloned().unwrap_or_default(), drawn: drawn(room, dice), is_of_front, at: world.played(), frames, seed: dice.throw() as i64 })
     }).collect()
 }
 
@@ -694,8 +694,10 @@ mod tests {
     const FRONT: Point = [3, -3];
     const BEHIND: Point = [2, -3];
 
+    const PLAYED: u64 = 129_000_000;
+
     fn came(from: Point, to: Point) -> Dream {
-        Dream { room: from, asked_at: 129, frames: dreams::SHORTEST, ends: vec![End { room: to, at: 1, through: vec![from] }], ..Dream::default() }
+        Dream { room: from, asked_at: PLAYED, frames: dreams::SHORTEST, ends: vec![End { room: to, at: 1, through: vec![from] }], ..Dream::default() }
     }
 
     /// Dec 31, 2026: dreams had told of a room, saves came there, and walked on into the next, of which no dream had. That was asked seven times in vain and not due again for
@@ -706,10 +708,10 @@ mod tests {
         for (room, before) in [(1, 0), (2, 1)] {
             world.roads.ended(Stand { room, before: Some(before) }, &Holding::default(), &Gave::new(), &[]);
         }
-        let in_vain = [TOLD, FRONT].iter().flat_map(|&room| (1..=7).map(move |k| Dream { room, asked_at: 1 << k, frames: dreams::SHORTEST, ..Dream::default() }));
+        let in_vain = [TOLD, FRONT].iter().flat_map(|&room| (1..=7).map(move |k| Dream { room, asked_at: 1_000_000 << k, frames: dreams::SHORTEST, ..Dream::default() }));
         world.dreams = repeat_n(came(OLDER, TOLD), 5).chain(in_vain).collect();
         world.takes(OLDER, TOLD, &[]);
-        (world.frames, world.archive.played) = (129, [(OLDER, 999), (TOLD, 999), (FRONT, 30)].map(|(room, dreams)| (room, dreams * dreams::SHORTEST)).into_iter().collect());
+        (world.frames, world.archive.played) = (PLAYED, [(OLDER, 999), (TOLD, 999), (FRONT, 30)].map(|(room, dreams)| (room, dreams * dreams::SHORTEST)).into_iter().collect());
         world
     }
 
@@ -722,17 +724,18 @@ mod tests {
     }
 
     #[test]
-    fn ever_more_and_longer_dreams_go_to_the_fronts_until_the_first_took_as_much_as_play_from_there_and_meanwhile_each_next_half_the_share_before() {
+    fn ever_longer_dreams_go_to_the_fronts_a_few_at_once_until_they_took_as_much_as_play_from_there() {
         let mut world = at_the_wall();
         world.archive.played = [(TOLD, 10), (FRONT, 60), (OLDER, 60)].map(|(room, dreams)| (room, dreams * dreams::SHORTEST)).into_iter().collect();
         let mut lists = Vec::new();
         while let asked @ [_, ..] = &askings_now(&world)[..] {
             lists.push([TOLD, FRONT, OLDER].map(|room| asked.iter().filter(|asked| asked.room == room).map(|asked| asked.frames / 1000).collect::<Vec<_>>()));
-            world.dreams.extend(asked.iter().map(|asked| Dream { room: asked.room, asked_at: 129, frames: asked.frames, ..Dream::default() }));
+            world.dreams.extend(asked.iter().map(|asked| Dream { room: asked.room, asked_at: PLAYED, frames: asked.frames, is_of_front: asked.is_of_front, ..Dream::default() }));
         }
-        assert_eq!(lists, [
-            [vec![59], vec![59; 2], vec![22; 5]], [vec![], vec![78; 3], vec![22; 10]], [vec![], vec![106; 4], vec![22; 10]], [vec![], vec![145; 2], vec![]], [vec![], vec![], vec![22; 30]],
-        ], "who is through makes room for the next; from the oldest she soon got on, so there no dream is long");
+        let of_older: Vec<u64> = lists.iter_mut().flat_map(|[.., older]| std::mem::take(older)).collect();
+        assert!((50..=60).contains(&of_older.len()) && of_older.iter().all(|&frames| frames == 22), "from there she soon got on, so no dream is long: {of_older:?}");
+        lists.retain(|rooms| rooms.iter().any(|dreams| !dreams.is_empty()));
+        assert_eq!(lists, [[vec![59], vec![59; 3], vec![]], [vec![], vec![86; 3], vec![]], [vec![], vec![115; 3], vec![]], [vec![], vec![145; 2], vec![]]]);
     }
 
     #[test]
@@ -758,7 +761,7 @@ mod tests {
         let key = Thing { byte: 0, bits: 1, least: 1 };
         let all_had_it = |world: &World| (0..20).all(|seed| {
             let asked = askings(world, by_room(world), &[key], &mut Dice::new(&[seed])).unwrap();
-            asked.iter().filter_map(|asked| asked.drawn.as_ref()).all(|lent| lent.contains(&key))
+            asked.iter().filter_map(|asked| asked.drawn.as_ref()).all(|loans| loans.iter().any(|loan| loan.lent() == Some(key)))
         });
         assert!(all_had_it(&world));
         world.archive.all_mut().filter(|(_, save)| save.place.room() == Some(TOLD)).take(1).for_each(|(_, save)| save.visit.held = [0].into());

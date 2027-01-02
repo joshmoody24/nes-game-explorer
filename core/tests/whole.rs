@@ -204,7 +204,7 @@ impl AtADoor {
         states.truncate(20); // later ones may have shot at the door
         let position = [256 * at(room)[0], 240 * at(room)[1]];
         let origins = states.into_iter().map(|state| Origin { state, position, way_in: Vec::new() }).collect();
-        let asked = Asked { room: at(room), origins, names: Leaves::new(), drawn: None, at: 0, frames: SHORTEST, seed: 0 };
+        let asked = Asked { room: at(room), origins, names: Leaves::new(), drawn: None, is_of_front: false, at: 0, frames: SHORTEST, seed: 0 };
         AtADoor { rom, asked, never_changed: never_changed(&seen), rooms: (0..12).filter(|room| !new.contains(room)).map(at).collect() }
     }
 
@@ -256,7 +256,7 @@ fn a_room_behind_two_doors_takes_the_shots_for_both() {
     let dreams = lent(40, 1_000_000);
     assert!(dreams.iter().filter_map(|dream| Some((dream.ends.last()?, dream.tries?))).all(|(end, tries)| end.at == tries && tries < 500), "a long dream ends where she came somewhere: {dreams:?}");
     assert!(behind(&dreams) >= 3, "{dreams:?}");
-    assert_eq!(behind(&lent(31, 500_000)), 0);
+    assert_eq!(behind(&lent(31, 1_000_000)), 0);
 }
 
 #[test]
@@ -305,7 +305,7 @@ fn files_during<T>(path: &Path, thing: impl FnOnce() -> T) -> (T, Vec<Vec<u8>>) 
 fn what_differs(one: &World, other: &World) -> Vec<&'static str> {
     let differs = [
         ("archive", one.archive != other.archive), ("lines", one.lines != other.lines), ("tally", one.tally != other.tally), ("evidence", one.evidence != other.evidence),
-        ("dreams", one.dreams != other.dreams), ("lent", one.lent != other.lent), ("roads", one.roads != other.roads), ("costs", one.costs != other.costs), ("rooms", one.rooms != other.rooms),
+        ("dreams", one.dreams != other.dreams), ("lent", one.lent != other.lent), ("loans", one.loans != other.loans), ("roads", one.roads != other.roads), ("costs", one.costs != other.costs), ("rooms", one.rooms != other.rooms),
         ("tries", (one.tries, one.tries_for_goals, one.made) != (other.tries, other.tries_for_goals, other.made)), ("frames", (one.frames, one.dreamt) != (other.frames, other.dreamt)),
     ];
     differs.into_iter().filter(|(_, differs)| *differs).map(|(what, _)| what).collect()
@@ -908,7 +908,7 @@ fn new_run_with_an_end(name: &str) -> (PathBuf, World) {
     go_on(&path, &game(), &limits(1_000_000, 4)).unwrap();
     let (began, mut world) = read(&path, &game()).unwrap();
     let room = world.archive.saves().find_map(|(_, save)| save.place.room()).unwrap();
-    let dream = Dream { room, tries: Some(0), ends: vec![End { room: [1 << 40, 0], at: 0, through: Vec::new() }], frames: 0, seed: 0, ..Dream::default() };
+    let dream = Dream { room, tries: Some(0), ends: vec![End { room: [1 << 40, 0], at: 0, through: Vec::new() }], drawn: true, ..Dream::default() };
     let dreams = vec![dream; 30];
     world.dreamt(dreams.iter().map(|dream| (dream.clone(), Some(Vec::new()))).collect());
     let mut diary = Diary::open(&path, world.frames).unwrap();

@@ -200,6 +200,7 @@ mod tests {
     use crate::game::{CELL, PRESSES};
     use crate::dreams::{Again, Dream, Found, Move};
     use crate::lend::{End, Thing};
+    use crate::loans::lent;
     use crate::packed::Packer;
     use crate::place::{Place, Point};
     use crate::play::{Find, Tried};
@@ -233,7 +234,7 @@ mod tests {
         world.found(&first, vec![3], inside.clone(), &[1, 2, 8, 0]);
         world.found(&inside, vec![4], save(Id(2), 0, 7, vec![1, 0]), &[1, 0, 7, 0]);
         let thing = Thing { byte: 0, bits: 1, least: 1 };
-        world.dreamt(vec![(Dream { room: [1, 0], frames: 61, seed: 5, asked_at: 27, ends: vec![End { room: [7, 7], at: 3, through: vec![[1, 0]] }], drawn: true, tries: Some(7), ..Dream::default() }, Some(vec![thing]))]);
+        world.dreamt(vec![(Dream { room: [1, 0], frames: 61, seed: 5, asked_at: 27, ends: vec![End { room: [7, 7], at: 3, through: vec![[1, 0]] }], drawn: true, tries: Some(7), ..Dream::default() }, Some(lent(&[thing], &[thing])))]);
         world.dreamt(vec![(dream, None)]);
         world.lent.see(&[thing], 28);
         let costs = Costs { supplies: [(1, Taken { gone: -4, steps: 2, tries: [[6, 1], [5, 3]] })].into(), made_by: [7, 7, 5].into() };
@@ -248,7 +249,7 @@ mod tests {
         assert!(world.archive.len() == 3 && !world.archive.hoard.0.is_empty() && !world.pushed.is_empty());
         let mut sum = rustc_hash::FxHasher::default();
         std::hash::Hasher::write(&mut sum, &rmp_serde::to_vec_named(&(began, world, &*PRESSES, CELL)).unwrap());
-        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 2143364000, "what a file holds changed: see what FORMAT says, and then put this number here");
+        assert_eq!(std::hash::Hasher::finish(&sum) as u32, 3092880371, "what a file holds changed: see what FORMAT says, and then put this number here");
     }
 
     #[test]

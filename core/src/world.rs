@@ -14,7 +14,7 @@ use crate::dice::Dice;
 use crate::fights::{fought, AllCosts};
 use crate::goals::{self, Goal};
 use crate::lend::{End, Lent, Thing};
-use crate::loans::Loans;
+use crate::loans::{Loan, Loans};
 use crate::lines::{Id, Lines};
 use crate::packed::{in_order, Packed};
 use crate::place::{Place, Point};
@@ -136,12 +136,13 @@ impl World {
     }
 
     /// Each with what it was lent, if that was drawn by dice.
-    pub fn dreamt(&mut self, dreams: Vec<(Dream, Option<Vec<Thing>>)>) {
+    pub fn dreamt(&mut self, dreams: Vec<(Dream, Option<Vec<Loan>>)>) {
         let frames: u64 = dreams.iter().map(|(dream, _)| dream.frames).sum();
         (self.frames, self.dreamt) = (self.frames + frames, self.dreamt + frames);
         self.learned_at += frames; // or after many dreams nobody would play before the next
         for (dream, drawn) in dreams {
-            if let Some(lent) = drawn { self.loans.entry(dream.room).or_default().add(&lent, dream.ends.iter().map(|end| end.room)) }
+            debug_assert_eq!(dream.drawn, drawn.is_some());
+            if let Some(loans) = drawn { self.loans.entry(dream.room).or_default().add(&loans, dream.ends.iter().map(|end| end.room)) }
             self.dreams.push(dream);
         }
         self.learn_pushed();
@@ -305,6 +306,7 @@ impl World {
     }
 
     /// The rooms from where old dreams came into one that nobody stood in yet. Whether she gets on from there, only new ones can tell.
+    /// TODO by Jan 16, 2027: goes with Dream::came_into.
     pub fn ways_of_old(&self) -> BTreeSet<Point> {
         self.dreams.iter().filter(|dream| dream.came_into.iter().any(|new| !self.rooms.contains_key(&new.room))).map(|dream| dream.room).collect()
     }

@@ -262,7 +262,8 @@ impl Dreamt {
         self.from.values().flatten().flat_map(of).collect()
     }
 
-    // TODO by Jan 15, 2027: no dream goes on from a win since Dec 31, 2026, so only what older ones took was won on the way. Goes, with the function below, once no run has such dreams
+    // TODO by Jan 16, 2027: what a way takes is only what its dreams were lent since Jan 2, 2027, nothing that was won on the way. So this finds no more than lent things that a number of the
+    // same room leaves, which `fights` knows a way to too. Goes, with the function below, in a change of its own: many tests are built on it
     fn won_next_door<'a>(&'a self, world: &'a World) -> impl Iterator<Item = (Thing, &'a Pushed)> {
         self.from.iter().flat_map(|(&from, dreams)| won_next_door(world, from, dreams))
     }

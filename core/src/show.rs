@@ -194,6 +194,7 @@ pub fn write(out: &mut impl Write, first: &[u8], world: &World, console: &Consol
 mod tests {
     use super::*;
     use crate::lend::Thing;
+    use crate::loans::lent;
     use crate::progress::{KnownWay, Took};
 
     #[test]
@@ -229,8 +230,9 @@ mod tests {
         let names = Names { has: [("kraid killed".to_string(), (1, 2))].into(), most: [("missiles".to_string(), 2)].into() };
         let (his, missiles) = (Thing { byte: 1, bits: 2, least: 2 }, Thing { byte: 2, bits: 255, least: 3 });
         let mut loans = Loans::default();
-        (0..12).for_each(|_| { loans.add(&[his, missiles], [[3, 0]]); loans.add(&[], []); });
-        loans.add(&[missiles, Thing { byte: 3, bits: 255, least: 1 }], [[4, 0]]);
+        let there_is = [his, missiles, Thing { byte: 3, bits: 255, least: 1 }];
+        (0..12).for_each(|_| { loans.add(&lent(&there_is, &there_is[..2]), [[3, 0]]); loans.add(&lent(&there_is, &[]), []); });
+        loans.add(&lent(&there_is, &there_is[1..]), [[4, 0]]);
         let told = ways_on(&[([1, 0], loans)].into(), |room| room == [3, 0], |byte| byte == 2, &names);
         assert_eq!(told, ["way on: from 1,0 to 3,0, 12 of 25 dreams got on, it takes kraid killed, 3 missiles", "    got on by the least missiles lent: 0: 0/12, 1: 0/0, 2: 12/13"]);
         assert!(ways_on(&[([1, 0], Loans::default())].into(), |_| true, |_| true, &names).is_empty());
