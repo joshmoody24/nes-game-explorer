@@ -686,7 +686,10 @@ struct Her {
     is_more: Vec<bool>,
 }
 
-/// Ways over the same roads. What a step costs is kept, the ways aren't: with hundreds of teams they took gigabytes, and to find one again is cheap.
+/// Of how many holdings at once it is kept what the steps cost: each took 100 KB in a late game, where 20,000 were asked about.
+const MOST_STEPS: usize = 256;
+
+/// Ways over the same roads. What steps cost is kept for some holdings at a time, the ways aren't: of all of them either took gigabytes, and to find one again is cheap.
 #[derive(Default)]
 pub struct Ways {
     things: BTreeSet<Win>,
@@ -696,7 +699,7 @@ pub struct Ways {
     /// From a room to others, in play or in dreams, and the passages there: of a room those apart where she counts as having no more than anybody had there
     passages: Vec<(u32, Vec<u32>, Prices)>,
     last: FxHashMap<Asked, Prices>,
-    /// By what is held
+    /// By what is held; no more than MOST_STEPS
     steps: FxHashMap<Holding, Steps>,
 }
 
@@ -767,6 +770,9 @@ impl Ways {
     }
 
     fn ask_last(&mut self, last: &LastSteps, held: &Holding) {
+        if self.steps.len() >= MOST_STEPS && !self.steps.contains_key(held) {
+            self.steps.clear();
+        }
         let steps = self.steps.entry(held.clone()).or_insert_with(|| Steps { her: self.rows.compare(held), to: OnceCell::new(), last: FxHashMap::default() });
         for step in last {
             let prices = self.last.entry(step.asked()).or_insert_with(|| {
@@ -1112,6 +1118,20 @@ mod tests {
         let last = LastSteps::from([LastStep { upto: least(8), ..LastStep::to(0, Some(To::Won(7, 255))) }]);
         let mut ways = Ways::new(&roads, BTreeSet::from([MISSILES]), &Passages::new());
         assert_eq!([0, 1, 4].map(|missiles| ways.find(&last, &with(missiles))[&0].price(1)), [3; 3], "the same ways, asked by one after another");
+    }
+
+    #[test]
+    fn steps_are_kept_for_no_more_than_so_many_holdings_and_cost_as_if_nobody_had_asked_before() {
+        let roads = roads(&[(0, 50, &[1], 5), (0, 9, &[], 40), (1, 200, &[2], 1), (1, 50, &[], 30)]);
+        let (last, new) = (LastStep::to(2, None), || Ways::new(&roads, [MISSILES].into(), &Passages::new()));
+        let mut ways = new();
+        let all: Vec<Holding> = (0..=u8::MAX).map(with).chain([Holding::default()]).collect();
+        assert!(all.len() > MOST_STEPS);
+        for held in all.iter().chain(&all) {
+            assert_eq!(ways.each(&last, held), new().each(&last, held));
+            assert_eq!(ways.find(&[last.clone()].into(), held), new().find(&[last.clone()].into(), held));
+            assert!(ways.steps.len() <= MOST_STEPS);
+        }
     }
 
     #[test]
